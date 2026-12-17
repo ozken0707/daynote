@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, RepeatDone, Task } from '../model/types'
-import { buildToday, hours, md } from './sections'
+import { buildDay, buildToday, focusSummary, hours, md } from './sections'
 
 const at = (s: string) => new Date(s)
 const NOW = at('2026-12-15T12:00:00+09:00') // tue
@@ -136,5 +136,74 @@ describe('空のとき', () => {
   it('全部空なら empty', () => {
     expect(view({}).empty).toBe(true)
     expect(view({ repeats: [repeat({})] }).empty).toBe(false)
+  })
+})
+
+describe('曜日で選んだ日', () => {
+  const day = (date: string, p: { tasks?: Task[]; repeats?: Repeat[]; repeatDones?: RepeatDone[] }) =>
+    buildDay({ now: NOW, tasks: p.tasks ?? [], repeats: p.repeats ?? [], repeatDones: p.repeatDones ?? [], focus: [{ heading: false, text: 'f' }] }, date)
+  it('見出しは deadline と do だけ。両方なら deadline。focus は出さない', () => {
+    const v = day('2026-12-14', {
+      tasks: [
+        task({ title: 'dead', due: '2026-12-14', do: '2026-12-14' }),
+        task({ title: 'do', do: '2026-12-14' }),
+        task({ title: 'ess', priority: 'essential' }),
+        task({ title: 'carry', do: '2026-12-13' }),
+      ],
+    })
+    expect(names(v)).toEqual({ deadline: ['dead'], do: ['do'] })
+    expect(v.focus).toBeNull()
+    expect(v.isToday).toBe(false)
+  })
+  it('過ぎた日は完了したものも線を引いて出す(やめたものは出さない)', () => {
+    const v = day('2026-12-14', {
+      tasks: [
+        task({ title: '済', do: '2026-12-14', status: 'done', closed: '2026-12-14T20:00:00+09:00' }),
+        task({ title: '未', do: '2026-12-14' }),
+        task({ title: 'やめた', do: '2026-12-14', status: 'dropped', closed: '2026-12-14T20:00:00+09:00' }),
+      ],
+    })
+    expect(v.tasks[0].rows.map((r) => [r.title, r.done])).toEqual([['未', false], ['済', true]])
+  })
+  it('過ぎた日の繰り返しはその日の完了で、hobbies はその日に足した時間', () => {
+    const e = repeat({ title: 'e' })
+    const h = repeat({ title: 'h', section: 'hobbies', target_min: 60 })
+    const v = day('2026-12-14', {
+      repeats: [e, h, repeat({ title: 'mon', section: 'weekly', days: ['mon'] })],
+      repeatDones: [
+        { repeat: e.id, title: 'e', date: '2026-12-14', body: '' },
+        { repeat: h.id, title: 'h', date: '2026-12-14', log: [{ at: '2026-12-14T20:00:00+09:00', min: 30 }], body: '' },
+        { repeat: h.id, title: 'h', date: '2026-12-15', log: [{ at: '2026-12-15T10:00:00+09:00', min: 60 }], body: '' },
+      ],
+    })
+    expect(v.everyday.map((r) => [r.title, r.done, r.checkable])).toEqual([['e', true, true]])
+    expect(v.weekly.map((r) => r.title)).toEqual(['mon'])
+    expect(v.hobbyMode).toBe('day')
+    expect(v.hobbies.map((x) => x.dayMin)).toEqual([30])
+  })
+  it('先の日の繰り返しは見るだけ(完了にできない)。タスクは完了にできる', () => {
+    const v = day('2026-12-18', { tasks: [task({ title: 'x', do: '2026-12-18' })], repeats: [repeat({ title: 'e' })] })
+    expect(v.everyday[0].checkable).toBe(false)
+    expect(v.tasks[0].rows[0].checkable).toBe(true)
+    expect(v.hobbyMode).toBe('week')
+  })
+  it('期限切れの +Nd は本当の今日から数える', () => {
+    const v = day('2026-12-14', { tasks: [task({ title: 'x', do: '2026-12-14', due: '2026-12-13' })] })
+    expect(v.tasks[0].rows[0].date).toEqual({ main: '12/13', extra: '+2d', warn: true })
+  })
+})
+
+describe('たたんだ focus', () => {
+  it('小見出しを · でつなぎ、件数を足す', () => {
+    expect(
+      focusSummary([
+        { heading: true, text: '冬休み' },
+        { heading: false, text: 'a' },
+        { heading: true, text: '毎日' },
+        { heading: false, text: 'b' },
+        { heading: false, text: 'c' },
+      ]),
+    ).toBe('冬休み · 毎日 · 3件')
+    expect(focusSummary([{ heading: false, text: 'a' }])).toBe('1件')
   })
 })

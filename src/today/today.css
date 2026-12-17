@@ -4,6 +4,57 @@
   min-height: 100vh;
   min-height: 100dvh;
 }
+/* 方眼はずっと敷いておき、スクロールで少し遅れてずらす */
+.grid-layer {
+  position: fixed;
+  inset: -48px 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+/* 方眼が光るのを描く所(動いている間だけ描く) */
+.fx {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.today-main {
+  position: relative;
+  z-index: 1;
+}
+
+/* 下まで行くと細い帯に日付が残る */
+.mini {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.mini div {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 20px 10px;
+  font-family: var(--font-mono);
+}
+.mini b {
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 26px;
+  letter-spacing: -0.4px;
+}
+.mini span {
+  font-size: 11px;
+  color: var(--sub);
+}
 
 /* ---- 文字 ---- */
 .heading {
@@ -25,6 +76,8 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+  transform-origin: 0 100%;
+  will-change: transform;
 }
 .big-date {
   font: 300 60px/62px var(--font-mono);
@@ -37,9 +90,21 @@
   white-space: nowrap;
 }
 .week-strip {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
+  will-change: transform;
+}
+/* 選んだ日の黒い四角。押した日へすべって移る */
+.wsel {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 40px;
+  border-radius: 2px;
+  background: var(--ink);
 }
 .day {
   display: flex;
@@ -51,6 +116,12 @@
   padding: 6px 0;
   border-radius: 2px;
   white-space: nowrap;
+  position: relative;
+  z-index: 1;
+}
+.day-name,
+.day-num {
+  transition: color 0.2s;
 }
 .day-name {
   font: 400 10px/13px var(--font-mono);
@@ -69,9 +140,6 @@
   height: 4px;
   border-radius: 2px;
   background: var(--accent);
-}
-.day.selected {
-  background: var(--ink);
 }
 .day.selected .day-name {
   color: var(--onink);
@@ -99,6 +167,7 @@
   padding-top: 4px;
 }
 .items {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
@@ -112,6 +181,21 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  width: 100%;
+  text-align: left;
+}
+.chevron {
+  transition: transform 0.24s ease;
+}
+.focus.closed .chevron {
+  transform: rotate(-90deg);
+}
+.focus-body {
+  overflow: hidden;
+}
+.focus-summary {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--faint);
 }
 .focus-items {
   display: flex;
@@ -143,6 +227,10 @@
   min-height: 36px;
   padding: 4px 0;
 }
+.row {
+  transition: opacity 0.4s;
+}
+/* 四角の見た目は14pxのまま、押せる範囲だけ広げる */
 .check {
   position: relative;
   flex-shrink: 0;
@@ -150,11 +238,31 @@
   height: 14px;
   border: 1.25px solid var(--sub);
   border-radius: 1px;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    transform 0.14s;
+}
+.check::after {
+  content: '';
+  position: absolute;
+  inset: -15px;
+}
+.check:active:not(:disabled) {
+  transform: scale(0.88);
+}
+.check:disabled {
+  cursor: default;
 }
 .check .mark {
   position: absolute;
   left: -1.25px;
   top: -1.25px;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.row.done .check .mark {
+  opacity: 1;
 }
 .row-text {
   flex: 1 0 0;
@@ -166,6 +274,13 @@
 .row-title {
   font: 400 15px/21px var(--font-ja);
   color: var(--ink);
+}
+/* 取り消し線は左から右へ、ペンで引くように伸びる */
+.row-title span {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
+  transition:
+    background-size 0.46s cubic-bezier(0.65, 0, 0.35, 1),
+    color 0.3s 0.22s;
 }
 .row-sub {
   font: 400 11px/15px var(--font-ja);
@@ -200,9 +315,9 @@
   background: var(--ink);
   border-color: var(--ink);
 }
-.row.done .row-title {
+.row.done .row-title span {
   color: var(--faint);
-  text-decoration: line-through;
+  background-size: 100% 1px;
 }
 .row.done .row-date {
   color: var(--faint);
@@ -380,6 +495,13 @@
   .col {
     flex: 1 0 0;
     min-width: 0;
+    position: sticky;
+  }
+  .mini {
+    left: 72px;
+  }
+  .mini div {
+    padding-left: 40px;
   }
   .col-right > .section:first-child {
     padding-top: 4px;
@@ -387,5 +509,50 @@
   .add-button {
     right: 40px;
     bottom: 40px;
+  }
+}
+
+/* パソコンでアイコンにカーソルを0.5秒置くと英語の名前が出る(動きは付けない) */
+@media (hover: hover) and (min-width: 900px) {
+  [data-tip] {
+    position: relative;
+  }
+  [data-tip]::before {
+    content: attr(data-tip);
+    position: absolute;
+    z-index: 20;
+    visibility: hidden;
+    padding: 3px 6px;
+    border-radius: 2px;
+    background: var(--ink);
+    color: var(--onink);
+    font: 400 11px/14px var(--font-mono);
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  [data-tip]:hover::before {
+    visibility: visible;
+    transition: visibility 0s 0.5s;
+  }
+  .tab[data-tip]::before {
+    left: calc(100% + 6px);
+    top: 50%;
+    translate: 0 -50%;
+  }
+  .add-button[data-tip]::before {
+    right: calc(100% + 8px);
+    top: 50%;
+    translate: 0 -50%;
+  }
+}
+
+/* 端末の「視差効果を減らす」がオンなら、動きはすべて止める */
+@media (prefers-reduced-motion: reduce) {
+  .today *,
+  .today *::before,
+  .today *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }

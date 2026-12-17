@@ -16,7 +16,13 @@ setAuthLogger(log)
 export const engine = new SyncEngine(new IdbStore(), driveRemote, { log })
 
 let needLogin = false
+/** 写しを読み終えたら 1。ログインして読み終えるたびに増える(開いたときの動きをもう一度出す) */
+let introSeq = 0
 const loginListeners = new Set<() => void>()
+function bumpIntro() {
+  introSeq++
+  loginListeners.forEach((fn) => fn())
+}
 function setNeedLogin(v: boolean) {
   needLogin = v
   loginListeners.forEach((fn) => fn())
@@ -46,6 +52,7 @@ export async function loginAndSync() {
     setLoginHint(await getUserEmail())
     setNeedLogin(false)
     await engine.sync()
+    bumpIntro()
   } catch (e) {
     log(`ログインできませんでした: ${(e as Error).message}`)
   }
@@ -55,7 +62,10 @@ let started = false
 function start() {
   if (started) return
   started = true
-  engine.init().then(() => connectAndSync('起動'))
+  engine.init().then(() => {
+    bumpIntro()
+    return connectAndSync('起動')
+  })
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') connectAndSync('戻ってきた')
   })
@@ -78,7 +88,7 @@ export function useEngine() {
       loginListeners.delete(rerender)
     }
   }, [])
-  return { engine, needLogin }
+  return { engine, needLogin, introSeq }
 }
 
 export function useLog() {

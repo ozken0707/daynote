@@ -3,7 +3,7 @@ import { parseMemo, parseRepeatDone, parseTask, serializeFocus, serializeRepeatD
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
-import { addMemo, addTask, closeTask, deleteMemo, reopenTask, tasksOf } from './ops'
+import { addMemo, addTask, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, tasksOf, uncheckRepeat } from './ops'
 import { MemoryStore } from './store'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -90,6 +90,23 @@ describe('追加・完了・取り消し', () => {
     await closeTask(e, t.id, 'done', at)
     await e.sync()
     expect(drive.find(`done/2026-12/${t.id}.md`)).toBeDefined()
+  })
+})
+
+describe('その日だけ型の繰り返し', () => {
+  it('完了で done/YYYY-MM/id_日付.md を作り、取り消すとゴミ箱へ送る', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    await checkRepeat(e, { id: 'r01', title: '筋トレ' }, '2026-12-17')
+    await checkRepeat(e, { id: 'r01', title: '筋トレ' }, '2026-12-17') // 2回押しても1つ
+    await e.push()
+    expect(drive.find('done/2026-12/r01_2026-12-17.md')).toBeDefined()
+    expect(repeatDonesOf(e).map((d) => [d.repeat, d.date])).toEqual([['r01', '2026-12-17']])
+    await uncheckRepeat(e, 'r01', '2026-12-17')
+    await e.push()
+    expect(drive.find('done/2026-12/r01_2026-12-17.md')).toBeUndefined()
+    expect(repeatDonesOf(e)).toEqual([])
   })
 })
 

@@ -19,6 +19,10 @@ export const REPEAT_SECTIONS = ['everyday', 'weekly', 'hobbies', 'other'] as con
 
 export type TaskSection = (typeof TASK_SECTIONS)[number]
 
+/** 曜日で今日以外の日を選んだとき(仕様書「曜日を押すと…」)。deadline と do の両方なら deadline */
+export const DAY_SECTIONS = ['deadline', 'do'] as const
+export type DaySection = (typeof DAY_SECTIONS)[number]
+
 type Ctx = { today: DateStr; at: Date }
 
 const TASK_RULES: Record<TaskSection, (t: Task, c: Ctx) => boolean> = {
@@ -39,9 +43,13 @@ export type RowDate = { main: string; extra?: string; warn: boolean }
 
 export type TaskRow = {
   key: string
+  kind: 'task' | 'repeat'
+  id: string
   title: string
   sub?: string
   done: boolean
+  /** 先の日の繰り返しは見るだけ */
+  checkable: boolean
   date?: RowDate
 }
 
@@ -52,16 +60,24 @@ export type HobbyRow = {
   weekMin: number
   targetMin: number
   goal?: string
+  /** 過ぎた日だけ: その日に足した時間(分) */
+  dayMin?: number
 }
 
 export type TodayView = {
   today: DateStr
-  focus: FocusLine[]
-  tasks: { name: TaskSection; rows: TaskRow[] }[]
+  /** 出している日(ふつうは今日) */
+  date: DateStr
+  isToday: boolean
+  /** 今日以外では出さない */
+  focus: FocusLine[] | null
+  tasks: { name: TaskSection | DaySection; rows: TaskRow[] }[]
   everyday: TaskRow[]
   weekly: TaskRow[]
   hobbies: HobbyRow[]
   other: TaskRow[]
+  /** week: 今週/目標、day: 過ぎた日にその日足した時間 */
+  hobbyMode: 'week' | 'day'
   /** 今日の見出しが全部空 */
   empty: boolean
 }
@@ -91,7 +107,7 @@ export function rowDate(t: Task, c: Ctx): RowDate | undefined {
     const over = isOverdue(t, c.at)
     if (day === c.today) return { main: t.due_time ?? md(t.due), warn: true }
     if (over) {
-      const late = daysBetween(day, c.today)
+      const late = daysBetween(day, logicalDate(c.at))
       return { main: md(t.due), extra: late > 0 ? `+${late}d` : undefined, warn: true }
     }
     return { main: md(t.due), warn: false }
@@ -116,43 +132,79 @@ function closedToday(t: Task, today: DateStr) {
 const TIER_ORDER: Record<Tier, number> = { main: 0, sub: 1, training: 2 }
 
 export function buildToday(input: TodayInput): TodayView {
+  return buildDay(input, logicalDate(input.now))
+}
+
+type Bucket = { row: TaskRow; sort: string }
+
+function sortRows(list: Bucket[]) {
+  return list.sort((a, b) => a.sort.localeCompare(b.sort)).map((x) => x.row)
+}
+
+function sortKey(t: Task, done: boolean) {
+  const day = deadlineDate(t) ?? t.do ?? '9999-99-99'
+  return done ? `1${t.closed}` : `0${day}${t.due_time ?? '99:99'}${t.id}`
+}
+
+/** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */
+export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const { now } = input
   const today = logicalDate(now)
+  const isToday = date === today
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  const taskRow = (t: Task, done: boolean, c: Ctx): TaskRow => ({
+    key: `task:${t.id}`,
+    kind: 'task',
+    id: t.id,
+    title: t.title,
+    sub: subOf(t, byId),
+    done,
+    checkable: true,
+    date: rowDate(t, c),
+  })
 
-  // タスク: 未完了と、今日完了にしたもの(完了したときの時点で見出しを決める)
-  const buckets = new Map<TaskSection, { row: TaskRow; sort: string }[]>(TASK_SECTIONS.map((s) => [s, []]))
-  for (const t of input.tasks) {
-    const done = closedToday(t, today)
-    if (t.status !== 'todo' && !done) continue
-    const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
-    const s = sectionOf(t, c)
-    if (!s) continue
-    const day = deadlineDate(t) ?? t.do ?? '9999-99-99'
-    buckets.get(s)!.push({
-      row: { key: `task:${t.id}`, title: t.title, sub: subOf(t, byId), done, date: rowDate(t, c) },
-      sort: done ? `1${t.closed}` : `0${day}${t.due_time ?? '99:99'}${t.id}`,
-    })
+  let tasks: TodayView['tasks']
+  if (isToday) {
+    // 未完了と、今日完了にしたもの(完了したときの時点で見出しを決める)
+    const buckets = new Map<TaskSection, Bucket[]>(TASK_SECTIONS.map((s) => [s, []]))
+    for (const t of input.tasks) {
+      const done = closedToday(t, today)
+      if (t.status !== 'todo' && !done) continue
+      const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
+      const s = sectionOf(t, c)
+      if (!s) continue
+      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done) })
+    }
+    tasks = TASK_SECTIONS.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
+  } else {
+    // その日が期限・やる日のもの。完了したものは線を引いて出す(やめたものは出さない)
+    const buckets = new Map<DaySection, Bucket[]>(DAY_SECTIONS.map((s) => [s, []]))
+    const c: Ctx = { today: date, at: now }
+    for (const t of input.tasks) {
+      if (t.status === 'dropped') continue
+      const s: DaySection | undefined = deadlineDate(t) === date ? 'deadline' : t.do === date ? 'do' : undefined
+      if (!s) continue
+      const done = t.status === 'done'
+      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done) })
+    }
+    tasks = DAY_SECTIONS.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
   }
-  const tasks = TASK_SECTIONS.map((name) => ({
-    name,
-    rows: buckets
-      .get(name)!
-      .sort((a, b) => a.sort.localeCompare(b.sort))
-      .map((x) => x.row),
-  })).filter((s) => s.rows.length)
 
   // 繰り返し
-  const doneToday = new Set(input.repeatDones.filter((d) => d.date === today).map((d) => d.repeat))
-  const wd = weekdayOf(today)
+  const doneOn = new Set(input.repeatDones.filter((d) => d.date === date).map((d) => d.repeat))
+  const checkable = date <= today
+  const wd = weekdayOf(date)
   const repeatRows = (list: Repeat[], withSub: boolean): TaskRow[] =>
     list
       .map((r) => ({
         row: {
           key: `repeat:${r.id}`,
+          kind: 'repeat' as const,
+          id: r.id,
           title: r.title,
           sub: withSub ? (r.theme ?? r.area) : undefined,
-          done: doneToday.has(r.id),
+          done: doneOn.has(r.id),
+          checkable,
         },
         id: r.id,
       }))
@@ -164,8 +216,13 @@ export function buildToday(input: TodayInput): TodayView {
   const weekly = repeatRows(ofSection('weekly').filter((r) => r.days?.includes(wd)), true)
   const other = repeatRows(ofSection('other'), true)
 
+  const hobbyMode = date < today ? 'day' : 'week'
   const thisWeek = weekStart(today)
   const weekEnd = addDays(thisWeek, 6)
+  const minutes = (r: Repeat, from: DateStr, to: DateStr) =>
+    input.repeatDones
+      .filter((d) => d.repeat === r.id && d.date >= from && d.date <= to)
+      .reduce((sum, d) => sum + (d.log ?? []).reduce((s, l) => s + l.min, 0), 0)
   const hobbies: HobbyRow[] = ofSection('hobbies')
     .filter((r) => !r.paused)
     .map((r) => ({
@@ -174,16 +231,34 @@ export function buildToday(input: TodayInput): TodayView {
       tier: r.tier,
       targetMin: r.target_min ?? 0,
       goal: r.goal,
-      weekMin: input.repeatDones
-        .filter((d) => d.repeat === r.id && d.date >= thisWeek && d.date <= weekEnd)
-        .reduce((sum, d) => sum + (d.log ?? []).reduce((s, l) => s + l.min, 0), 0),
+      weekMin: minutes(r, thisWeek, weekEnd),
+      dayMin: hobbyMode === 'day' ? minutes(r, date, date) : undefined,
       sortKey: `${TIER_ORDER[r.tier ?? 'main']}${r.id}`,
     }))
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
     .map(({ sortKey: _s, ...h }) => h)
 
-  const empty = !tasks.length && !everyday.length && !weekly.length && !hobbies.length && !other.length
-  return { today, focus: input.focus, tasks, everyday, weekly, hobbies, other, empty }
+  const empty = isToday && !tasks.length && !everyday.length && !weekly.length && !hobbies.length && !other.length
+  return {
+    today,
+    date,
+    isToday,
+    focus: isToday ? input.focus : null,
+    tasks,
+    everyday,
+    weekly,
+    hobbies,
+    other,
+    hobbyMode,
+    empty,
+  }
+}
+
+/** たたんだ focus の1行: 小見出しを · でつなぎ、件数を足す */
+export function focusSummary(lines: FocusLine[]): string {
+  const heads = lines.filter((l) => l.heading).map((l) => l.text)
+  const count = lines.filter((l) => !l.heading).length
+  return [...heads, `${count}件`].join(' · ')
 }
 
 /** 0.5 の形(時間、小数1桁) */

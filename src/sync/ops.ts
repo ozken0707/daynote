@@ -1,7 +1,17 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
 import { formatDateTime, makeId } from '../model/dates'
-import { parseFocus, parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeMemo, serializeTask } from '../model/files'
-import type { FocusLine, Memo, Repeat, RepeatDone, Task } from '../model/types'
+import {
+  parseFocus,
+  parseMemo,
+  parseRepeat,
+  parseRepeatDone,
+  parseTask,
+  repeatDoneFileName,
+  serializeMemo,
+  serializeRepeatDone,
+  serializeTask,
+} from '../model/files'
+import type { DateStr, FocusLine, Memo, Repeat, RepeatDone, Task } from '../model/types'
 import type { Change, SyncEngine } from './engine'
 
 export function tasksOf(engine: SyncEngine): Task[] {
@@ -75,4 +85,21 @@ export async function addMemo(engine: SyncEngine, body: string, now = new Date()
 /** 消す: ドライブのゴミ箱へ送る */
 export async function deleteMemo(engine: SyncEngine, id: string) {
   await engine.edit([{ key: `memo:${id}`, kind: 'memo', text: null }])
+}
+
+const repeatDoneKey = (repeatId: string, date: DateStr) => `repeatDone:${repeatDoneFileName(repeatId, date).slice(0, -3)}`
+
+/** その日だけ型の繰り返しを、その日に完了にする(完了したときだけファイルを作る) */
+export async function checkRepeat(engine: SyncEngine, repeat: Pick<Repeat, 'id' | 'title'>, date: DateStr) {
+  const key = repeatDoneKey(repeat.id, date)
+  if (engine.getDoc(key)?.text) return
+  const done: RepeatDone = { repeat: repeat.id, title: repeat.title, date, body: '' }
+  await engine.edit([{ key, kind: 'repeatDone', text: serializeRepeatDone(done) }])
+}
+
+/** 完了を取り消す: その日の完了ファイルをゴミ箱へ送る */
+export async function uncheckRepeat(engine: SyncEngine, repeatId: string, date: DateStr) {
+  const key = repeatDoneKey(repeatId, date)
+  if (!engine.getDoc(key)?.text) return
+  await engine.edit([{ key, kind: 'repeatDone', text: null }])
 }
