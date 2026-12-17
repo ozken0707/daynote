@@ -136,7 +136,7 @@ export default function TodayScreen() {
       {view.focus && <FocusSection lines={view.focus} />}
       {view.empty && (
         <div className="section">
-          <p className="empty">今日のタスクはありません</p>
+          <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
         </div>
       )}
       {view.tasks.map((s) => sectionOfRows(s.name, s.rows))}

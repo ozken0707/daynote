@@ -136,6 +136,8 @@ describe('空のとき', () => {
   it('全部空なら empty', () => {
     expect(view({}).empty).toBe(true)
     expect(view({ repeats: [repeat({})] }).empty).toBe(false)
+    const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: [] }, '2026-12-14')
+    expect(other.empty).toBe(true)
   })
 })
 

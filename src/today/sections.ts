@@ -78,7 +78,7 @@ export type TodayView = {
   other: TaskRow[]
   /** week: 今週/目標、day: 過ぎた日にその日足した時間 */
   hobbyMode: 'week' | 'day'
-  /** 今日の見出しが全部空 */
+  /** その日の見出しが全部空(focus は数えない) */
   empty: boolean
 }
 
@@ -238,7 +238,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
     .map(({ sortKey: _s, ...h }) => h)
 
-  const empty = isToday && !tasks.length && !everyday.length && !weekly.length && !hobbies.length && !other.length
+  const empty = !tasks.length && !everyday.length && !weekly.length && !hobbies.length && !other.length
   return {
     today,
     date,

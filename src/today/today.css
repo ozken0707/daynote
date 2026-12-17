@@ -446,16 +446,22 @@
     width: 72px;
     flex-direction: column;
     justify-content: flex-start;
-    padding: 50px 0 24px;
-    background: transparent;
+    /* 「d.」を 20px にしても、字の真ん中は前の高さのまま */
+    padding: 46px 0 24px;
+    /* スマホの下の帯と同じく無地(方眼を透かさない) */
+    background: var(--bg);
     border-top: 0;
-    border-right: 1px solid var(--line);
+    /* 線は列の外に引き、中を72pxのまま使う(アイコンを半端な位置に置かない) */
+    box-shadow: 1px 0 0 var(--line);
   }
   .logo {
     display: block;
     margin-bottom: 22px;
-    font: 500 12px/16px var(--font-mono);
-    letter-spacing: 0.36px;
+    font: 500 20px/24px var(--font-mono);
+    letter-spacing: 0.6px;
+    /* 「.」は細いので字の墨が左に寄る。墨の真ん中をアイコンの真ん中にそろえる */
+    position: relative;
+    left: 2px;
   }
   .logo span {
     color: var(--accent);
@@ -514,9 +520,7 @@
 
 /* パソコンでアイコンにカーソルを0.5秒置くと英語の名前が出る(動きは付けない) */
 @media (hover: hover) and (min-width: 900px) {
-  [data-tip] {
-    position: relative;
-  }
+  /* 名前を出す所(.tab は relative、+ は fixed)にはもう位置の決まりがあるので、ここでは変えない */
   [data-tip]::before {
     content: attr(data-tip);
     position: absolute;
