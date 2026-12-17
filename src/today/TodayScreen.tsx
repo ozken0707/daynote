@@ -8,8 +8,7 @@ import { logicalDate, weekDates, weekdayOf } from '../model/dates'
 import type { DateStr, FocusLine } from '../model/types'
 import { checkRepeat, closeTask, focusOf, reopenTask, repeatDonesOf, repeatsOf, tasksOf, uncheckRepeat } from '../sync/ops'
 import { Icon } from '../ui/Icon'
-import { DROP_EASE, DROP_MS, DROP_PX } from '../ui/durations'
-import { takeDrop } from '../ui/motion'
+import { dropIn, takeDrop } from '../ui/motion'
 import { attachFxCanvas, FOLD_MS, glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, setGridOffset, SINK_AFTER_PEN_MS } from './motion'
 import { buildDay, focusSummary, hours, type HobbyRow, type TaskRow, type TodayView } from './sections'
 import './today.css'
@@ -371,15 +370,7 @@ function MovingItems({ children, className }: { children: ReactNode; className: 
       const before = prev.current.get(key)
       // 追加した行は少し上から落ちてきて止まる
       const drop = before === undefined ? takeDrop(key) : null
-      if (drop !== null && motionOK()) {
-        item.animate(
-          [
-            { transform: `translateY(-${DROP_PX}px)`, opacity: 0 },
-            { transform: 'none', opacity: 1 },
-          ],
-          { duration: DROP_MS, delay: drop, easing: DROP_EASE, fill: 'backwards' },
-        )
-      }
+      if (drop !== null) dropIn(item, drop)
       if (before !== undefined && before !== item.offsetTop && motionOK()) {
         item.animate([{ transform: `translateY(${before - item.offsetTop}px)` }, { transform: 'none' }], {
           duration: MOVE_MS,
@@ -502,16 +493,24 @@ function Row({ row, everyday, onToggle }: { row: TaskRow; everyday?: boolean; on
 }
 
 function Hobbies({ rows, mode }: { rows: HobbyRow[]; mode: 'week' | 'day' }) {
+  // 追加した趣味は少し上から落ちてきて止まる
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    for (const c of ref.current?.querySelectorAll<HTMLElement>('[data-key]') ?? []) {
+      const drop = takeDrop(c.dataset.key!)
+      if (drop !== null) dropIn(c, drop)
+    }
+  })
   return (
     <section className="section">
       <h2 className="heading">hobbies</h2>
-      <div className="hobby-items">
+      <div className="hobby-items" ref={ref}>
         <div className="hobby-cols">
           <p>hobby · category</p>
           <p>{mode === 'day' ? 'added that day' : 'this week / target'}</p>
         </div>
         {rows.map((h) => (
-          <div key={h.key} className="hobby press">
+          <div key={h.key} className="hobby press" data-key={h.key}>
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
               <p className="hobby-tier">{h.tier}</p>

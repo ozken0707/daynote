@@ -1,10 +1,17 @@
 // 追加シートの中身の決まり(仕様書「追加シート」「タスクの項目」)。画面から切り離して試せるようにする。
 import { addDays } from '../model/dates'
-import type { Area, DateStr, Kind, Priority, Themes, TimeStr } from '../model/types'
-import { AREAS } from '../model/types'
-import type { NewTask } from '../sync/ops'
+import type { Area, DateStr, Kind, Priority, Section, Themes, Tier, TimeStr, Weekday } from '../model/types'
+import { AREAS, WEEKDAYS } from '../model/types'
+import type { NewRepeat, NewTask } from '../sync/ops'
 
+export type Mode = 'task' | 'repeat'
+
+/**
+ * 追加シートの中身。task と repeat を切り替えても、名前・エリア・テーマ・メモと、
+ * それぞれで選んだものはシートを閉じるまで残す
+ */
 export type TaskForm = {
+  mode: Mode
   title: string
   do?: DateStr
   due?: DateStr
@@ -15,6 +22,17 @@ export type TaskForm = {
   theme?: string
   kind?: Kind
   body: string
+  // ---- repeat ----
+  /** 必須。最初は選んでいない */
+  section?: Section
+  /** weekly だけ。必須(1つ以上) */
+  days: Weekday[]
+  /** hobbies だけ。週の目標時間(時間で打つ)。必須 */
+  targetHours: string
+  /** hobbies だけ。任意 */
+  goal: string
+  /** hobbies だけ。必須。最初は main */
+  tier: Tier
 }
 
 /**
@@ -26,7 +44,7 @@ export function defaultDo(screen: 'today' | 'memo', viewing?: DateStr): DateStr 
 
 
 export function emptyForm(doDate?: DateStr): TaskForm {
-  return { title: '', do: doDate, priority: 'soon', body: '' }
+  return { mode: 'task', title: '', do: doDate, priority: 'soon', body: '', days: [], targetHours: '', goal: '', tier: 'main' }
 }
 
 /** チップはもう一度押すと外れる */
@@ -70,7 +88,49 @@ export function themeChips(themes: Themes, area?: Area): ThemeChip[] {
 }
 
 export function canSubmit(f: TaskForm) {
-  return f.title.trim() !== ''
+  if (f.title.trim() === '') return false
+  if (f.mode === 'task') return true
+  if (!f.section) return false
+  if (f.section === 'weekly') return f.days.length > 0
+  if (f.section === 'hobbies') return targetMinutes(f.targetHours) !== null
+  return true
+}
+
+/**
+ * 見出しを選ぶ(必須なので外れない)。hobbies を選んだときエリアが空なら hobby を入れる。
+ * すでに別のエリアを選んでいたら変えない。あとから変えられる
+ */
+export function pickSection(f: TaskForm, section: Section): TaskForm {
+  return { ...f, section, area: section === 'hobbies' && !f.area ? 'hobby' : f.area }
+}
+
+/** 曜日はいくつでも選べ、もう一度押すと外れる。並びはいつも mon〜sun */
+export function toggleDay(days: Weekday[], d: Weekday): Weekday[] {
+  const next = days.includes(d) ? days.filter((x) => x !== d) : [...days, d]
+  return WEEKDAYS.filter((x) => next.includes(x))
+}
+
+/** 週の目標時間(時間で打つ。1.5 も可)を分にする。0 以下・数でないものは null */
+export function targetMinutes(hours: string): number | null {
+  const t = hours.trim().replace(/[０-９．]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0))
+  if (!/^\d+(\.\d+)?$/.test(t)) return null
+  const min = Math.round(Number(t) * 60)
+  return min > 0 ? min : null
+}
+
+export function toNewRepeat(f: TaskForm): NewRepeat {
+  if (!f.section) throw new Error('section を選んでいません')
+  return {
+    title: f.title.trim(),
+    section: f.section,
+    days: f.days,
+    target_min: targetMinutes(f.targetHours) ?? undefined,
+    goal: f.goal,
+    tier: f.tier,
+    area: f.area,
+    theme: f.theme,
+    body: f.body,
+  }
 }
 
 export function toNewTask(f: TaskForm): NewTask {

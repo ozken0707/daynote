@@ -5,6 +5,7 @@ import chevronLeft from '../assets/icons/chevron-left.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
 import flag from '../assets/icons/flag.svg'
 import layers from '../assets/icons/layers.svg'
+import repeat from '../assets/icons/repeat.svg'
 import rowCalendar from '../assets/icons/row-calendar.svg'
 import tag from '../assets/icons/tag.svg'
 import text from '../assets/icons/text.svg'
@@ -34,6 +35,7 @@ const ICONS = {
   flag: { src: flag, size: 14 },
   layers: { src: layers, size: 14 },
   tag: { src: tag, size: 14 },
+  repeat: { src: repeat, size: 14 },
   text: { src: text, size: 14 },
   x: { src: x, size: 18 },
   up: { src: up, size: 15 },

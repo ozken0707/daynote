@@ -2,9 +2,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { addDays, makeId } from '../model/dates'
 import type { DateStr, Kind, Priority } from '../model/types'
-import { AREAS, KINDS, PRIORITIES } from '../model/types'
+import { AREAS, KINDS, PRIORITIES, SECTIONS, TIERS, WEEKDAYS, type Section } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { addTask, addTheme, themesOf } from '../sync/ops'
+import { addRepeat, addTask, addTheme, themesOf } from '../sync/ops'
 import { Fold } from '../ui/Fold'
 import { Icon, type IconName } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
@@ -21,11 +21,15 @@ import {
   pickArea,
   pickDue,
   pickPriority,
+  pickSection,
   pickTheme,
   shiftMonth,
   themeChips,
   toggle,
+  toggleDay,
+  toNewRepeat,
   toNewTask,
+  type Mode,
   type TaskForm,
 } from './form'
 import './add.css'
@@ -71,10 +75,10 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
     sending.current = true
     const now = new Date()
     const id = makeId(now)
-    expectDrop(`task:${id}`, SHEET_CLOSE_MS)
+    expectDrop(`${form.mode}:${id}`, SHEET_CLOSE_MS)
     onClose()
-    addTask(engine, toNewTask(form), now, id)
-      .then(() => engine.push())
+    const op = form.mode === 'task' ? addTask(engine, toNewTask(form), now, id) : addRepeat(engine, toNewRepeat(form), now, id)
+    op.then(() => engine.push())
       .catch((e) => console.error(e))
   }
 
@@ -110,20 +114,24 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
   return (
     <div className="add">
       <div className="add-head">
-        <p className="add-kicker">new task</p>
+        <p className="add-kicker">new {form.mode}</p>
         <button className="add-close" aria-label="close" onClick={onClose}>
           <Icon name="x" color="sub" />
         </button>
       </div>
 
       <div className="add-modes" role="tablist">
-        <button className="add-mode on" role="tab" aria-selected="true">
-          task
-        </button>
-        {/* 2段目で作る。今は押しても何もしない */}
-        <button className="add-mode" role="tab" aria-selected="false">
-          repeat
-        </button>
+        {MODES.map((m) => (
+          <button
+            key={m}
+            className={`add-mode${form.mode === m ? ' on' : ''}`}
+            role="tab"
+            aria-selected={form.mode === m}
+            onClick={() => setForm((f) => ({ ...f, mode: m }))}
+          >
+            {m}
+          </button>
+        ))}
       </div>
 
       <div className="add-title">
@@ -148,6 +156,65 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
       </div>
 
       <div className="add-rows">
+        {form.mode === 'repeat' && (
+          <>
+            <Line icon="repeat" name="repeat">
+              <div className="add-chips">
+                {SECTIONS.map((sec) => (
+                  // 必須なので、もう一度押しても外れない
+                  <Chip key={sec} on={form.section === sec} onClick={() => setForm((f) => pickSection(f, sec))} label={sec} />
+                ))}
+              </div>
+              {form.section && <p className="add-hint">{SECTION_HINT[form.section]}</p>}
+              {form.section === 'weekly' && (
+                <div className="add-chips">
+                  {WEEKDAYS.map((d) => (
+                    <Chip key={d} on={form.days.includes(d)} onClick={() => setForm((f) => ({ ...f, days: toggleDay(f.days, d) }))} label={d} />
+                  ))}
+                </div>
+              )}
+            </Line>
+            {form.section === 'hobbies' && (
+              <div className="add-inner add-inner-rows">
+                <div className="add-line">
+                  <p className="add-inner-name">target</p>
+                  <label className="add-target">
+                    <input
+                      className="add-target-input"
+                      inputMode="decimal"
+                      aria-label="target hours per week"
+                      value={form.targetHours}
+                      size={Math.max(1, form.targetHours.length)}
+                      onChange={(e) => setForm((f) => ({ ...f, targetHours: e.target.value }))}
+                    />
+                    <span className="add-target-unit">時間</span>
+                  </label>
+                </div>
+                <div className="add-line">
+                  <p className="add-inner-name">goal</p>
+                  <input
+                    className="add-line-input"
+                    placeholder="任意(例: 1曲通して弾けるように)"
+                    aria-label="goal"
+                    value={form.goal}
+                    onChange={(e) => setForm((f) => ({ ...f, goal: e.target.value }))}
+                  />
+                </div>
+                <div className="add-line">
+                  <p className="add-inner-name">tier</p>
+                  <div className="add-chips">
+                    {TIERS.map((t) => (
+                      <Chip key={t} on={form.tier === t} onClick={() => setForm((f) => ({ ...f, tier: t }))} label={t} />
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {form.mode === 'task' && (
+          <>
         <Line icon="row-calendar" name="do date">
           {dateRow('do')}
         </Line>
@@ -164,6 +231,9 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
             ))}
           </div>
         </Line>
+
+          </>
+        )}
 
         <Line icon="tag" name="area & theme">
           <div className="add-inner">
@@ -194,12 +264,16 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
               </>
             )}
 
-            <p className="add-inner-name">kind</p>
-            <div className="add-chips">
-              {KINDS.map((k: Kind) => (
-                <Chip key={k} on={form.kind === k} onClick={() => setForm((f) => ({ ...f, kind: toggle(f.kind, k) }))} label={k} />
-              ))}
-            </div>
+            {form.mode === 'task' && (
+              <>
+                <p className="add-inner-name">kind</p>
+                <div className="add-chips">
+                  {KINDS.map((k: Kind) => (
+                    <Chip key={k} on={form.kind === k} onClick={() => setForm((f) => ({ ...f, kind: toggle(f.kind, k) }))} label={k} />
+                  ))}
+                </div>
+              </>
+            )}
           </div>
         </Line>
 
@@ -217,6 +291,16 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
       </div>
     </div>
   )
+}
+
+const MODES: Mode[] = ['task', 'repeat']
+
+/** 見出しを選んだときの説明。weekly・hobbies は Figma の文、everyday・other は仮 */
+const SECTION_HINT: Record<Section, string> = {
+  everyday: '毎日出ます。',
+  weekly: '選んだ曜日に出ます。',
+  hobbies: '曜日は決めず、週の目標時間で進めます。',
+  other: '曜日は決めず、余裕があるときにやるものとして出ます。',
 }
 
 function Line({ icon, name, children }: { icon: IconName; name: string; children: ReactNode }) {

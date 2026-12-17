@@ -12,10 +12,14 @@ import {
   pickArea,
   pickDue,
   pickPriority,
+  pickSection,
   pickTheme,
   shiftMonth,
   themeChips,
+  targetMinutes,
   toggle,
+  toggleDay,
+  toNewRepeat,
   toNewTask,
 } from './form'
 
@@ -23,7 +27,7 @@ const THEMES: Themes = { university: ['複素解析', '論理回路'], hobby: ['
 
 describe('最初の値', () => {
   it('今日画面から開くとやる日は今日、メモ画面からは空。priority は soon', () => {
-    expect(emptyForm('2026-12-17')).toEqual({ title: '', do: '2026-12-17', priority: 'soon', body: '' })
+    expect(emptyForm('2026-12-17')).toMatchObject({ mode: 'task', title: '', do: '2026-12-17', priority: 'soon', body: '' })
     expect(emptyForm().do).toBeUndefined()
   })
   it('今日画面でほかの日を見ているときは、やる日はその日', () => {
@@ -141,5 +145,50 @@ describe('Enter', () => {
     expect(isCommitEnter(ev({ keyCode: 229 }))).toBe(false)
     expect(isCommitEnter(ev({ shiftKey: true }))).toBe(false)
     expect(isCommitEnter(ev({ key: 'a' }))).toBe(false)
+  })
+})
+
+describe('repeat', () => {
+  const base = { ...emptyForm('2026-12-17'), mode: 'repeat' as const, title: '筋トレ' }
+  it('見出しを選ぶまで追加できない。weekly は曜日が1つ以上、hobbies は目標時間が要る', () => {
+    expect(canSubmit(base)).toBe(false)
+    expect(canSubmit({ ...base, section: 'everyday' })).toBe(true)
+    expect(canSubmit({ ...base, section: 'other' })).toBe(true)
+    expect(canSubmit({ ...base, section: 'weekly' })).toBe(false)
+    expect(canSubmit({ ...base, section: 'weekly', days: ['tue'] })).toBe(true)
+    expect(canSubmit({ ...base, section: 'hobbies' })).toBe(false)
+    expect(canSubmit({ ...base, section: 'hobbies', targetHours: '3' })).toBe(true)
+    expect(canSubmit({ ...base, title: ' ', section: 'everyday' })).toBe(false)
+  })
+  it('hobbies を選ぶと、エリアが空なら hobby が入る。別のエリアならそのまま。あとから変えられる', () => {
+    const f = pickSection(base, 'hobbies')
+    expect(f).toMatchObject({ section: 'hobbies', area: 'hobby' })
+    expect(pickArea(f, 'life', THEMES)).toMatchObject({ area: 'life' })
+    expect(pickSection({ ...base, area: 'university' }, 'hobbies').area).toBe('university')
+    expect(pickSection(base, 'weekly').area).toBeUndefined()
+    // hobby を外したあと別の見出しを経てまた hobbies にしたら、空なのでまた入る
+    expect(pickSection(pickArea(f, undefined, THEMES), 'hobbies').area).toBe('hobby')
+  })
+  it('区分は最初 main', () => {
+    expect(emptyForm().tier).toBe('main')
+  })
+  it('曜日はいくつでも選べ、もう一度押すと外れる。並びは mon〜sun', () => {
+    let d = toggleDay([], 'sun')
+    d = toggleDay(d, 'tue')
+    expect(d).toEqual(['tue', 'sun'])
+    expect(toggleDay(d, 'sun')).toEqual(['tue'])
+  })
+  it('週の目標は時間で打ち、分にする', () => {
+    expect(targetMinutes('3')).toBe(180)
+    expect(targetMinutes('1.5')).toBe(90)
+    expect(targetMinutes('２')).toBe(120)
+    expect(targetMinutes(' 0 ')).toBeNull()
+    expect(targetMinutes('')).toBeNull()
+    expect(targetMinutes('abc')).toBeNull()
+    expect(targetMinutes('-1')).toBeNull()
+  })
+  it('送る形', () => {
+    const f = { ...base, section: 'hobbies' as const, targetHours: '3', goal: '1曲', tier: 'sub' as const, area: 'hobby' as const, theme: 'ギター' }
+    expect(toNewRepeat(f)).toMatchObject({ title: '筋トレ', section: 'hobbies', target_min: 180, goal: '1曲', tier: 'sub', area: 'hobby', theme: 'ギター' })
   })
 })

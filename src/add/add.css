@@ -106,6 +106,57 @@
   padding-left: 20px;
 }
 
+/* repeat */
+.add-hint {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.add-inner-rows {
+  gap: 14px;
+}
+.add-target {
+  align-self: flex-start;
+  height: 36px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  cursor: text;
+}
+.add-target:focus-within {
+  border-color: var(--ink);
+}
+.add-target-input {
+  min-width: 1ch;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 12px/16px var(--font-mono);
+  outline: none;
+  field-sizing: content;
+}
+.add-target-unit {
+  font: 400 12px/20px var(--font-ja);
+}
+.add-line-input {
+  width: 100%;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 14px/20px var(--font-ja);
+  outline: none;
+}
+.add-line-input::placeholder {
+  color: var(--faint);
+}
+
 /* チップ(追加/選択ボタン)。on は ink の塗り */
 .add-chips {
   display: flex;

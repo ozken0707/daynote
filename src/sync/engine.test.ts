@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { parseMemo, parseRepeatDone, parseTask, serializeFocus, serializeRepeatDone, serializeTask } from '../model/files'
+import { parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeFocus, serializeRepeatDone, serializeTask } from '../model/files'
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
-import { addMemo, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, tasksOf, themesOf, uncheckRepeat } from './ops'
+import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, tasksOf, themesOf, uncheckRepeat } from './ops'
 import { MemoryStore } from './store'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -131,6 +131,41 @@ describe('追加シートから追加', () => {
     const { e } = await device(new FakeDrive())
     const t = await addTask(e, { title: 'a', due_time: '09:00' }, NOW)
     expect(t.due_time).toBeUndefined()
+  })
+})
+
+describe('追加シートから繰り返しを追加', () => {
+  it('repeats/ にファイルを作る。見出しに合わない項目は書かない', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    await addRepeat(
+      e,
+      { title: 'ギター', section: 'hobbies', days: ['mon'], target_min: 180, goal: ' 1曲通して弾く ', area: 'hobby', theme: 'ギター', body: '' },
+      NOW,
+      'r1',
+    )
+    await addRepeat(e, { title: '筋トレ', section: 'weekly', days: ['sun', 'tue'], target_min: 60, tier: 'sub', goal: 'x' }, NOW, 'r2')
+    await addRepeat(e, { title: '英語', section: 'everyday', days: ['mon'] }, NOW, 'r3')
+    await e.push()
+    const r1 = parseRepeat(drive.find('repeats/r1.md')!.text)
+    expect(r1).toEqual({
+      id: 'r1',
+      title: 'ギター',
+      section: 'hobbies',
+      target_min: 180,
+      goal: '1曲通して弾く',
+      tier: 'main',
+      area: 'hobby',
+      theme: 'ギター',
+      created: '2026-12-17T12:00:00+09:00',
+      updated: '2026-12-17T12:00:00+09:00',
+      body: '',
+    })
+    const r2 = parseRepeat(drive.find('repeats/r2.md')!.text)
+    expect(r2.days).toEqual(['tue', 'sun'])
+    expect([r2.target_min, r2.tier, r2.goal]).toEqual([undefined, undefined, undefined])
+    expect(parseRepeat(drive.find('repeats/r3.md')!.text).days).toBeUndefined()
   })
 })
 

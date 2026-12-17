@@ -11,10 +11,12 @@ import {
   repeatDoneFileName,
   serializeMemo,
   serializeRepeatDone,
+  serializeRepeat,
   serializeTask,
   serializeThemes,
 } from '../model/files'
 import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Task, Themes } from '../model/types'
+import { WEEKDAYS } from '../model/types'
 import type { Change, SyncEngine } from './engine'
 
 export function tasksOf(engine: SyncEngine): Task[] {
@@ -67,6 +69,36 @@ export async function addTask(engine: SyncEngine, input: string | NewTask, now =
   for (const k of Object.keys(task) as (keyof Task)[]) if (task[k] === undefined) delete task[k]
   await engine.edit([taskChange(task)])
   return task
+}
+
+/** 追加シートの repeat で選べる項目 */
+export type NewRepeat = Pick<Repeat, 'title' | 'section'> &
+  Partial<Pick<Repeat, 'days' | 'target_min' | 'goal' | 'tier' | 'area' | 'theme' | 'body'>>
+
+/**
+ * 繰り返しを repeats/ に足す。見出し(section)に合わない項目は書かない:
+ * days は weekly だけ、target_min・goal・tier は hobbies だけ(tier は最初 main)
+ */
+export async function addRepeat(engine: SyncEngine, f: NewRepeat, now = new Date(), id = makeId(now)) {
+  const at = formatDateTime(now)
+  const hobbies = f.section === 'hobbies'
+  const rep: Repeat = {
+    id,
+    title: f.title.trim(),
+    section: f.section,
+    days: f.section === 'weekly' ? WEEKDAYS.filter((d) => f.days?.includes(d)) : undefined,
+    target_min: hobbies ? f.target_min : undefined,
+    goal: hobbies ? f.goal?.trim() || undefined : undefined,
+    tier: hobbies ? (f.tier ?? 'main') : undefined,
+    area: f.area,
+    theme: f.theme || undefined,
+    created: at,
+    updated: at,
+    body: f.body?.trim() ? f.body : '',
+  }
+  for (const k of Object.keys(rep) as (keyof Repeat)[]) if (rep[k] === undefined) delete rep[k]
+  await engine.edit([{ key: `repeat:${rep.id}`, kind: 'repeat', text: serializeRepeat(rep) }])
+  return rep
 }
 
 export function themesOf(engine: SyncEngine): Themes {
