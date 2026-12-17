@@ -467,7 +467,7 @@ function Row({ row, everyday, onToggle }: { row: TaskRow; everyday?: boolean; on
       >
         <Icon name={everyday ? 'check' : 'check-task'} color="onink" className="mark" />
       </button>
-      <div className="row-text">
+      <div className="row-text press">
         <p className="row-title">
           <span>{row.title}</span>
         </p>
@@ -493,7 +493,7 @@ function Hobbies({ rows, mode }: { rows: HobbyRow[]; mode: 'week' | 'day' }) {
           <p>{mode === 'day' ? 'added that day' : 'this week / target'}</p>
         </div>
         {rows.map((h) => (
-          <div key={h.key} className="hobby">
+          <div key={h.key} className="hobby press">
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
               <p className="hobby-tier">{h.tier}</p>

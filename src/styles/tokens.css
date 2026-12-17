@@ -15,6 +15,8 @@
   --font-mono: 'DM Mono', ui-monospace, monospace;
   --font-ja: 'Zen Kaku Gothic New', system-ui, sans-serif;
   --grid-size: 24px;
+  /* 押している間だけ薄くする濃さ(仮) */
+  --press-opacity: 0.6;
   color-scheme: light dark;
 }
 
@@ -37,6 +39,8 @@
 *::before,
 *::after {
   box-sizing: border-box;
+  /* スマホで押した所が水色に光るのを消す(代わりに下の「押している間」を使う) */
+  -webkit-tap-highlight-color: transparent;
 }
 
 html,
@@ -60,6 +64,16 @@ button {
   border: 0;
   padding: 0;
   cursor: pointer;
+}
+
+/*
+ * 押している間だけ少し薄くする。動きではなく反応なので、視差効果を減らす設定でも残す(時間をかけずに切り替える)。
+ * 四角のチェック(.check)は輪が出るので除く。ボタンでない押せる所には .press を付ける。
+ * キーボードのフォーカスの枠(:focus-visible)は消さない。
+ */
+button:not(.check):not(:disabled):active,
+.press:active {
+  opacity: var(--press-opacity);
 }
 
 /* 方眼(24px)。どの画面にも敷く */
