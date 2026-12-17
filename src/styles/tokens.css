@@ -1,0 +1,72 @@
+/* 色・文字の決まり(Figma の変数「task-hub 決定」Light/Dark)。画面の部品はここの変数だけを使う */
+:root {
+  --bg: #fafaf9;
+  --ink: #141414;
+  --sub: #737373;
+  --faint: #a8a8a8;
+  --line: #e6e6e6;
+  --grid: #1414140b;
+  --onink: #fafaf9;
+  --accent: #2f5f9e;
+  /* 黒い四角の上の青は、反対のモードの青 */
+  --accent-on-ink: #7ea6dc;
+  --warn: #b05a00;
+
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+  --font-ja: 'Zen Kaku Gothic New', system-ui, sans-serif;
+  --grid-size: 24px;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f0f0f;
+    --ink: #ededed;
+    --sub: #8c8c8c;
+    --faint: #555555;
+    --line: #262626;
+    --grid: #ededed0d;
+    --onink: #0f0f0f;
+    --accent: #7ea6dc;
+    --accent-on-ink: #2f5f9e;
+    --warn: #f0a23b;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-ja);
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+p {
+  margin: 0;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+/* 方眼(24px)。どの画面にも敷く */
+.grid-bg {
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(to right, var(--grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+}

@@ -1,7 +1,7 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
 import { formatDateTime, makeId } from '../model/dates'
-import { parseMemo, parseTask, serializeMemo, serializeTask } from '../model/files'
-import type { Memo, Task } from '../model/types'
+import { parseFocus, parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeMemo, serializeTask } from '../model/files'
+import type { FocusLine, Memo, Repeat, RepeatDone, Task } from '../model/types'
 import type { Change, SyncEngine } from './engine'
 
 export function tasksOf(engine: SyncEngine): Task[] {
@@ -10,6 +10,19 @@ export function tasksOf(engine: SyncEngine): Task[] {
 
 export function memosOf(engine: SyncEngine): Memo[] {
   return engine.liveDocs('memo').map((d) => parseMemo(d.text!))
+}
+
+export function repeatsOf(engine: SyncEngine): Repeat[] {
+  return engine.liveDocs('repeat').map((d) => parseRepeat(d.text!))
+}
+
+export function repeatDonesOf(engine: SyncEngine): RepeatDone[] {
+  return engine.liveDocs('repeatDone').map((d) => parseRepeatDone(d.text!))
+}
+
+export function focusOf(engine: SyncEngine): FocusLine[] {
+  const d = engine.getDoc('focus')
+  return d?.text ? parseFocus(d.text) : []
 }
 
 const taskChange = (t: Task): Change => ({ key: `task:${t.id}`, kind: 'task', text: serializeTask(t) })

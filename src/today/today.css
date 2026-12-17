@@ -1,0 +1,391 @@
+/* 今日の画面。値は Figma「今日画面 決定版」から(スマホ 390幅 / パソコン 1180幅) */
+
+.today {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* ---- 文字 ---- */
+.heading {
+  margin: 0;
+  font: 300 14px/18px var(--font-mono);
+  letter-spacing: -0.1px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* ---- header ---- */
+.today-header {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: calc(14px + env(safe-area-inset-top, 0px)) 20px 20px;
+}
+.date-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.big-date {
+  font: 300 60px/62px var(--font-mono);
+  letter-spacing: -1.8px;
+  white-space: nowrap;
+}
+.weekday-name {
+  font: 500 12px/16px var(--font-mono);
+  letter-spacing: 0.36px;
+  white-space: nowrap;
+}
+.week-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+.day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  width: 40px;
+  min-height: 51px;
+  padding: 6px 0;
+  border-radius: 2px;
+  white-space: nowrap;
+}
+.day-name {
+  font: 400 10px/13px var(--font-mono);
+  letter-spacing: 0.2px;
+  color: var(--faint);
+}
+.day-num {
+  font: 400 13px/16px var(--font-mono);
+  color: var(--ink);
+}
+.day.weekend .day-num {
+  color: var(--sub);
+}
+.today-dot {
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.day.selected {
+  background: var(--ink);
+}
+.day.selected .day-name {
+  color: var(--onink);
+}
+.day.selected .day-num {
+  color: var(--onink);
+  font-weight: 500;
+}
+.day.selected .today-dot {
+  background: var(--accent-on-ink);
+}
+
+/* ---- 一覧 ---- */
+.today-list {
+  /* 下のタブ(48px+下の余白)と、+の高さ+16px */
+  padding: 4px 20px calc(72px + 48px + max(26px, env(safe-area-inset-bottom, 0px)));
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 0 10px;
+}
+.col-left > .section:first-child {
+  padding-top: 4px;
+}
+.items {
+  display: flex;
+  flex-direction: column;
+}
+.empty {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+
+/* focus */
+.heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.focus-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.focus-sub {
+  padding-top: 8px;
+  font: 500 11px/16px var(--font-ja);
+  letter-spacing: 0.44px;
+  color: var(--sub);
+}
+.focus-sub.first {
+  padding-top: 0;
+}
+.focus-item {
+  font: 400 15px/22px var(--font-ja);
+}
+.focus-empty {
+  font: 400 15px/22px var(--font-ja);
+  color: var(--faint);
+}
+
+/* タスクの行(2行の形、区切り線なし) */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+.check {
+  position: relative;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.25px solid var(--sub);
+  border-radius: 1px;
+}
+.check .mark {
+  position: absolute;
+  left: -1.25px;
+  top: -1.25px;
+}
+.row-text {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.row-title {
+  font: 400 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+.row-sub {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.row-date {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--sub);
+}
+.row-date.warn {
+  color: var(--warn);
+}
+.row-date-main {
+  font-size: 12px;
+  line-height: 16px;
+}
+.row-date-extra {
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.2px;
+}
+.row.done {
+  opacity: 0.55;
+}
+.row.done .check {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.row.done .row-title {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.row.done .row-date {
+  color: var(--faint);
+}
+
+/* hobbies */
+.hobby-items {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hobby-cols {
+  display: flex;
+  justify-content: space-between;
+  font: 400 10px/13px var(--font-mono);
+  letter-spacing: 0.2px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.hobby {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.hobby-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hobby-title {
+  font: 400 14px/20px var(--font-ja);
+  white-space: nowrap;
+}
+.hobby-tier {
+  flex: 1 0 0;
+  min-width: 0;
+  font: 400 10px/13px var(--font-ja);
+  color: var(--sub);
+}
+.hobby-now,
+.hobby-target {
+  font: 400 12px/16px var(--font-mono);
+  white-space: nowrap;
+}
+.hobby-target {
+  color: var(--sub);
+}
+.hobby-bar {
+  height: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.hobby-fill {
+  height: 2px;
+  background: var(--ink);
+}
+.hobby-goal {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+
+/* ---- タブ(スマホは下の帯) ---- */
+.tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 40px max(26px, env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.logo,
+.tabs-spacer {
+  display: none;
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.tab-mark {
+  position: absolute;
+  left: 20px;
+  top: 36px;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+}
+
+/* 右下の追加ボタン。タブの上に16pxあけて置く */
+.add-button {
+  position: fixed;
+  z-index: 11;
+  right: 16px;
+  bottom: calc(1px + 3px + 44px + max(26px, env(safe-area-inset-bottom, 0px)) + 16px);
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--ink);
+  filter: drop-shadow(0 2px 5px #0000002e);
+}
+
+.temp-login {
+  margin: 12px 20px 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+/* ---- パソコン ---- */
+@media (min-width: 900px) {
+  .tabs {
+    top: 0;
+    right: auto;
+    width: 72px;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 50px 0 24px;
+    background: transparent;
+    border-top: 0;
+    border-right: 1px solid var(--line);
+  }
+  .logo {
+    display: block;
+    margin-bottom: 22px;
+    font: 500 12px/16px var(--font-mono);
+    letter-spacing: 0.36px;
+  }
+  .logo span {
+    color: var(--accent);
+  }
+  .tabs-spacer {
+    display: block;
+    flex: 1 0 0;
+  }
+  /* 縦の列では左。列の左から20px */
+  .tab-mark {
+    left: 6px;
+    top: 20px;
+  }
+  .today-main {
+    margin-left: 72px;
+  }
+  .today-header {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 32px;
+    padding: 44px 40px 22px;
+  }
+  .date-row {
+    gap: 20px;
+    justify-content: flex-start;
+  }
+  .week-strip {
+    width: 340px;
+    margin-left: auto;
+  }
+  .today-list {
+    display: flex;
+    align-items: flex-start;
+    gap: 56px;
+    padding: 4px 40px 48px;
+  }
+  .col {
+    flex: 1 0 0;
+    min-width: 0;
+  }
+  .col-right > .section:first-child {
+    padding-top: 4px;
+  }
+  .add-button {
+    right: 40px;
+    bottom: 40px;
+  }
+}

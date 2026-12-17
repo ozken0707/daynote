@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import type { Repeat, RepeatDone, Task } from '../model/types'
+import { buildToday, hours, md } from './sections'
+
+const at = (s: string) => new Date(s)
+const NOW = at('2026-12-15T12:00:00+09:00') // tue
+
+let n = 0
+function task(p: Partial<Task>): Task {
+  n++
+  const id = `20261201-0000-${String(n).padStart(4, '0')}`
+  return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: '2026-12-01T00:00:00+09:00', updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
+}
+function repeat(p: Partial<Repeat>): Repeat {
+  n++
+  return { id: `r${String(n).padStart(4, '0')}`, title: `r${n}`, section: 'everyday', created: '2026-12-01T00:00:00+09:00', updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
+}
+const view = (p: { now?: Date; tasks?: Task[]; repeats?: Repeat[]; repeatDones?: RepeatDone[] }) =>
+  buildToday({ now: p.now ?? NOW, tasks: p.tasks ?? [], repeats: p.repeats ?? [], repeatDones: p.repeatDones ?? [], focus: [] })
+const names = (v: ReturnType<typeof view>) => Object.fromEntries(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)]))
+
+describe('どの見出しに出すか', () => {
+  it('essential → overdue → deadline → do today → carried over の順で、最初の1つだけ', () => {
+    const v = view({
+      tasks: [
+        task({ title: 'ess', priority: 'essential', due: '2026-12-10' }),
+        task({ title: 'over', due: '2026-12-12', do: '2026-12-15' }),
+        task({ title: 'dead', due: '2026-12-15', do: '2026-12-15' }),
+        task({ title: 'do', do: '2026-12-15' }),
+        task({ title: 'carry', do: '2026-12-14' }),
+        task({ title: '出さない', due: '2026-12-20' }),
+        task({ title: '出さない2', priority: 'someday' }),
+      ],
+    })
+    expect(names(v)).toEqual({ essential: ['ess'], overdue: ['over'], deadline: ['dead'], 'do today': ['do'], 'carried over': ['carry'] })
+  })
+  it('夜中の0〜4時は前の日として見る', () => {
+    const night = at('2026-12-16T02:00:00+09:00')
+    const v = view({ now: night, tasks: [task({ title: 'do', do: '2026-12-15' }), task({ title: 'tomorrow', do: '2026-12-16' })] })
+    expect(names(v)).toEqual({ 'do today': ['do'] })
+  })
+  it('12/16 00:00 締切は 12/15 の deadline に出て、00:00 を過ぎたら overdue', () => {
+    const t = task({ title: 'r', due: '2026-12-16', due_time: '00:00' })
+    expect(names(view({ now: at('2026-12-15T23:00:00+09:00'), tasks: [t] }))).toEqual({ deadline: ['r'] })
+    expect(names(view({ now: at('2026-12-16T00:30:00+09:00'), tasks: [t] }))).toEqual({ overdue: ['r'] })
+  })
+  it('今日完了にしたものは線を引いて残し、見出しの一番下。前の日に完了したものは出さない', () => {
+    const v = view({
+      tasks: [
+        task({ title: '済', do: '2026-12-15', status: 'done', closed: '2026-12-15T09:00:00+09:00' }),
+        task({ title: '未', do: '2026-12-15' }),
+        task({ title: '昨日済', do: '2026-12-14', status: 'done', closed: '2026-12-14T09:00:00+09:00' }),
+        task({ title: 'やめた', do: '2026-12-15', status: 'dropped', closed: '2026-12-15T09:00:00+09:00' }),
+      ],
+    })
+    expect(v.tasks[0].rows.map((r) => [r.title, r.done])).toEqual([['未', false], ['済', true]])
+  })
+  it('完了したタスクは完了した時点で見出しを決める(締切前に終えたら overdue にしない)', () => {
+    const t = task({ title: 'x', due: '2026-12-15', due_time: '10:00', status: 'done', closed: '2026-12-15T09:00:00+09:00' })
+    expect(names(view({ tasks: [t] }))).toEqual({ deadline: ['x'] })
+  })
+})
+
+describe('行の中身', () => {
+  it('2行目はテーマかエリアと種類。子は親の名前', () => {
+    const p = task({ title: '親', priority: 'essential' })
+    const v = view({
+      tasks: [
+        p,
+        task({ title: 'a', priority: 'essential', area: 'university', theme: '複素解析(演習)', kind: 'assignment' }),
+        task({ title: 'b', priority: 'essential', area: 'life' }),
+        task({ title: 'c', priority: 'essential', parent: p.id, area: 'life' }),
+      ],
+    })
+    expect(v.tasks[0].rows.map((r) => r.sub)).toEqual([undefined, '複素解析(演習) · assignment', 'life', '親'])
+  })
+  it('右の日付: 期限切れは日付と +日数(橙)、今日の締切は時刻(橙)、過ぎたやる日は日付', () => {
+    const v = view({
+      tasks: [
+        task({ title: 'o', due: '2026-12-12' }),
+        task({ title: 'd', due: '2026-12-15', due_time: '23:59' }),
+        task({ title: 'd2', due: '2026-12-15' }),
+        task({ title: 'c', do: '2026-12-14' }),
+      ],
+    })
+    const dates = Object.fromEntries(v.tasks.flatMap((s) => s.rows).map((r) => [r.title, r.date]))
+    expect(dates).toEqual({
+      o: { main: '12/12', extra: '+3d', warn: true },
+      d: { main: '23:59', warn: true },
+      d2: { main: '12/15', warn: true },
+      c: { main: '12/14', warn: false },
+    })
+  })
+  it('月の日付は 0 を付けない', () => {
+    expect(md('2027-01-05')).toBe('1/5')
+  })
+})
+
+describe('繰り返し', () => {
+  it('everyday は全部、weekly は今日の曜日だけ、other は全部。今日の完了は下へ', () => {
+    const e1 = repeat({ title: 'e1' })
+    const e2 = repeat({ title: 'e2' })
+    const v = view({
+      repeats: [
+        e1,
+        e2,
+        repeat({ title: 'w-tue', section: 'weekly', days: ['tue', 'fri'], area: 'life' }),
+        repeat({ title: 'w-mon', section: 'weekly', days: ['mon'] }),
+        repeat({ title: 'o', section: 'other' }),
+      ],
+      repeatDones: [{ repeat: e1.id, title: 'e1', date: '2026-12-15', body: '' }, { repeat: e2.id, title: 'e2', date: '2026-12-14', body: '' }],
+    })
+    expect(v.everyday.map((r) => [r.title, r.done])).toEqual([['e2', false], ['e1', true]])
+    expect(v.weekly.map((r) => [r.title, r.sub])).toEqual([['w-tue', 'life']])
+    expect(v.other.map((r) => r.title)).toEqual(['o'])
+  })
+  it('月曜0時台は日曜の分として見る', () => {
+    const v = view({ now: at('2026-12-21T01:00:00+09:00'), repeats: [repeat({ title: 'sun', section: 'weekly', days: ['sun'] })] })
+    expect(v.weekly.map((r) => r.title)).toEqual(['sun'])
+  })
+  it('hobbies は休止を除き、今週(月曜4時から)の合計を出す', () => {
+    const h = repeat({ title: 'ギター', section: 'hobbies', target_min: 120, tier: 'sub', goal: '1曲' })
+    const v = view({
+      repeats: [h, repeat({ title: '休止', section: 'hobbies', target_min: 60, tier: 'main', paused: true }), repeat({ title: 'main', section: 'hobbies', target_min: 60, tier: 'main' })],
+      repeatDones: [
+        { repeat: h.id, title: 'ギター', date: '2026-12-13', log: [{ at: '2026-12-14T01:00:00+09:00', min: 60 }], body: '' },
+        { repeat: h.id, title: 'ギター', date: '2026-12-14', log: [{ at: '2026-12-14T10:00:00+09:00', min: 20 }, { at: '2026-12-14T20:00:00+09:00', min: 10 }], body: '' },
+      ],
+    })
+    expect(v.hobbies.map((x) => [x.title, x.weekMin, x.targetMin])).toEqual([['main', 0, 60], ['ギター', 30, 120]])
+    expect(hours(30)).toBe('0.5')
+  })
+})
+
+describe('空のとき', () => {
+  it('全部空なら empty', () => {
+    expect(view({}).empty).toBe(true)
+    expect(view({ repeats: [repeat({})] }).empty).toBe(false)
+  })
+})
