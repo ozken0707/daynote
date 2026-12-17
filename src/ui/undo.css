@@ -3,29 +3,43 @@
   position: fixed;
   z-index: 12;
   left: 50%;
-  translate: -50% 0;
-  bottom: calc(1px + 3px + 44px + max(26px, env(safe-area-inset-bottom, 0px)) + 16px + 8px);
-  height: 40px;
+  /* 下の端ではなく真ん中を + の真ん中(下から28)に置く。2行になっても真ん中はそろう */
+  translate: -50% 50%;
+  bottom: calc(1px + 3px + 44px + max(26px, env(safe-area-inset-bottom, 0px)) + 16px + 28px);
+  min-height: 40px;
+  width: max-content;
+  /* 真ん中のまま + に届かない幅まで(右の + は 16+56、左右同じだけあけて間を8) */
+  max-width: calc(100vw - 2 * (16px + 56px + 8px));
   display: flex;
   align-items: center;
   gap: 4px;
   padding: 0 4px 0 14px;
   border-radius: 4px;
   background: var(--ink);
-  white-space: nowrap;
 }
+/* 長い文は2行に折り返す(高さは40から伸びる) */
 .undo-text {
+  padding: 10px 0;
+  /* 日本語は言葉の切れ目で折り返す(できるブラウザだけ) */
+  word-break: auto-phrase;
   font: 400 12px/20px var(--font-ja);
   color: var(--onink);
 }
 .undo-button {
   height: 36px;
   padding: 0 10px;
+  flex-shrink: 0;
   font: 400 12px/16px var(--font-mono);
   color: var(--accent-on-ink);
 }
 @media (min-width: 900px) {
   .undo {
-    bottom: 48px;
+    bottom: calc(40px + 28px);
+    max-width: none;
+    white-space: nowrap;
   }
+}
+/* undo が無い帯(理由を知らせるだけ)は、右も字の前と同じだけあける */
+.undo.plain {
+  padding-right: 14px;
 }

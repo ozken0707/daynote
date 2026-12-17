@@ -1,6 +1,6 @@
 // 動きの共通の決まり。端末の「視差効果を減らす」がオンなら何も動かさない(仕様書「動きの決まり」)。
 
-import { DROP_EASE, DROP_MS, DROP_PX } from './durations'
+import { DROP_EASE, DROP_MS, DROP_PX, FADE_OUT_MS } from './durations'
 
 const reduceQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
 
@@ -36,4 +36,21 @@ export function dropIn(el: HTMLElement, delay: number) {
     ],
     { duration: DROP_MS, delay, easing: DROP_EASE, fill: 'backwards' },
   )
+}
+
+/**
+ * 消した行: 0.2秒で薄くなる(下の行が詰まる動きは一覧の側)。
+ * 一覧からはすぐ消えるので、同じ場所に写しを置いて薄くする
+ */
+export function fadeOutGhost(el: HTMLElement) {
+  if (!motionOK()) return
+  const r = el.getBoundingClientRect()
+  const ghost = el.cloneNode(true) as HTMLElement
+  // 写しは行として数えない(押せず、読み上げもしない)
+  ghost.removeAttribute('data-key')
+  ghost.setAttribute('aria-hidden', 'true')
+  Object.assign(ghost.style, { position: 'fixed', left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, margin: '0', pointerEvents: 'none', zIndex: '5' })
+  // 見た目の決まりが親の場所に付いていることがあるので、画面の一番外の箱に置く
+  ;(el.closest('main')?.parentElement ?? document.body).appendChild(ghost)
+  ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT_MS, fill: 'forwards' }).onfinish = () => ghost.remove()
 }

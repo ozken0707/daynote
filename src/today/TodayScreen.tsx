@@ -1,17 +1,32 @@
 // 今日の画面(Figma「今日画面 決定版」、動きは仕様書「今日画面の動きと色」)。
 // focus 編集・趣味の時間・設定のシートと、ほかのタブの画面はまだ無いので、押しても何もしない。
-// 繰り返しの行の名前を押しても、まだ何もしない(繰り返しの詳細は2段目)。
+// 【仮】趣味の行は繰り返しの詳細を開く。趣味の時間のシートができたら、行を押すと時間のシートを開くように切り替え、
+// 詳細へは時間のシートの edit hobby から行く(仕様書「趣味の時間・設定・ログイン」)。下の Hobbies の onOpen も同じ。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
+import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { loginAndSync, useEngine } from '../app/sync'
 import { logicalDate, weekDates, weekdayOf } from '../model/dates'
 import type { DateStr, FocusLine } from '../model/types'
-import { checkRepeat, closeTask, focusOf, reopenTask, repeatDonesOf, repeatsOf, setTaskStatus, tasksOf, uncheckRepeat } from '../sync/ops'
+import {
+  checkRepeat,
+  closeTask,
+  deleteRepeat,
+  focusOf,
+  reopenTask,
+  repeatDonesOf,
+  repeatsOf,
+  restoreRepeat,
+  setRepeatPaused,
+  setTaskStatus,
+  tasksOf,
+  uncheckRepeat,
+} from '../sync/ops'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
-import { dropIn, takeDrop } from '../ui/motion'
+import { dropIn, fadeOutGhost, takeDrop } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
 import { attachFxCanvas, FOLD_MS, glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, setGridOffset, SINK_AFTER_PEN_MS } from './motion'
@@ -94,6 +109,7 @@ function findRow(v: TodayView, key: string): { section: string; rows: TaskRow[];
 }
 
 const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
+const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
 
 export default function TodayScreen() {
   const { engine, needLogin, introSeq } = useEngine()
@@ -122,6 +138,8 @@ export default function TodayScreen() {
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
   const [detailId, setDetailId] = useState<string | null>(null)
   const closeDetail = useCallback(() => setDetailId(null), [])
+  const [repeatId, setRepeatId] = useState<string | null>(null)
+  const closeRepeat = useCallback(() => setRepeatId(null), [])
   const undo = useUndo()
   const unlinger = (key: string) => setLingering((list) => list.filter((l) => l.item.row.key !== key))
 
@@ -180,6 +198,27 @@ export default function TodayScreen() {
     }, motionOK() ? SHEET_CLOSE_MS : 0)
   }
 
+  // 繰り返しの pause / delete もシートが下りてから。行は 0.2秒で薄くなり、下の行が詰まる(ファイルはすぐ書く)
+  const onRepeatAction = (id: string, action: RepeatAction) => {
+    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
+    setTimeout(() => {
+      if (action === 'resume') {
+        run(setRepeatPaused(engine, id, false))
+        return
+      }
+      const el = document.querySelector<HTMLElement>(`[data-key="repeat:${id}"]`)
+      if (el) fadeOutGhost(el)
+      if (action === 'pause') {
+        run(setRepeatPaused(engine, id, true))
+        undo.show(REPEAT_TEXT.pause, () => run(setRepeatPaused(engine, id, false)))
+        return
+      }
+      const removed = deleteRepeat(engine, id)
+      run(removed)
+      undo.show(REPEAT_TEXT.delete, () => run(removed.then((text) => restoreRepeat(engine, id, text))))
+    }, motionOK() ? SHEET_CLOSE_MS : 0)
+  }
+
   const toggle: Toggle = (row, section, sectionRows, el) => {
     if (!row.checkable) return
     const willDone = !row.done
@@ -210,7 +249,7 @@ export default function TodayScreen() {
           row={r}
           everyday={everyday}
           onToggle={(el) => toggle(r, name, rows, el)}
-          onOpen={r.kind === 'task' ? () => setDetailId(r.id) : undefined}
+          onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
         />
       ))}
     </Section>
@@ -231,7 +270,7 @@ export default function TodayScreen() {
     <>
       {view.everyday.length > 0 && sectionOfRows('everyday', view.everyday, true)}
       {view.weekly.length > 0 && sectionOfRows('weekly', view.weekly)}
-      {view.hobbies.length > 0 && <Hobbies rows={view.hobbies} mode={view.hobbyMode} />}
+      {view.hobbies.length > 0 && <Hobbies rows={view.hobbies} mode={view.hobbyMode} onOpen={setRepeatId} />}
       {view.other.length > 0 && sectionOfRows('other', view.other)}
     </>
   )
@@ -362,6 +401,7 @@ export default function TodayScreen() {
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => undo.show(text)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
   )
@@ -587,25 +627,32 @@ function Row({ row, everyday, onToggle, onOpen }: RowProps) {
   )
 }
 
-function Hobbies({ rows, mode }: { rows: HobbyRow[]; mode: 'week' | 'day' }) {
-  // 追加した趣味は少し上から落ちてきて止まる
-  const ref = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    for (const c of ref.current?.querySelectorAll<HTMLElement>('[data-key]') ?? []) {
-      const drop = takeDrop(c.dataset.key!)
-      if (drop !== null) dropIn(c, drop)
-    }
-  })
+/** onOpen は【仮】。趣味の時間のシートができたら、そのシートを開くものに切り替える */
+function Hobbies({ rows, mode, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day'; onOpen: (id: string) => void }) {
+  // 追加した趣味は少し上から落ちてきて止まり、消した趣味の下の行は詰まる
   return (
     <section className="section">
       <h2 className="heading">hobbies</h2>
-      <div className="hobby-items" ref={ref}>
+      <MovingItems className="hobby-items">
         <div className="hobby-cols">
           <p>hobby · category</p>
           <p>{mode === 'day' ? 'added that day' : 'this week / target'}</p>
         </div>
         {rows.map((h) => (
-          <div key={h.key} className="hobby press" data-key={h.key}>
+          <div
+            key={h.key}
+            className="hobby press"
+            data-key={h.key}
+            role="button"
+            tabIndex={0}
+            onClick={() => onOpen(h.key.slice('repeat:'.length))}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault()
+                onOpen(h.key.slice('repeat:'.length))
+              }
+            }}
+          >
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
               <p className="hobby-tier">{h.tier}</p>
@@ -626,7 +673,7 @@ function Hobbies({ rows, mode }: { rows: HobbyRow[]; mode: 'week' | 'day' }) {
             {h.goal && <p className="hobby-goal">{h.goal}</p>}
           </div>
         ))}
-      </div>
+      </MovingItems>
     </section>
   )
 }

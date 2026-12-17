@@ -253,3 +253,56 @@ export async function uncheckRepeat(engine: SyncEngine, repeatId: string, date: 
   if (!engine.getDoc(key)?.text) return
   await engine.edit([{ key, kind: 'repeatDone', text: null }])
 }
+
+// ---- 繰り返しの詳細 ----
+
+const repeatChange = (r: Repeat): Change => ({ key: `repeat:${r.id}`, kind: 'repeat', text: serializeRepeat(r) })
+
+function getRepeat(engine: SyncEngine, id: string): Repeat {
+  const d = engine.getDoc(`repeat:${id}`)
+  if (!d?.text) throw new Error(`繰り返しがありません: ${id}`)
+  return parseRepeat(d.text)
+}
+
+const REPEAT_EDITABLE = ['title', 'section', 'days', 'target_min', 'goal', 'tier', 'paused', 'area', 'theme', 'body'] as const
+
+/** 詳細シートで直した繰り返しを残す。何も変えていなければ書かない(updated も変えない)。書いたら true */
+export async function saveRepeat(engine: SyncEngine, next: Repeat, now = new Date()): Promise<boolean> {
+  const before = getRepeat(engine, next.id)
+  const same = (k: (typeof REPEAT_EDITABLE)[number]) => JSON.stringify(before[k] ?? null) === JSON.stringify(next[k] ?? null)
+  if (REPEAT_EDITABLE.every(same)) return false
+  const saved: Repeat = { ...before, updated: formatDateTime(now) }
+  for (const k of REPEAT_EDITABLE) {
+    if (next[k] === undefined) delete saved[k]
+    else (saved as Record<string, unknown>)[k] = next[k]
+  }
+  await engine.edit([repeatChange(saved)])
+  return true
+}
+
+/** 休止する・やめる(hobbies だけ)。区分(tier)は消さない */
+export async function setRepeatPaused(engine: SyncEngine, id: string, paused: boolean, now = new Date()) {
+  const r = getRepeat(engine, id)
+  if (r.section !== 'hobbies' || !!r.paused === paused) return
+  const next: Repeat = { ...r, updated: formatDateTime(now) }
+  if (paused) next.paused = true
+  else delete next.paused
+  await engine.edit([repeatChange(next)])
+}
+
+/**
+ * 繰り返しを消す: repeats/ のファイルはドライブのゴミ箱へ。done/ の完了の記録は残す。
+ * 元に戻すときのため、消す前の中身を返す
+ */
+export async function deleteRepeat(engine: SyncEngine, id: string): Promise<string> {
+  const d = engine.getDoc(`repeat:${id}`)
+  if (!d?.text) throw new Error(`繰り返しがありません: ${id}`)
+  const text = d.text
+  await engine.edit([{ key: d.key, kind: 'repeat', text: null }])
+  return text
+}
+
+/** 消した繰り返しを元に戻す(消す前の中身をそのまま書き直す) */
+export async function restoreRepeat(engine: SyncEngine, id: string, text: string) {
+  await engine.edit([{ key: `repeat:${id}`, kind: 'repeat', text }])
+}

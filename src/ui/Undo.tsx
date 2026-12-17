@@ -32,17 +32,19 @@ export function UndoBar({ item, onDone }: { item: UndoItem | null; onDone: () =>
 
   if (!item) return null
   return (
-    <div className="undo" ref={ref} role="status" key={item.id}>
+    <div className={`undo${item.undo ? '' : ' plain'}`} ref={ref} role="status" key={item.id}>
       <p className="undo-text">{item.text}</p>
-      <button
-        className="undo-button"
-        onClick={() => {
-          item.undo()
-          onDone()
-        }}
-      >
-        undo
-      </button>
+      {item.undo && (
+        <button
+          className="undo-button"
+          onClick={() => {
+            item.undo?.()
+            onDone()
+          }}
+        >
+          undo
+        </button>
+      )}
     </div>
   )
 }

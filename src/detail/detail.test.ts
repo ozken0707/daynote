@@ -1,12 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { pickPriority } from '../add/form'
-import { parseTask } from '../model/files'
-import type { Task } from '../model/types'
+import { pickSection, pickPriority, toggleDay } from '../add/form'
+import { parseRepeat, parseTask } from '../model/files'
+import type { Repeat, Task } from '../model/types'
 import { SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
-import { addSubtask, addTask, closeTask, reopenTask, saveTask, setTaskStatus, tasksOf } from '../sync/ops'
+import {
+  addRepeat,
+  addSubtask,
+  addTask,
+  checkRepeat,
+  closeTask,
+  deleteRepeat,
+  repeatDonesOf,
+  repeatsOf,
+  reopenTask,
+  restoreRepeat,
+  saveRepeat,
+  saveTask,
+  setRepeatPaused,
+  setTaskStatus,
+  tasksOf,
+} from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { applyForm, childrenOf, formFromTask } from './form'
+import { applyForm, applyRepeatForm, childrenOf, formFromRepeat, formFromTask, hoursText, repeatRevertReason } from './form'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
 const LATER = new Date('2026-12-17T13:00:00+09:00')
@@ -185,5 +201,113 @@ describe('子タスク', () => {
     await saveTask(e, { ...get(e, 'p'), priority: 'someday' }, NOW)
     await reopenTask(e, 'p', LATER)
     expect(get(e, 'c').priority).toBe('someday')
+  })
+})
+
+const hobby: Repeat = {
+  id: 'r1',
+  title: 'ギター',
+  section: 'hobbies',
+  target_min: 180,
+  goal: '1曲通して弾く',
+  tier: 'sub',
+  area: 'hobby',
+  created: '2026-12-10T10:00:00+09:00',
+  updated: '2026-12-10T10:00:00+09:00',
+  body: '',
+}
+
+describe('繰り返しの詳細の中身', () => {
+  it('開いたときの中身は繰り返しのとおり。目標は時間で出す。そのまま戻すと同じ', () => {
+    const f = formFromRepeat(hobby)
+    expect(f).toMatchObject({ mode: 'repeat', title: 'ギター', section: 'hobbies', targetHours: '3', goal: '1曲通して弾く', tier: 'sub', area: 'hobby' })
+    expect(applyRepeatForm(hobby, f)).toEqual(hobby)
+    expect([hoursText(90), hoursText(100), hoursText(undefined)]).toEqual(['1.5', '1.67', ''])
+  })
+
+  it('見出しを変えたら、合わない項目は書かない。hobbies をやめたら paused も消える', () => {
+    const paused = { ...hobby, paused: true }
+    let f = pickSection(formFromRepeat(paused), 'weekly')
+    f = { ...f, days: toggleDay(toggleDay(f.days, 'sun'), 'tue') }
+    const r = applyRepeatForm(paused, f)
+    expect(r).toMatchObject({ section: 'weekly', days: ['tue', 'sun'] })
+    for (const k of ['target_min', 'goal', 'tier', 'paused']) expect(k in r).toBe(false)
+  })
+
+  it('決まりを満たさないまま閉じたら(曜日なし・目標なし)、見出しまわりは前のまま。ほかの項目は残す', () => {
+    const noDays = applyRepeatForm(hobby, { ...pickSection(formFromRepeat(hobby), 'weekly'), title: 'ベース' })
+    expect(noDays).toMatchObject({ title: 'ベース', section: 'hobbies', target_min: 180, tier: 'sub' })
+    const noTarget = applyRepeatForm(hobby, { ...formFromRepeat(hobby), targetHours: '', body: 'メモ' })
+    expect(noTarget).toMatchObject({ section: 'hobbies', target_min: 180, body: 'メモ' })
+  })
+
+  it('見出しを前のままにしたときだけ、帯に出す理由を返す', () => {
+    const f = formFromRepeat(hobby)
+    expect(repeatRevertReason(f)).toBeNull()
+    expect(repeatRevertReason(pickSection(f, 'weekly'))).toBe('曜日がないので、見出しは前のままにしました')
+    expect(repeatRevertReason({ ...f, targetHours: '' })).toBe('目標時間がないので、見出しは前のままにしました')
+    expect(repeatRevertReason({ ...f, targetHours: '0' })).toBe('目標時間がないので、見出しは前のままにしました')
+    expect(repeatRevertReason(pickSection(f, 'everyday'))).toBeNull()
+    // 名前を空にしただけでは出さない(名前は前の名前に戻す)
+    expect(repeatRevertReason({ ...f, title: '' })).toBeNull()
+  })
+
+  it('名前を空にしたら前の名前に戻す。休止中の区分は残る', () => {
+    const paused = { ...hobby, paused: true }
+    expect(applyRepeatForm(paused, { ...formFromRepeat(paused), title: ' ' })).toEqual(paused)
+  })
+})
+
+describe('繰り返しを保存・休止・消す', () => {
+  it('何も変えずに閉じたら書かない。変えたら updated だけ新しくする', async () => {
+    const { e } = await setup()
+    const r = await addRepeat(e, { title: 'ギター', section: 'hobbies', target_min: 180, area: 'hobby' }, NOW, 'r1')
+    await e.push()
+    expect(await saveRepeat(e, applyRepeatForm(r, formFromRepeat(r)), LATER)).toBe(false)
+    expect(e.getDoc('repeat:r1')!.dirty).toBe(false)
+    expect(await saveRepeat(e, applyRepeatForm(r, { ...formFromRepeat(r), targetHours: '4' }), LATER)).toBe(true)
+    expect(parseRepeat(e.getDoc('repeat:r1')!.text!)).toMatchObject({ target_min: 240, created: '2026-12-17T12:00:00+09:00', updated: '2026-12-17T13:00:00+09:00' })
+  })
+
+  it('pause は hobbies だけ。休止しても区分は消えず、やめると前の区分のまま', async () => {
+    const { e } = await setup()
+    await addRepeat(e, { title: 'ギター', section: 'hobbies', target_min: 180, tier: 'sub' }, NOW, 'r1')
+    await addRepeat(e, { title: '英語', section: 'everyday' }, NOW, 'r2')
+    await setRepeatPaused(e, 'r1', true, LATER)
+    await setRepeatPaused(e, 'r2', true, LATER)
+    const get = (id: string) => repeatsOf(e).find((r) => r.id === id)!
+    expect(get('r1')).toMatchObject({ paused: true, tier: 'sub' })
+    expect('paused' in get('r2')).toBe(false)
+    await setRepeatPaused(e, 'r1', false, LATER)
+    expect(get('r1').tier).toBe('sub')
+    expect('paused' in get('r1')).toBe(false)
+  })
+
+  it('delete: repeats/ のファイルはゴミ箱へ、done/ の記録は残す。元に戻すとまた出る', async () => {
+    const { e, drive } = await setup()
+    const r = await addRepeat(e, { title: '英語', section: 'everyday' }, NOW, 'r2')
+    await checkRepeat(e, r, '2026-12-17')
+    await e.push()
+    expect(drive.find('repeats/r2.md')).toBeDefined()
+    const text = await deleteRepeat(e, 'r2')
+    await e.push()
+    expect(drive.find('repeats/r2.md')).toBeUndefined()
+    expect(repeatsOf(e)).toEqual([])
+    expect(repeatDonesOf(e).map((d) => d.repeat)).toEqual(['r2'])
+    expect(drive.find('done/2026-12/r2_2026-12-17.md')).toBeDefined()
+    await restoreRepeat(e, 'r2', text)
+    await e.push()
+    expect(parseRepeat(drive.find('repeats/r2.md')!.text).title).toBe('英語')
+  })
+
+  it('送る前に元に戻したら、ゴミ箱へは送らない', async () => {
+    const { e, drive } = await setup()
+    await addRepeat(e, { title: '英語', section: 'everyday' }, NOW, 'r2')
+    await e.push()
+    const id = drive.find('repeats/r2.md')!.id
+    const text = await deleteRepeat(e, 'r2')
+    await restoreRepeat(e, 'r2', text)
+    await e.push()
+    expect(drive.find('repeats/r2.md')!.id).toBe(id)
   })
 })

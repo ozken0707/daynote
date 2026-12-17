@@ -1,14 +1,14 @@
 // 詳細・編集シート(Figma「詳細・編集シート 決定版」)。1段目は task と subtask。
 // 閉じると保存する(保存ボタンは無い)。何も変えずに閉じたら何も書かない。
 import { useLayoutEffect, useRef, useState } from 'react'
-import { isCommitEnter, pickArea, pickDue, pickPriority, pickTheme, themeChips, toggle, type TaskForm } from '../add/form'
-import { Chip, DateChips, Line, ThemeChips, TimeChip } from '../add/parts'
-import { grow } from '../add/text'
+import { AreaThemeLine, MemoLine } from '../add/fields'
+import { isCommitEnter, pickDue, pickPriority, toggle, type TaskForm } from '../add/form'
+import { Chip, DateChips, Line, TimeChip } from '../add/parts'
 import { makeId } from '../model/dates'
-import type { DateStr, Kind, Status, Task } from '../model/types'
-import { AREAS, KINDS, PRIORITIES } from '../model/types'
+import type { DateStr, Status, Task } from '../model/types'
+import { PRIORITIES } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { addSubtask, addTheme, saveTask, setTaskStatus, tasksOf, themesOf } from '../sync/ops'
+import { addSubtask, saveTask, setTaskStatus, tasksOf } from '../sync/ops'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn } from '../ui/motion'
@@ -85,13 +85,10 @@ type DetailProps = {
 function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: DetailProps) {
   const [form, setForm] = useState<TaskForm>(() => formFromTask(task))
   const [calendar, setCalendar] = useState<'do' | 'due' | null>(null)
-  const memoRef = useRef<HTMLTextAreaElement>(null)
   const isSub = !!task.parent
   const all = tasksOf(engine)
   const parent = isSub ? all.find((t) => t.id === task.parent) : undefined
   const kids = isSub ? [] : childrenOf(all, task.id)
-  const themes = themesOf(engine)
-  const chips = themeChips(themes, form.area)
 
   // 閉じる・親や子へ移るときに、今の中身を残す(変えていなければ何も書かない)
   useLayoutEffect(() => {
@@ -103,9 +100,6 @@ function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: D
         (e) => console.error(e),
       )
   })
-
-  // 開いたとき、メモ欄を中身の高さにする
-  useLayoutEffect(() => grow(memoRef.current), [])
 
   const dateRow = (which: 'do' | 'due') => (
     <DateChips
@@ -169,56 +163,8 @@ function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: D
           </Line>
         )}
 
-        <Line icon="tag" name="area & theme">
-          <div className="add-inner">
-            <p className="add-inner-name">area</p>
-            <div className="add-chips">
-              {AREAS.map((a) => (
-                <Chip key={a} on={form.area === a} onClick={() => setForm((f) => pickArea(f, a, themes))} label={a} />
-              ))}
-              <Chip on={!form.area} onClick={() => setForm((f) => pickArea(f, undefined, themes))} label="no area" />
-            </div>
-
-            {(chips.length > 0 || form.area) && (
-              <>
-                <p className="add-inner-name">theme</p>
-                <ThemeChips
-                  chips={chips}
-                  area={form.area}
-                  theme={form.theme}
-                  onPick={(area, name) => setForm((f) => pickTheme(f, area, name))}
-                  onCreate={async (name) => {
-                    const area = form.area
-                    if (!area) return
-                    const made = await addTheme(engine, area, name)
-                    if (made) setForm((f) => ({ ...f, area, theme: made }))
-                    engine.push().catch((e) => console.error(e))
-                  }}
-                />
-              </>
-            )}
-
-            <p className="add-inner-name">kind</p>
-            <div className="add-chips">
-              {KINDS.map((k: Kind) => (
-                <Chip key={k} on={form.kind === k} onClick={() => setForm((f) => ({ ...f, kind: toggle(f.kind, k) }))} label={k} />
-              ))}
-            </div>
-          </div>
-        </Line>
-
-        <Line icon="text" name="memo">
-          <textarea
-            ref={memoRef}
-            className="add-memo"
-            placeholder="メモ"
-            value={form.body}
-            onChange={(e) => {
-              setForm((f) => ({ ...f, body: e.target.value }))
-              grow(e.currentTarget)
-            }}
-          />
-        </Line>
+        <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />
+        <MemoLine form={form} setForm={setForm} />
 
         {!isSub && <Subtasks engine={engine} kids={kids} parent={task} form={form} onGo={onGo} />}
       </div>
@@ -235,7 +181,7 @@ function StatusButton({ status, current, onClick }: { status: 'done' | 'dropped'
   const on = current === status
   return (
     <button className={`detail-state${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}>
-      <Icon name={status === 'done' ? 'square' : 'ban'} color={on ? 'onink' : 'ink'} />
+      <Icon name={status === 'done' ? 'square' : 'ban'} color={on ? 'onink' : 'sub'} />
       <span>{status}</span>
     </button>
   )

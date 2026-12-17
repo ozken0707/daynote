@@ -16,3 +16,6 @@ export const FOLD_MS = 240
 export const DROP_MS = 440
 export const DROP_PX = 16
 export const DROP_EASE = 'cubic-bezier(.2,.8,.3,1)'
+
+/** 消すとき(メモ・focus の行・テーマ・繰り返し): 0.2秒で薄くなる */
+export const FADE_OUT_MS = 200
