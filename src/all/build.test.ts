@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest'
+import type { Repeat, Task } from '../model/types'
+import { allRowDate, buildAll, repeatLines, repeatSub, rowsOfGroup, type AllView } from './build'
+
+const at = (s: string) => new Date(s)
+const NOW = at('2026-12-15T12:00:00+09:00') // tue
+
+let n = 0
+function task(p: Partial<Task>): Task {
+  n++
+  const id = `20261201-0000-${String(n).padStart(4, '0')}`
+  return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: '2026-12-01T00:00:00+09:00', updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
+}
+function repeat(p: Partial<Repeat>): Repeat {
+  n++
+  return { id: `r${String(n).padStart(4, '0')}`, title: `r${n}`, section: 'everyday', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
+}
+const all = (tasks: Task[], now = NOW) => buildAll({ now, tasks, repeats: [] })
+/** 時期 → エリア → 行の名前(子は > を付ける) */
+const shape = (v: AllView) =>
+  Object.fromEntries(
+    v.periods.map((p) => [p.name, Object.fromEntries(p.groups.map((g) => [g.name, g.items.flatMap((i) => [i.row.title, ...i.kids.map((k) => `>${k.title}`)])]))]),
+  )
+
+describe('時期とエリアで分ける', () => {
+  it('時期ごとにエリアでまとめ、エリアなしは no area。空の時期・エリアは出さない', () => {
+    const v = all([
+      task({ title: 'a', priority: 'essential', area: 'university' }),
+      task({ title: 'b', priority: 'soon', area: 'life' }),
+      task({ title: 'c', priority: 'soon' }),
+      task({ title: 'd', priority: 'soon', area: 'university' }),
+    ])
+    expect(shape(v)).toEqual({ essential: { university: ['a'] }, soon: { university: ['d'], life: ['b'], 'no area': ['c'] } })
+    expect(v.periods.map((p) => p.name)).toEqual(['essential', 'soon'])
+  })
+
+  it('エリアの中は期限かやる日の早い順、日付のないものは下', () => {
+    const v = all([
+      task({ title: 'none' }),
+      task({ title: 'due19', due: '2026-12-19', do: '2026-12-18' }),
+      task({ title: 'do17', do: '2026-12-17' }),
+      task({ title: 'over', due: '2026-12-13' }),
+    ])
+    expect(shape(v).soon['no area']).toEqual(['over', 'do17', 'due19', 'none'])
+  })
+
+  it('子は親の下に出す。子の時期・エリアが違っても親と同じ所', () => {
+    const p = task({ title: 'parent', priority: 'someday', area: 'life' })
+    const v = all([p, task({ title: 'kid2', parent: p.id, priority: 'essential', do: '2026-12-18' }), task({ title: 'kid1', parent: p.id, do: '2026-12-16' })])
+    expect(shape(v)).toEqual({ someday: { life: ['parent', '>kid1', '>kid2'] } })
+    // 子の補足は出さない
+    expect(v.periods[0].groups[0].items[0].kids.every((k) => k.sub === undefined)).toBe(true)
+  })
+
+  it('親が出ていない子は、自分の時期・エリアに親の名前を補足にして出す', () => {
+    const p = task({ title: 'old', status: 'done', closed: '2026-12-10T10:00:00+09:00' })
+    const v = all([p, task({ title: 'kid', parent: p.id, area: 'hobby' })])
+    expect(shape(v)).toEqual({ soon: { hobby: ['kid'] } })
+    expect(v.periods[0].groups[0].items[0].row.sub).toBe('old')
+  })
+
+  it('補足はテーマと種類だけ(エリアは見出しにあるので書かない)', () => {
+    const v = all([task({ area: 'university', theme: '論理回路', kind: 'exam' }), task({ area: 'life' })])
+    const subs = v.periods[0].groups.map((g) => g.items[0].row.sub)
+    expect(subs).toEqual(['論理回路 · exam', undefined])
+  })
+})
+
+describe('完了・やめたにしたもの', () => {
+  const doneToday = task({ title: 'done', status: 'done', closed: '2026-12-15T09:00:00+09:00' })
+  const droppedToday = task({ title: 'dropped', status: 'dropped', closed: '2026-12-15T11:00:00+09:00' })
+  const doneYesterday = task({ title: 'old', status: 'done', closed: '2026-12-14T20:00:00+09:00' })
+  const todo = task({ title: 'todo' })
+
+  it('その日のうちは線を引いて残し(下へ)、翌日には出さない', () => {
+    const v = all([doneToday, droppedToday, doneYesterday, todo])
+    const rows = v.periods[0].groups[0].items.map((i) => i.row)
+    expect(rows.map((r) => [r.title, r.done])).toEqual([
+      ['todo', false],
+      ['done', true],
+      ['dropped', true],
+    ])
+    expect(shape(all([doneToday, droppedToday], at('2026-12-16T05:00:00+09:00')))).toEqual({})
+  })
+
+  it('夜中の0〜4時に終えたものは前の日として数える', () => {
+    const late = task({ title: 'late', status: 'done', closed: '2026-12-16T02:00:00+09:00' })
+    expect(shape(all([late], at('2026-12-16T03:00:00+09:00')))).toEqual({ soon: { 'no area': ['late'] } })
+    expect(shape(all([late], at('2026-12-16T04:30:00+09:00')))).toEqual({})
+  })
+
+  it('たたんだときの1行は未完了の親だけを · でつなぐ', () => {
+    const p = task({ title: 'p', priority: 'someday' })
+    const v = all([p, task({ title: 'k', parent: p.id }), task({ title: 'q', priority: 'someday', area: 'life' }), { ...doneToday, priority: 'someday' }])
+    // エリアの順(life → no area)
+    expect(v.periods[0].summary).toBe('q · p')
+  })
+
+  it('rowsOfGroup は子もふくめて並べる', () => {
+    const p = task({ title: 'p' })
+    const v = all([p, task({ title: 'k', parent: p.id })])
+    expect(rowsOfGroup(v.periods[0].groups[0]).map((r) => r.title)).toEqual(['p', 'k'])
+  })
+})
+
+describe('行の右の2段(期限とやる日)', () => {
+  it('期限だけ・やる日だけ・両方', () => {
+    expect(allRowDate(task({ due: '2026-12-22' }), NOW)).toEqual({ main: '12/22', extra: undefined, warn: false })
+    expect(allRowDate(task({ do: '2026-12-16' }), NOW)).toEqual({ main: ' ', extra: 'do 12/16', warn: false })
+    expect(allRowDate(task({ due: '2026-12-19', do: '2026-12-18' }), NOW)).toEqual({ main: '12/19', extra: 'do 12/18', warn: false })
+    expect(allRowDate(task({}), NOW)).toBeUndefined()
+  })
+  it('期限を過ぎたら上の期限を橙にするだけで、下はやる日のまま(過ぎた日数は出さない)', () => {
+    expect(allRowDate(task({ due: '2026-12-12', do: '2026-12-11' }), NOW)).toEqual({ main: '12/12', extra: 'do 12/11', warn: true })
+    expect(allRowDate(task({ due: '2026-12-12' }), NOW)).toEqual({ main: '12/12', extra: undefined, warn: true })
+  })
+  it('今日までなら橙。時刻つきなら期限の横に時刻、下はやる日', () => {
+    expect(allRowDate(task({ due: '2026-12-15', due_time: '23:59', do: '2026-12-14' }), NOW)).toEqual({ main: '12/15 23:59', extra: 'do 12/14', warn: true })
+    expect(allRowDate(task({ due: '2026-12-15', do: '2026-12-14' }), NOW)).toEqual({ main: '12/15', extra: 'do 12/14', warn: true })
+    // 時刻を過ぎても同じ日のうちは同じ形
+    expect(allRowDate(task({ due: '2026-12-15', due_time: '09:00' }), NOW)).toEqual({ main: '12/15 09:00', extra: undefined, warn: true })
+    // 先の日の時刻は出さない
+    expect(allRowDate(task({ due: '2026-12-20', due_time: '10:00' }), NOW)).toEqual({ main: '12/20', extra: undefined, warn: false })
+  })
+})
+
+describe('repeats', () => {
+  it('everyday → weekly → hobbies → other の順、その中は作った順', () => {
+    const list = repeatLines([
+      repeat({ title: 'o', section: 'other' }),
+      repeat({ title: 'h', section: 'hobbies', target_min: 120 }),
+      repeat({ title: 'e2' }),
+      repeat({ title: 'w', section: 'weekly', days: ['tue'] }),
+    ])
+    expect(list.map((l) => l.title)).toEqual(['e2', 'w', 'h', 'o'])
+  })
+  it('補足: 区分と曜日・目標時間・テーマ', () => {
+    expect(repeatSub(repeat({}))).toBe('everyday')
+    expect(repeatSub(repeat({ section: 'weekly', days: ['mon', 'thu'] }))).toBe('weekly · mon · thu')
+    expect(repeatSub(repeat({ section: 'hobbies', target_min: 180, tier: 'sub' }))).toBe('週 3.0h · sub · hobbies')
+    expect(repeatSub(repeat({ section: 'other', theme: '余裕があれば' }))).toBe('余裕があれば · other')
+    expect(repeatSub(repeat({ section: 'other' }))).toBe('other')
+  })
+  it('休止中の趣味は paused として同じ位置に出す', () => {
+    const list = repeatLines([repeat({ title: 'a', section: 'hobbies', paused: true, target_min: 60 }), repeat({ title: 'b', section: 'hobbies', target_min: 60 })])
+    expect(list.map((l) => [l.title, l.paused])).toEqual([
+      ['a', true],
+      ['b', false],
+    ])
+  })
+})

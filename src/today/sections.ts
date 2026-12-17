@@ -5,6 +5,7 @@ import {
   isOverdue,
   logicalDate,
   parseDateTime,
+  weekDates,
   weekStart,
   weekdayOf,
 } from '../model/dates'
@@ -96,7 +97,7 @@ export function md(date: DateStr): string {
   return `${m}/${d}`
 }
 
-function daysBetween(a: DateStr, b: DateStr) {
+export function daysBetween(a: DateStr, b: DateStr) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86400_000)
 }
 
@@ -141,7 +142,8 @@ function sortRows(list: Bucket[]) {
   return list.sort((a, b) => a.sort.localeCompare(b.sort)).map((x) => x.row)
 }
 
-function sortKey(t: Task, done: boolean) {
+/** 見出しの中の並び: 期限かやる日の早い順、終わったものは下(終えた順) */
+export function sortKey(t: Task, done: boolean) {
   const day = deadlineDate(t) ?? t.do ?? '9999-99-99'
   return done ? `1${t.closed}` : `0${day}${t.due_time ?? '99:99'}${t.id}`
 }
@@ -252,6 +254,11 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     hobbyMode,
     empty,
   }
+}
+
+/** 見せる日: 選んだ曜日。選んでいない・週が変わったときは今日 */
+export function selectedDay(today: DateStr, picked: DateStr | null): DateStr {
+  return picked && weekDates(today).includes(picked) ? picked : today
 }
 
 /** たたんだ focus の1行: 小見出しを · でつなぎ、件数を足す */

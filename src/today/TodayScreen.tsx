@@ -1,8 +1,8 @@
 // 今日の画面(Figma「今日画面 決定版」、動きは仕様書「今日画面の動きと色」)。
-// focus 編集・趣味の時間・設定のシートと、ほかのタブの画面はまだ無いので、押しても何もしない。
+// focus 編集・趣味の時間・設定のシートはまだ無いので、押しても何もしない。タブ・方眼・方眼が光る所は外枠の App が持つ。
 // 【仮】趣味の行は繰り返しの詳細を開く。趣味の時間のシートができたら、行を押すと時間のシートを開くように切り替え、
 // 詳細へは時間のシートの edit hobby から行く(仕様書「趣味の時間・設定・ログイン」)。下の Hobbies の onOpen も同じ。
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
@@ -26,11 +26,17 @@ import {
 } from '../sync/ops'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
-import { dropIn, fadeOutGhost, takeDrop } from '../ui/motion'
+import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { attachFxCanvas, FOLD_MS, glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, setGridOffset, SINK_AFTER_PEN_MS } from './motion'
-import { buildDay, focusSummary, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
+import { MovingItems, Row, Section } from '../list/Rows'
+import { pressable } from '../list/pressable'
+import { useColumns } from '../list/useColumns'
+import { useFold } from '../list/useFold'
+import { useHold } from '../list/useHold'
+import { useNow } from '../list/useNow'
+import { glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
+import { buildDay, focusSummary, selectedDay, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -44,57 +50,8 @@ const WEEKDAY_FULL = {
 } as const
 
 const FOCUS_CLOSED_KEY = 'daynote.focusClosed'
-const PC_QUERY = '(min-width: 900px)'
-
-/** 朝4時をまたいだら日付を変える(1分ごとに見る) */
-function useNow() {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 60_000)
-    return () => clearInterval(t)
-  }, [])
-  return now
-}
-
-/**
- * 完了した行は、ペンの線を引き終わってから少しあとに一番下へ移す。
- * その間は見出しの中の並びを止めておく。
- */
-function useHold() {
-  const [held, setHeld] = useState<Record<string, string[]>>({})
-  const timers = useRef<Record<string, number>>({})
-  const release = useCallback((name: string) => {
-    clearTimeout(timers.current[name])
-    setHeld((h) => {
-      if (!(name in h)) return h
-      const n = { ...h }
-      delete n[name]
-      return n
-    })
-  }, [])
-  const hold = useCallback(
-    (name: string, keys: string[]) => {
-      if (!motionOK()) return
-      setHeld((h) => (h[name] ? h : { ...h, [name]: keys }))
-      clearTimeout(timers.current[name])
-      timers.current[name] = window.setTimeout(() => release(name), PEN_MS + SINK_AFTER_PEN_MS)
-    },
-    [release],
-  )
-  const order = useCallback(
-    (name: string, rows: TaskRow[]) => {
-      const keys = held[name]
-      if (!keys) return rows
-      const at = (r: TaskRow) => {
-        const i = keys.indexOf(r.key)
-        return i < 0 ? keys.length : i
-      }
-      return [...rows].sort((a, b) => at(a) - at(b))
-    },
-    [held],
-  )
-  return { hold, release, order }
-}
+/** 開いたときの並ぶ動きを出し終えた読み込みの回 */
+let playedIntro = 0
 
 type Toggle = (row: TaskRow, section: string, sectionRows: TaskRow[], el: HTMLElement) => void
 
@@ -111,13 +68,17 @@ function findRow(v: TodayView, key: string): { section: string; rows: TaskRow[];
 const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
 const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
 
-export default function TodayScreen() {
+type Props = {
+  /** 選んだ曜日。タブを切り替えても覚えておくので外枠(App)が持つ。開き直したら null(今日) */
+  picked: DateStr | null
+  onPick: (d: DateStr) => void
+}
+
+export default function TodayScreen({ picked, onPick }: Props) {
   const { engine, needLogin, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
-  const [picked, setPicked] = useState<DateStr>(today)
-  // 週が変わったら今日に戻す
-  const selected = weekDates(today).includes(picked) ? picked : today
+  const selected = selectedDay(today, picked)
   // やめたにした行は一覧から消えるので、ペンの線と輪を見せる間だけ完了の形で残す(ファイルはすぐ書く)
   const [lingering, setLingering] = useState<{ date: DateStr; item: Linger }[]>([])
   const view = withLinger(
@@ -239,7 +200,7 @@ export default function TodayScreen() {
     op.then(() => engine.push()).catch((e) => console.error(e))
   }
 
-  const rowsOf = (section: string, rows: TaskRow[]) => order(`${view.date}:${section}`, rows)
+  const rowsOf = (section: string, rows: TaskRow[]) => order(`${view.date}:${section}`, rows, (r) => r.key)
 
   const sectionOfRows = (name: string, rows: TaskRow[], everyday = false) => (
     <Section key={name} title={name} rowsKey={view.date}>
@@ -275,10 +236,9 @@ export default function TodayScreen() {
     </>
   )
 
-  // ---- スクロール: 上の日付と帯が縮み、下まで行くと細い帯に日付が残る。方眼は少し遅れてずれる ----
+  // ---- スクロール: 上の日付と帯が縮み、下まで行くと細い帯に日付が残る(方眼のずれは外枠の App) ----
   const dateRef = useRef<HTMLDivElement>(null)
   const weekRef = useRef<HTMLDivElement>(null)
-  const gridRef = useRef<HTMLDivElement>(null)
   const miniRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let ticking = false
@@ -288,13 +248,11 @@ export default function TodayScreen() {
       const p = Math.min(1, y / 190)
       const date = dateRef.current
       const week = weekRef.current
-      const grid = gridRef.current
       const mini = miniRef.current
-      if (!date || !week || !grid || !mini) return
+      if (!date || !week || !mini) return
       if (!motionOK()) {
-        date.style.transform = week.style.transform = grid.style.transform = ''
+        date.style.transform = week.style.transform = ''
         date.style.opacity = week.style.opacity = ''
-        setGridOffset(0)
         mini.style.opacity = y > 190 ? '1' : '0'
         return
       }
@@ -302,9 +260,6 @@ export default function TodayScreen() {
       date.style.opacity = String(1 - 0.75 * p)
       week.style.transform = `translateY(${p * 30}px)`
       week.style.opacity = String(1 - p)
-      const gy = -((y * 0.18) % 24)
-      grid.style.transform = `translateY(${gy}px)`
-      setGridOffset(gy)
       mini.style.opacity = String(Math.min(1, Math.max(0, (y - 150) / 60)))
     }
     const onScroll = () => {
@@ -320,7 +275,9 @@ export default function TodayScreen() {
   // ---- 開いたとき: 日付 → 帯 → 見出しの順に並ぶ(約1秒) ----
   const rootRef = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
-    if (!introSeq || !motionOK() || !rootRef.current) return
+    // タブを切り替えて戻ってきたときは並べ直さない(読み込みのあとの1回だけ)
+    if (!introSeq || introSeq <= playedIntro || !motionOK() || !rootRef.current) return
+    playedIntro = introSeq
     const els = rootRef.current.querySelectorAll<HTMLElement>('.date-row, .week-strip, .today-list .section')
     const step = Math.min(80, 600 / Math.max(1, els.length))
     els.forEach((el, i) =>
@@ -333,41 +290,11 @@ export default function TodayScreen() {
     )
   }, [introSeq])
 
-  // ---- パソコン: 短い列を画面に止め、長い列と同時に終わるようにする ----
-  const leftRef = useRef<HTMLDivElement>(null)
-  const rightRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const cols = [leftRef.current, rightRef.current].filter((c): c is HTMLDivElement => !!c)
-    const pc = matchMedia(PC_QUERY)
-    // 列の下の端が画面の下(余白48px)に来たら止める。最後は長い列と下の端がそろう。
-    // 最初の位置より下へは押し下げない
-    const place = () => {
-      for (const c of cols) {
-        if (!pc.matches) {
-          c.style.top = ''
-          continue
-        }
-        const listTop = (c.parentElement?.getBoundingClientRect().top ?? 0) + scrollY
-        c.style.top = `${Math.min(listTop, innerHeight - c.offsetHeight - 48)}px`
-      }
-    }
-    place()
-    const ro = new ResizeObserver(place)
-    cols.forEach((c) => ro.observe(c))
-    addEventListener('resize', place)
-    return () => {
-      ro.disconnect()
-      removeEventListener('resize', place)
-    }
-    // 一覧は写しを読み終えてから出る
-  }, [introSeq])
-
-  const toTop = () => scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' })
+  // ---- パソコン: 短い列を画面に止め、長い列と同時に終わるようにする(一覧は写しを読み終えてから出る) ----
+  const { leftRef, rightRef } = useColumns(introSeq)
 
   return (
     <div className="today" ref={rootRef}>
-      <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
-      <canvas className="fx" ref={attachFxCanvas} aria-hidden />
       <div className="mini" ref={miniRef} aria-hidden>
         <div>
           <b>
@@ -376,17 +303,16 @@ export default function TodayScreen() {
           <span>{weekdayOf(today)}</span>
         </div>
       </div>
-      <Tabs onToday={toTop} />
-      <main className="today-main">
+      <main className="screen-main">
         {needLogin && (
           // 仮: ログイン画面は別に作る
           <button className="temp-login" onClick={loginAndSync}>
             ログイン(仮)
           </button>
         )}
-        <Header today={today} selected={selected} onPick={setPicked} dateRef={dateRef} weekRef={weekRef} />
+        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} />
         {introSeq > 0 && (
-          <div className="today-list">
+          <div className="today-list cols">
             <div className="col col-left" ref={leftRef}>
               {left}
             </div>
@@ -476,85 +402,8 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
   )
 }
 
-/** 並びが変わったら、行を前の位置から今の位置へすべらせる */
-function MovingItems({ children, className }: { children: ReactNode; className: string }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const prev = useRef(new Map<string, number>())
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const next = new Map<string, number>()
-    for (const c of el.children) {
-      const item = c as HTMLElement
-      const key = item.dataset.key
-      if (!key) continue
-      next.set(key, item.offsetTop)
-      const before = prev.current.get(key)
-      // 追加した行は少し上から落ちてきて止まる
-      const drop = before === undefined ? takeDrop(key) : null
-      if (drop !== null) dropIn(item, drop)
-      if (before !== undefined && before !== item.offsetTop && motionOK()) {
-        item.animate([{ transform: `translateY(${before - item.offsetTop}px)` }, { transform: 'none' }], {
-          duration: MOVE_MS,
-          easing: MOVE_EASE,
-        })
-      }
-    }
-    prev.current = next
-  })
-  return (
-    <div ref={ref} className={className}>
-      {children}
-    </div>
-  )
-}
-
-function Section({ title, rowsKey, children }: { title: string; rowsKey: string; children: ReactNode }) {
-  return (
-    <section className="section">
-      <h2 className="heading">{title}</h2>
-      {/* 日を変えたら作り直す(すべらせない) */}
-      <MovingItems key={rowsKey} className="items">
-        {children}
-      </MovingItems>
-    </section>
-  )
-}
-
-function readFocusClosed() {
-  try {
-    return localStorage.getItem(FOCUS_CLOSED_KEY) === '1'
-  } catch {
-    return false
-  }
-}
-
 function FocusSection({ lines }: { lines: FocusLine[] }) {
-  const [closed, setClosed] = useState(readFocusClosed)
-  const bodyRef = useRef<HTMLDivElement>(null)
-  const fromHeight = useRef<number | null>(null)
-
-  const toggle = () => {
-    fromHeight.current = bodyRef.current?.offsetHeight ?? null
-    const next = !closed
-    setClosed(next)
-    try {
-      localStorage.setItem(FOCUS_CLOSED_KEY, next ? '1' : '0')
-    } catch {
-      // 残せなくても動きは同じ
-    }
-  }
-
-  // 高さをなめらかに変える(約0.24秒)。画面の半分より長いときは一気に開く
-  useLayoutEffect(() => {
-    const el = bodyRef.current
-    const from = fromHeight.current
-    fromHeight.current = null
-    if (!el || from === null || !motionOK()) return
-    const to = el.offsetHeight
-    if (Math.max(from, to) > innerHeight / 2) return
-    el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: FOLD_MS, easing: 'ease' })
-  }, [closed])
+  const { closed, toggle, bodyRef } = useFold(FOCUS_CLOSED_KEY)
 
   return (
     <section className={`section focus${closed ? ' closed' : ''}`}>
@@ -586,47 +435,6 @@ function FocusSection({ lines }: { lines: FocusLine[] }) {
   )
 }
 
-type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void }
-
-function Row({ row, everyday, onToggle, onOpen }: RowProps) {
-  return (
-    <div className={`row${row.done ? ' done' : ''}`} data-key={row.key}>
-      <button
-        className="check"
-        aria-pressed={row.done}
-        aria-label={row.title}
-        disabled={!row.checkable}
-        onClick={(e) => onToggle(e.currentTarget)}
-      >
-        <Icon name={everyday ? 'check' : 'check-task'} color="onink" className="mark" />
-      </button>
-      <div
-        className="row-text press"
-        role={onOpen ? 'button' : undefined}
-        tabIndex={onOpen ? 0 : undefined}
-        onClick={onOpen}
-        onKeyDown={(e) => {
-          if (onOpen && (e.key === 'Enter' || e.key === ' ')) {
-            e.preventDefault()
-            onOpen()
-          }
-        }}
-      >
-        <p className="row-title">
-          <span>{row.title}</span>
-        </p>
-        {row.sub && <p className="row-sub">{row.sub}</p>}
-      </div>
-      {row.date && (
-        <div className={`row-date${row.date.warn ? ' warn' : ''}`}>
-          <p className="row-date-main">{row.date.main}</p>
-          {row.date.extra && <p className="row-date-extra">{row.date.extra}</p>}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /** onOpen は【仮】。趣味の時間のシートができたら、そのシートを開くものに切り替える */
 function Hobbies({ rows, mode, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day'; onOpen: (id: string) => void }) {
   // 追加した趣味は少し上から落ちてきて止まり、消した趣味の下の行は詰まる
@@ -643,15 +451,7 @@ function Hobbies({ rows, mode, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day
             key={h.key}
             className="hobby press"
             data-key={h.key}
-            role="button"
-            tabIndex={0}
-            onClick={() => onOpen(h.key.slice('repeat:'.length))}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault()
-                onOpen(h.key.slice('repeat:'.length))
-              }
-            }}
+            {...pressable(() => onOpen(h.key.slice('repeat:'.length)))}
           >
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
@@ -675,39 +475,5 @@ function Hobbies({ rows, mode, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day
         ))}
       </MovingItems>
     </section>
-  )
-}
-
-const TABS = [
-  { name: 'today', icon: 'today' },
-  { name: 'all', icon: 'all' },
-  { name: 'memo', icon: 'memo' },
-] as const
-
-function Tabs({ onToday }: { onToday: () => void }) {
-  return (
-    <nav className="tabs" aria-label="tabs">
-      <p className="logo">
-        d<span>.</span>
-      </p>
-      {TABS.map((t) => (
-        <button
-          key={t.name}
-          className={`tab${t.name === 'today' ? ' current' : ''}`}
-          aria-label={t.name}
-          data-tip={t.name}
-          aria-current={t.name === 'today' ? 'page' : undefined}
-          // 同じタブをもう一度押すと一番上までなめらかに戻る。ほかの画面はまだ無い
-          onClick={t.name === 'today' ? onToday : undefined}
-        >
-          <Icon name={t.icon} color={t.name === 'today' ? 'ink' : 'sub'} />
-          {t.name === 'today' && <span className="tab-mark" />}
-        </button>
-      ))}
-      <span className="tabs-spacer" />
-      <button className="tab" aria-label="settings" data-tip="settings">
-        <Icon name="settings" color="sub" />
-      </button>
-    </nav>
   )
 }

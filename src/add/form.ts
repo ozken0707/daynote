@@ -36,9 +36,9 @@ export type TaskForm = {
 }
 
 /**
- * やる日は開いた画面で決まる。今日画面なら見ている日(ふつうは今日)、メモ画面なら空
+ * やる日は開いた画面で決まる。今日画面なら見ている日(ふつうは今日)、すべて画面とメモ画面なら空
  */
-export function defaultDo(screen: 'today' | 'memo', viewing?: DateStr): DateStr | undefined {
+export function defaultDo(screen: 'today' | 'all' | 'memo', viewing?: DateStr): DateStr | undefined {
   return screen === 'today' ? viewing : undefined
 }
 

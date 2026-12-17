@@ -1,0 +1,288 @@
+// すべての画面(Figma「すべて画面 決定版」、決まりは仕様書「すべて画面」)。
+// 時期(essential / soon / someday)で分け、その中をエリアごとにまとめる。一番下に repeats。
+// 行・見出し・たたむ部品・2列の決まりは今日画面と同じものを使う。
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AddSheet } from '../add/AddSheet'
+import { defaultDo } from '../add/form'
+import { useEngine } from '../app/sync'
+import { DetailSheet } from '../detail/DetailSheet'
+import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
+import { MovingItems, Row } from '../list/Rows'
+import { pressable } from '../list/pressable'
+import { useColumns } from '../list/useColumns'
+import { useFold } from '../list/useFold'
+import { useHold } from '../list/useHold'
+import { useNow } from '../list/useNow'
+import { logicalDate } from '../model/dates'
+import type { Priority } from '../model/types'
+import {
+  closeTask,
+  deleteRepeat,
+  reopenTask,
+  repeatsOf,
+  restoreRepeat,
+  setRepeatPaused,
+  setTaskStatus,
+  tasksOf,
+} from '../sync/ops'
+import type { TaskRow } from '../today/sections'
+import { glow, motionOK } from '../today/motion'
+import { SHEET_CLOSE_MS } from '../ui/durations'
+import { Icon } from '../ui/Icon'
+import { fadeOutGhost } from '../ui/motion'
+import { UndoBar } from '../ui/Undo'
+import { useUndo } from '../ui/useUndo'
+import { buildAll, FOLD_DEFAULT_CLOSED, rowsOfGroup, type AllGroup, type AllView, type Foldable, type RepeatLine } from './build'
+import './all.css'
+
+const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
+const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
+
+/** 行のいる所。完了したとき、その並び(hold)を止めて、光り方を決める */
+type Place = { group: AllGroup; hold: string; keys: string[] }
+
+function findPlace(v: AllView, key: string): (Place & { row: TaskRow }) | null {
+  for (const p of v.periods) {
+    for (const g of p.groups) {
+      const name = `${p.name}:${g.name}`
+      for (const item of g.items) {
+        if (item.row.key === key) return { group: g, hold: name, keys: g.items.map((i) => i.row.key), row: item.row }
+        const kid = item.kids.find((k) => k.key === key)
+        if (kid) return { group: g, hold: `${name}:${item.row.key}`, keys: item.kids.map((k) => k.key), row: kid }
+      }
+    }
+  }
+  return null
+}
+
+export default function AllScreen() {
+  const { engine, introSeq } = useEngine()
+  const now = useNow()
+  const today = logicalDate(now)
+  const view = buildAll({ now, tasks: tasksOf(engine), repeats: repeatsOf(engine) })
+  const { hold, release, order } = useHold()
+  const [adding, setAdding] = useState(false)
+  const closeAdd = useCallback(() => setAdding(false), [setAdding])
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const closeDetail = useCallback(() => setDetailId(null), [])
+  const [repeatId, setRepeatId] = useState<string | null>(null)
+  const closeRepeat = useCallback(() => setRepeatId(null), [])
+  const undo = useUndo()
+  const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
+
+  /**
+   * 完了にしたときの光り方(今日画面と同じ): 輪。そのエリアの行が全部終われば波、
+   * 一覧のタスクが全部終われば青い波。親を終えると残りの子もいっしょに終わる
+   */
+  const celebrate = (v: AllView, row: TaskRow, place: Place, el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const item = place.group.items.find((i) => i.row.key === row.key)
+    const closing = new Set([row.key, ...(item?.kids.map((k) => k.key) ?? [])])
+    const after = (o: TaskRow) => o.done || closing.has(o.key)
+    if (v.periods.every((p) => p.groups.every((g) => rowsOfGroup(g).every(after)))) glow('day', x, y)
+    else if (rowsOfGroup(place.group).every(after)) glow('section', x, y)
+    else glow('check', x, y)
+    hold(place.hold, place.keys)
+  }
+
+  const toggle = (row: TaskRow, el: HTMLElement) => {
+    const place = findPlace(view, row.key)
+    if (!place) return
+    if (row.done) {
+      // 完了・やめたにしたものの四角を押すと未完了に戻す
+      release(place.hold)
+      run(reopenTask(engine, row.id))
+      return
+    }
+    celebrate(view, row, place, el)
+    run(closeTask(engine, row.id, 'done'))
+  }
+
+  // 詳細シートの done / dropped は、シートが下りてから一覧の行で動かす(今日画面と同じ)
+  const viewRef = useRef(view)
+  useLayoutEffect(() => {
+    viewRef.current = view
+  })
+  const onDetailStatus = (id: string, status: 'done' | 'dropped') => {
+    const before = tasksOf(engine).find((t) => t.id === id)?.status
+    if (!before) return
+    const key = `task:${id}`
+    if (before !== 'todo') {
+      // 閉じたものをもう一度押したら戻す。閉じたものを別の状態にするときは書き換えるだけ
+      if (before === status) {
+        const f = findPlace(viewRef.current, key)
+        if (f) release(f.hold)
+        run(reopenTask(engine, id))
+      } else {
+        run(setTaskStatus(engine, id, status))
+        undo.show(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+      }
+      return
+    }
+    setTimeout(
+      () => {
+        const v = viewRef.current
+        const found = findPlace(v, key)
+        const el = document.querySelector<HTMLElement>(`[data-key="${key}"] .check`)
+        if (found && el && !found.row.done && motionOK()) celebrate(v, found.row, found, el)
+        run(closeTask(engine, id, status))
+        undo.show(STATUS_TEXT[status], () => {
+          if (found) release(found.hold)
+          run(reopenTask(engine, id))
+        })
+      },
+      motionOK() ? SHEET_CLOSE_MS : 0,
+    )
+  }
+
+  // 繰り返しの pause / delete もシートが下りてから。休止した行は残って薄くなり、消した行は 0.2秒で薄くなって下が詰まる
+  const onRepeatAction = (id: string, action: RepeatAction) => {
+    setTimeout(
+      () => {
+        if (action === 'resume') {
+          run(setRepeatPaused(engine, id, false))
+          return
+        }
+        if (action === 'pause') {
+          run(setRepeatPaused(engine, id, true))
+          undo.show(REPEAT_TEXT.pause, () => run(setRepeatPaused(engine, id, false)))
+          return
+        }
+        const el = document.querySelector<HTMLElement>(`[data-key="repeat:${id}"]`)
+        if (el) fadeOutGhost(el)
+        const removed = deleteRepeat(engine, id)
+        run(removed)
+        undo.show(REPEAT_TEXT.delete, () => run(removed.then((text) => restoreRepeat(engine, id, text))))
+      },
+      motionOK() ? SHEET_CLOSE_MS : 0,
+    )
+  }
+
+  const { leftRef, rightRef } = useColumns(introSeq)
+
+  const rowOf = (r: TaskRow) => <Row key={r.key} row={r} onToggle={(el) => toggle(r, el)} onOpen={() => setDetailId(r.id)} />
+
+  const period = (name: Priority) => {
+    const p = view.periods.find((x) => x.name === name)
+    if (!p) return null
+    return (
+      <Period key={name} name={name} summary={p.summary}>
+        {p.groups.map((g) => {
+          const hold = `${name}:${g.name}`
+          return (
+            <section key={g.name} className="section">
+              <h2 className="heading">{g.name}</h2>
+              <MovingItems className="items">
+                {order(hold, g.items, (i) => i.row.key).map((item) => (
+                  <div key={item.row.key} data-move={item.row.key}>
+                    {rowOf(item.row)}
+                    {/* 子は親の下に字下げして出す */}
+                    {item.kids.length > 0 && (
+                      <MovingItems className="kids">{order(`${hold}:${item.row.key}`, item.kids, (k) => k.key).map(rowOf)}</MovingItems>
+                    )}
+                  </div>
+                ))}
+              </MovingItems>
+            </section>
+          )
+        })}
+      </Period>
+    )
+  }
+
+  return (
+    <div className="all">
+      <main className="screen-main">
+        <header className="all-header">
+          <p className="all-title">all</p>
+        </header>
+        {introSeq > 0 && (
+          <div className="cols all-list">
+            <div className="col col-left" ref={leftRef}>
+              {period('essential')}
+              {period('soon')}
+            </div>
+            <div className="col col-right" ref={rightRef}>
+              {period('someday')}
+              {view.repeats.length > 0 && <Repeats lines={view.repeats} onOpen={setRepeatId} />}
+            </div>
+          </div>
+        )}
+      </main>
+      <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
+        <Icon name="plus" color="onink" />
+      </button>
+      <UndoBar item={undo.item} onDone={undo.clear} />
+      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => undo.show(text)} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
+    </div>
+  )
+}
+
+/** 時期の見出し。essential は固定、ほかは ▾ でたためる */
+function PeriodHeading({ name, closed, onToggle }: { name: string; closed?: boolean; onToggle?: () => void }) {
+  if (!onToggle) {
+    return (
+      <div className="period-head">
+        <h2 className="period-title">{name}</h2>
+      </div>
+    )
+  }
+  return (
+    <button className="period-head" aria-expanded={!closed} onClick={onToggle}>
+      <h2 className="period-title">{name}</h2>
+      <Icon name="chevron-down" color="faint" className="chevron" />
+    </button>
+  )
+}
+
+const foldKey = (name: Foldable) => `daynote.fold.${name}`
+
+/**
+ * 時期のまとまり。soon・someday はたためて、たたんだら中のタスク名を1行に収める(はみ出す分は …)。
+ * 閉じたかは端末ごとに覚える
+ */
+function Period({ name, summary, children }: { name: Priority; summary: string; children: ReactNode }) {
+  const foldable = name !== 'essential'
+  const fold = useFold(foldKey(name === 'essential' ? 'soon' : name), name === 'essential' ? false : FOLD_DEFAULT_CLOSED[name])
+  const closed = foldable && fold.closed
+  return (
+    <section className={`period${closed ? ' closed' : ''}`}>
+      <PeriodHeading name={name} closed={closed} onToggle={foldable ? fold.toggle : undefined} />
+      <div className="period-body" ref={foldable ? fold.bodyRef : undefined}>
+        {closed ? <p className="period-summary">{summary}</p> : children}
+      </div>
+    </section>
+  )
+}
+
+/** 一番下の繰り返しの一覧。開いた状態で始まり、たためる。休止中は paused と薄く出す */
+function Repeats({ lines, onOpen }: { lines: RepeatLine[]; onOpen: (id: string) => void }) {
+  const fold = useFold(foldKey('repeats'), FOLD_DEFAULT_CLOSED.repeats)
+  return (
+    <section className={`period${fold.closed ? ' closed' : ''}`}>
+      <PeriodHeading name="repeats" closed={fold.closed} onToggle={fold.toggle} />
+      <div className="period-body" ref={fold.bodyRef}>
+        {fold.closed ? (
+          <p className="period-summary">{lines.map((l) => l.title).join(' · ')}</p>
+        ) : (
+          <MovingItems className="repeat-items">
+            {lines.map((l) => (
+              <div key={l.key} className={`repeat-line press${l.paused ? ' paused' : ''}`} data-key={l.key} {...pressable(() => onOpen(l.id))}>
+                <Icon name="repeat" color="faint" />
+                <div className="repeat-text">
+                  <p className="repeat-title">{l.title}</p>
+                  <p className="repeat-sub">{l.sub}</p>
+                </div>
+                {l.paused && <p className="repeat-state">paused</p>}
+              </div>
+            ))}
+          </MovingItems>
+        )}
+      </div>
+    </section>
+  )
+}

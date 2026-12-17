@@ -1,0 +1,110 @@
+/* すべての画面。値は Figma「すべて画面 決定版」から(スマホ 390幅 / パソコン 1180幅)。行と見出しは list.css */
+
+/* 上は小さい灰色の all だけ */
+.all-header {
+  padding: calc(58px + env(safe-area-inset-top, 0px)) 20px 4px;
+}
+.all-title {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+
+/* 時期のまとまり。間は24px、列の一番上だけ4px */
+.period {
+  padding-top: 24px;
+}
+.col-left > .period:first-child {
+  padding-top: 4px;
+}
+.period-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 44px;
+  text-align: left;
+}
+.period-title {
+  margin: 0;
+  font: 300 26px/1.2 var(--font-mono);
+  letter-spacing: -0.6px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+/* ▾ が回る(閉じると ›) */
+.period.closed .chevron {
+  transform: rotate(-90deg);
+}
+.period-body {
+  overflow: hidden;
+}
+/* たたんだ時期は中のタスク名を1行に収め、はみ出す分は … */
+.period-summary {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+
+/* 子タスクは親の下に字下げ */
+.kids {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding-left: 24px;
+}
+
+/* repeats の行(チェックはない) */
+.repeat-items {
+  display: flex;
+  flex-direction: column;
+  padding-top: 12px;
+}
+.repeat-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+.repeat-text {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.repeat-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+.repeat-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.repeat-line.paused .repeat-title,
+.repeat-line.paused .repeat-sub {
+  color: var(--faint);
+}
+.repeat-state {
+  flex-shrink: 0;
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+
+@media (min-width: 900px) {
+  .all-header {
+    padding: 44px 40px 22px;
+  }
+  .col-right > .period:first-child {
+    padding-top: 4px;
+  }
+}

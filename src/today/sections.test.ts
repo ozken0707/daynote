@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, RepeatDone, Task } from '../model/types'
-import { buildDay, buildToday, focusSummary, hours, md, withLinger } from './sections'
+import { buildDay, buildToday, focusSummary, hours, md, selectedDay, withLinger } from './sections'
 
 const at = (s: string) => new Date(s)
 const NOW = at('2026-12-15T12:00:00+09:00') // tue
@@ -243,5 +243,13 @@ describe('やめた行を少しだけ残す', () => {
     expect(withLinger(v0, [{ section: 'do today', row, index: 0 }])).toBe(v0)
     const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
     expect(withLinger(other, [{ section: 'do today', row, index: 0 }])).toBe(other)
+  })
+})
+
+describe('見せる日', () => {
+  it('選んだ曜日を覚えて見せる。選んでいなければ今日、週が変わったら今日に戻る', () => {
+    expect(selectedDay('2026-12-15', null)).toBe('2026-12-15')
+    expect(selectedDay('2026-12-15', '2026-12-18')).toBe('2026-12-18')
+    expect(selectedDay('2026-12-21', '2026-12-18')).toBe('2026-12-21')
   })
 })

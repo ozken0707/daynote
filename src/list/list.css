@@ -1,0 +1,323 @@
+/* 今日・すべてで同じもの: 方眼・行・見出し・タブ・+(Figma「今日画面 決定版」)。画面ごとの形は today.css・all.css */
+
+.screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+/* 方眼はずっと敷いておき、スクロールで少し遅れてずらす */
+.grid-layer {
+  position: fixed;
+  inset: -48px 0;
+  z-index: 0;
+  pointer-events: none;
+  will-change: transform;
+}
+/* 方眼が光るのを描く所(動いている間だけ描く) */
+.fx {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.screen-main {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---- 文字 ---- */
+.heading {
+  margin: 0;
+  font: 300 14px/18px var(--font-mono);
+  letter-spacing: -0.1px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* たためる見出しの ▾。たたむと回る(約0.24秒) */
+.chevron {
+  transition: transform 0.24s ease;
+}
+
+/* ---- 一覧 ---- */
+.cols {
+  /* 下のタブ(48px+下の余白)と、+の高さ+16px */
+  padding: 4px 20px calc(72px + 48px + max(26px, env(safe-area-inset-bottom, 0px)));
+}
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 0 10px;
+}
+.col-left > .section:first-child {
+  padding-top: 4px;
+}
+.items {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+/* タスクの行(2行の形、区切り線なし) */
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 4px 0;
+}
+.row {
+  transition: opacity 0.4s;
+}
+/* 四角の見た目は14pxのまま、押せる範囲だけ広げる */
+.check {
+  position: relative;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.25px solid var(--sub);
+  border-radius: 1px;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    transform 0.14s;
+}
+.check::after {
+  content: '';
+  position: absolute;
+  inset: -15px;
+}
+.check:active:not(:disabled) {
+  transform: scale(0.88);
+}
+.check:disabled {
+  cursor: default;
+}
+.check .mark {
+  position: absolute;
+  left: -1.25px;
+  top: -1.25px;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.row.done .check .mark {
+  opacity: 1;
+}
+.row-text {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.row-title {
+  font: 400 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+/* 取り消し線は左から右へ、ペンで引くように伸びる */
+.row-title span {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
+  transition:
+    background-size 0.46s cubic-bezier(0.65, 0, 0.35, 1),
+    color 0.3s 0.22s;
+}
+.row-sub {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.row-date {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--sub);
+}
+.row-date.warn {
+  color: var(--warn);
+}
+.row-date-main {
+  font-size: 12px;
+  line-height: 16px;
+}
+.row-date-extra {
+  font-size: 10px;
+  line-height: 13px;
+  letter-spacing: 0.2px;
+}
+.row.done {
+  opacity: 0.55;
+}
+.row.done .check {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.row.done .row-title span {
+  color: var(--faint);
+  background-size: 100% 1px;
+}
+.row.done .row-date {
+  color: var(--faint);
+}
+
+/* ---- タブ(スマホは下の帯) ---- */
+.tabs {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 40px max(26px, env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}
+.logo,
+.tabs-spacer {
+  display: none;
+}
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.tab-mark {
+  /* 位置は Tabs.tsx が決める(スマホはアイコンの下、パソコンの縦の列では左)。押したタブへすべって移る */
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+}
+
+/* 右下の追加ボタン。タブの上に16pxあけて置く */
+.add-button {
+  position: fixed;
+  z-index: 11;
+  right: 16px;
+  bottom: calc(1px + 3px + 44px + max(26px, env(safe-area-inset-bottom, 0px)) + 16px);
+  width: 56px;
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--ink);
+  filter: drop-shadow(0 2px 5px #0000002e);
+}
+
+.temp-login {
+  margin: 12px 20px 0;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+
+/* ---- パソコン ---- */
+@media (min-width: 900px) {
+  .tabs {
+    top: 0;
+    right: auto;
+    width: 72px;
+    flex-direction: column;
+    justify-content: flex-start;
+    /* 「d.」を 20px にしても、字の真ん中は前の高さのまま */
+    padding: 46px 0 24px;
+    /* スマホの下の帯と同じく無地(方眼を透かさない) */
+    background: var(--bg);
+    border-top: 0;
+    /* 線は列の外に引き、中を72pxのまま使う(アイコンを半端な位置に置かない) */
+    box-shadow: 1px 0 0 var(--line);
+  }
+  .logo {
+    display: block;
+    margin-bottom: 22px;
+    font: 500 20px/24px var(--font-mono);
+    letter-spacing: 0.6px;
+    /* 「.」は細いので字の墨が左に寄る。墨の真ん中をアイコンの真ん中にそろえる */
+    position: relative;
+    left: 2px;
+  }
+  .logo span {
+    color: var(--accent);
+  }
+  .tabs-spacer {
+    display: block;
+    flex: 1 0 0;
+  }
+  .screen-main {
+    margin-left: 72px;
+  }
+  .cols {
+    display: flex;
+    align-items: flex-start;
+    gap: 56px;
+    padding: 4px 40px 48px;
+  }
+  .col {
+    flex: 1 0 0;
+    min-width: 0;
+    position: sticky;
+  }
+  .col-right > .section:first-child {
+    padding-top: 4px;
+  }
+  .add-button {
+    right: 40px;
+    bottom: 40px;
+  }
+}
+
+/* パソコンでアイコンにカーソルを0.5秒置くと英語の名前が出る(動きは付けない) */
+@media (hover: hover) and (min-width: 900px) {
+  /* 名前を出す所(.tab は relative、+ は fixed)にはもう位置の決まりがあるので、ここでは変えない */
+  [data-tip]::before {
+    content: attr(data-tip);
+    position: absolute;
+    z-index: 20;
+    visibility: hidden;
+    padding: 3px 6px;
+    border-radius: 2px;
+    background: var(--ink);
+    color: var(--onink);
+    font: 400 11px/14px var(--font-mono);
+    letter-spacing: 0.2px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  [data-tip]:hover::before {
+    visibility: visible;
+    transition: visibility 0s 0.5s;
+  }
+  .tab[data-tip]::before {
+    left: calc(100% + 6px);
+    top: 50%;
+    translate: 0 -50%;
+  }
+  .add-button[data-tip]::before {
+    right: calc(100% + 8px);
+    top: 50%;
+    translate: 0 -50%;
+  }
+}
+
+/* 端末の「視差効果を減らす」がオンなら、動きはすべて止める */
+@media (prefers-reduced-motion: reduce) {
+  .screen *,
+  .screen *::before,
+  .screen *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}
