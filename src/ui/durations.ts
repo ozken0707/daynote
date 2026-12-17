@@ -2,3 +2,17 @@
 
 /** 「元に戻す」を出しておく時間。趣味の時間を足したときもふくめ、すべてこれ(仕様書「共通の決まり」) */
 export const UNDO_MS = 5000
+
+/** シートは下からすべって上がり(約0.32秒)、閉じるときは下へ下りる(約0.24秒) */
+export const SHEET_OPEN_MS = 320
+export const SHEET_CLOSE_MS = 240
+export const SHEET_OPEN_EASE = 'cubic-bezier(.2,.8,.2,1)'
+export const SHEET_CLOSE_EASE = 'cubic-bezier(.4,0,1,1)'
+
+/** たたむ・開く(約0.24秒)。カレンダーもこれ */
+export const FOLD_MS = 240
+
+/** 追加したものが少し上から落ちてきて止まる */
+export const DROP_MS = 440
+export const DROP_PX = 16
+export const DROP_EASE = 'cubic-bezier(.2,.8,.3,1)'

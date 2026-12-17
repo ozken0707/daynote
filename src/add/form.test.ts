@@ -1,0 +1,145 @@
+import { describe, expect, it } from 'vitest'
+import type { Themes } from '../model/types'
+import {
+  canGoPrevMonth,
+  canSubmit,
+  defaultDo,
+  emptyForm,
+  isCalendarDate,
+  isCommitEnter,
+  isSelectableDay,
+  monthGrid,
+  pickArea,
+  pickDue,
+  pickPriority,
+  pickTheme,
+  shiftMonth,
+  themeChips,
+  toggle,
+  toNewTask,
+} from './form'
+
+const THEMES: Themes = { university: ['複素解析', '論理回路'], hobby: ['ギター'], life: [] }
+
+describe('最初の値', () => {
+  it('今日画面から開くとやる日は今日、メモ画面からは空。priority は soon', () => {
+    expect(emptyForm('2026-12-17')).toEqual({ title: '', do: '2026-12-17', priority: 'soon', body: '' })
+    expect(emptyForm().do).toBeUndefined()
+  })
+  it('今日画面でほかの日を見ているときは、やる日はその日', () => {
+    expect(defaultDo('today', '2026-12-17')).toBe('2026-12-17')
+    expect(defaultDo('today', '2026-12-19')).toBe('2026-12-19')
+    expect(defaultDo('memo', '2026-12-19')).toBeUndefined()
+    expect(emptyForm(defaultDo('today', '2026-12-19')).do).toBe('2026-12-19')
+  })
+  it('名前が空なら追加できない', () => {
+    expect(canSubmit(emptyForm())).toBe(false)
+    expect(canSubmit({ ...emptyForm(), title: '   ' })).toBe(false)
+    expect(canSubmit({ ...emptyForm(), title: 'a' })).toBe(true)
+  })
+})
+
+describe('チップ', () => {
+  it('もう一度押すと外れる', () => {
+    expect(toggle(undefined, 'exam')).toBe('exam')
+    expect(toggle('exam', 'exam')).toBeUndefined()
+    expect(toggle('exam', 'assignment')).toBe('assignment')
+  })
+  it('priority は必須なので外れない', () => {
+    const f = pickPriority(emptyForm(), 'soon')
+    expect(f.priority).toBe('soon')
+    expect(pickPriority(f, 'someday').priority).toBe('someday')
+  })
+  it('締切を外すと時刻も外れる', () => {
+    let f = pickDue(emptyForm(), '2026-12-24')
+    f = { ...f, due_time: '13:00' }
+    expect(pickDue(f, '2026-12-25')).toMatchObject({ due: '2026-12-25', due_time: '13:00' })
+    const off = pickDue(f, '2026-12-24')
+    expect(off.due).toBeUndefined()
+    expect(off.due_time).toBeUndefined()
+  })
+})
+
+describe('エリアとテーマ', () => {
+  it('テーマを選ぶとエリアが自動で付く。もう一度押すとテーマだけ外れる', () => {
+    const f = pickTheme(emptyForm(), 'hobby', 'ギター')
+    expect(f).toMatchObject({ area: 'hobby', theme: 'ギター' })
+    const off = pickTheme(f, 'hobby', 'ギター')
+    expect(off.area).toBe('hobby')
+    expect(off.theme).toBeUndefined()
+  })
+  it('エリアだけも選べる。違うエリアにするとテーマは外れる', () => {
+    const f = pickArea(emptyForm(), 'university', THEMES)
+    expect(f).toMatchObject({ area: 'university' })
+    const g = pickTheme(f, 'university', '複素解析')
+    expect(pickArea(g, 'life', THEMES)).toMatchObject({ area: 'life', theme: undefined })
+  })
+  it('エリアをもう一度押すか no area を押すと、エリアもテーマも外れる', () => {
+    const g = pickTheme(emptyForm(), 'university', '複素解析')
+    expect(pickArea(g, 'university', THEMES)).toMatchObject({ area: undefined, theme: undefined })
+    expect(pickArea(g, undefined, THEMES)).toMatchObject({ area: undefined, theme: undefined })
+  })
+  it('出すテーマ: エリアを選んでいればそのエリアだけ、なければ全部', () => {
+    expect(themeChips(THEMES, 'university').map((c) => c.name)).toEqual(['複素解析', '論理回路'])
+    expect(themeChips(THEMES)).toEqual([
+      { area: 'university', name: '複素解析' },
+      { area: 'university', name: '論理回路' },
+      { area: 'hobby', name: 'ギター' },
+    ])
+  })
+})
+
+describe('送る形', () => {
+  it('名前の前後の空白を除き、締切がなければ時刻は送らない', () => {
+    const f = { ...emptyForm('2026-12-17'), title: ' a ', due_time: '13:00' }
+    expect(toNewTask(f)).toMatchObject({ title: 'a', do: '2026-12-17', priority: 'soon', due_time: undefined })
+  })
+})
+
+describe('カレンダー', () => {
+  it('日曜始まり。2026年12月は火曜の1日から', () => {
+    const g = monthGrid(2026, 12)
+    expect(g[0]).toEqual([null, null, '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05'])
+    expect(g).toHaveLength(5)
+    expect(g[4]).toEqual(['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', null, null])
+  })
+  it('2月(うるう年でない)は28日まで', () => {
+    expect(monthGrid(2027, 2).flat().filter(Boolean)).toHaveLength(28)
+  })
+  it('今日より前の日は選べない。今日からは選べる', () => {
+    expect(isSelectableDay('2026-12-16', '2026-12-17')).toBe(false)
+    expect(isSelectableDay('2026-11-30', '2026-12-17')).toBe(false)
+    expect(isSelectableDay('2026-12-17', '2026-12-17')).toBe(true)
+    expect(isSelectableDay('2027-01-01', '2026-12-17')).toBe(true)
+  })
+  it('今月より前の月へは戻れない', () => {
+    expect(canGoPrevMonth(2026, 12, '2026-12-17')).toBe(false)
+    expect(canGoPrevMonth(2027, 1, '2026-12-17')).toBe(true)
+    expect(canGoPrevMonth(2026, 11, '2026-12-17')).toBe(false)
+  })
+  it('月をまたぐ', () => {
+    expect(shiftMonth(2026, 12, 1)).toEqual([2027, 1])
+    expect(shiftMonth(2027, 1, -1)).toEqual([2026, 12])
+  })
+  it('today / tomorrow 以外の日ならカレンダーのボタンにその日を出す', () => {
+    expect(isCalendarDate('2026-12-17', '2026-12-17')).toBe(false)
+    expect(isCalendarDate('2026-12-18', '2026-12-17')).toBe(false)
+    expect(isCalendarDate('2026-12-24', '2026-12-17')).toBe(true)
+    expect(isCalendarDate(undefined, '2026-12-17')).toBe(false)
+  })
+})
+
+describe('Enter', () => {
+  const ev = (o: { key?: string; isComposing?: boolean; keyCode?: number; shiftKey?: boolean }) => ({
+    key: o.key ?? 'Enter',
+    shiftKey: o.shiftKey,
+    nativeEvent: { isComposing: o.isComposing, keyCode: o.keyCode },
+  })
+  it('日本語の変換を確定する Enter では追加しない', () => {
+    expect(isCommitEnter(ev({}))).toBe(true)
+    expect(isCommitEnter(ev({ isComposing: true }))).toBe(false)
+    expect(isCommitEnter(ev({ keyCode: 229 }))).toBe(false)
+    expect(isCommitEnter(ev({ shiftKey: true }))).toBe(false)
+    expect(isCommitEnter(ev({ key: 'a' }))).toBe(false)
+  })
+})

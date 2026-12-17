@@ -1,11 +1,9 @@
 // 今日画面の動き(仕様書「今日画面の動きと色」、試作「task-hub 今日画面の動き」の値)。
 // 操作したときだけ動く。端末の「視差効果を減らす」がオンなら何も動かさない。
 
-const reduceQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
+import { motionOK } from '../ui/motion'
 
-export function motionOK() {
-  return !reduceQuery?.matches
-}
+export { motionOK }
 
 // ---- 時間(ここだけで決める) ----
 export const PEN_MS = 460
@@ -13,7 +11,7 @@ export const PEN_MS = 460
 export const SINK_AFTER_PEN_MS = 600
 export const MOVE_MS = 380
 export const MOVE_EASE = 'cubic-bezier(.3,.7,.2,1)'
-export const FOLD_MS = 240
+export { FOLD_MS } from '../ui/durations'
 
 // ---- 方眼の位置(スクロールで少し遅れてずれる) ----
 let gridY = 0

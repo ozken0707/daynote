@@ -1,17 +1,20 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
 import { formatDateTime, makeId } from '../model/dates'
 import {
+  emptyThemes,
   parseFocus,
   parseMemo,
   parseRepeat,
   parseRepeatDone,
   parseTask,
+  parseThemes,
   repeatDoneFileName,
   serializeMemo,
   serializeRepeatDone,
   serializeTask,
+  serializeThemes,
 } from '../model/files'
-import type { DateStr, FocusLine, Memo, Repeat, RepeatDone, Task } from '../model/types'
+import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Task, Themes } from '../model/types'
 import type { Change, SyncEngine } from './engine'
 
 export function tasksOf(engine: SyncEngine): Task[] {
@@ -37,12 +40,52 @@ export function focusOf(engine: SyncEngine): FocusLine[] {
 
 const taskChange = (t: Task): Change => ({ key: `task:${t.id}`, kind: 'task', text: serializeTask(t) })
 
-/** 追加したとき最初から soon */
-export async function addTask(engine: SyncEngine, title: string, now = new Date()) {
+/** 追加シートで選べる項目(id・状態・日時はここで付ける) */
+export type NewTask = Pick<Task, 'title'> & Partial<Pick<Task, 'priority' | 'do' | 'due' | 'due_time' | 'area' | 'theme' | 'kind' | 'body'>>
+
+/** 追加する。時期は選ばなければ soon。空の項目は書かない */
+/** id は先に決めておける(追加した行を落とす動きのため) */
+export async function addTask(engine: SyncEngine, input: string | NewTask, now = new Date(), id = makeId(now)) {
+  const f: NewTask = typeof input === 'string' ? { title: input } : input
   const at = formatDateTime(now)
-  const task: Task = { id: makeId(now), title, status: 'todo', priority: 'soon', created: at, updated: at, body: '' }
+  const task: Task = {
+    id,
+    title: f.title.trim(),
+    status: 'todo',
+    priority: f.priority ?? 'soon',
+    do: f.do,
+    due: f.due,
+    // 時刻は締切の日付があるときだけ
+    due_time: f.due ? f.due_time || undefined : undefined,
+    area: f.area,
+    theme: f.theme || undefined,
+    kind: f.kind,
+    created: at,
+    updated: at,
+    body: f.body?.trim() ? f.body : '',
+  }
+  for (const k of Object.keys(task) as (keyof Task)[]) if (task[k] === undefined) delete task[k]
   await engine.edit([taskChange(task)])
   return task
+}
+
+export function themesOf(engine: SyncEngine): Themes {
+  const d = engine.getDoc('themes')
+  return d?.text ? parseThemes(d.text) : emptyThemes()
+}
+
+/**
+ * エリアにテーマを足し、使う名前を返す。同じエリアに同じ名前があれば足さずにその名前を返す。
+ * 空の名前は足さない(null)
+ */
+export async function addTheme(engine: SyncEngine, area: Area, name: string): Promise<string | null> {
+  const n = name.trim()
+  if (!n) return null
+  const themes = themesOf(engine)
+  if (themes[area].includes(n)) return n
+  const next = { ...themes, [area]: [...themes[area], n] }
+  await engine.edit([{ key: 'themes', kind: 'themes', text: serializeThemes(next) }])
+  return n
 }
 
 function getTask(engine: SyncEngine, id: string): Task {

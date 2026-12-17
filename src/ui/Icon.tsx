@@ -1,5 +1,15 @@
 // アイコン。Figma から書き出した形をそのまま使い、色だけ変数で塗る(ダークでも同じ形)。
 import all from '../assets/icons/all.svg'
+import calendar from '../assets/icons/calendar.svg'
+import chevronLeft from '../assets/icons/chevron-left.svg'
+import chevronRight from '../assets/icons/chevron-right.svg'
+import flag from '../assets/icons/flag.svg'
+import layers from '../assets/icons/layers.svg'
+import rowCalendar from '../assets/icons/row-calendar.svg'
+import tag from '../assets/icons/tag.svg'
+import text from '../assets/icons/text.svg'
+import up from '../assets/icons/up.svg'
+import x from '../assets/icons/x.svg'
 import check from '../assets/icons/check.svg'
 import checkTask from '../assets/icons/check-task.svg'
 import chevronDown from '../assets/icons/chevron-down.svg'
@@ -18,6 +28,17 @@ const ICONS = {
   'chevron-down': { src: chevronDown, size: 16 },
   check: { src: check, size: 14 },
   'check-task': { src: checkTask, size: 14 },
+  // 追加シート
+  calendar: { src: calendar, size: 15 },
+  'row-calendar': { src: rowCalendar, size: 14 },
+  flag: { src: flag, size: 14 },
+  layers: { src: layers, size: 14 },
+  tag: { src: tag, size: 14 },
+  text: { src: text, size: 14 },
+  x: { src: x, size: 18 },
+  up: { src: up, size: 15 },
+  'chevron-left': { src: chevronLeft, size: 16 },
+  'chevron-right': { src: chevronRight, size: 16 },
 } as const
 
 export type IconName = keyof typeof ICONS

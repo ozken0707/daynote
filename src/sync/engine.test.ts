@@ -3,7 +3,7 @@ import { parseMemo, parseRepeatDone, parseTask, serializeFocus, serializeRepeatD
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
-import { addMemo, addTask, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, tasksOf, uncheckRepeat } from './ops'
+import { addMemo, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, tasksOf, themesOf, uncheckRepeat } from './ops'
 import { MemoryStore } from './store'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -90,6 +90,66 @@ describe('追加・完了・取り消し', () => {
     await closeTask(e, t.id, 'done', at)
     await e.sync()
     expect(drive.find(`done/2026-12/${t.id}.md`)).toBeDefined()
+  })
+})
+
+describe('追加シートから追加', () => {
+  it('選んだ項目を全部 tasks/ のファイルに書いて送る。空の項目は書かない', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const t = await addTask(
+      e,
+      { title: ' 第11回 レポート ', priority: 'essential', do: '2026-12-17', due: '2026-12-24', due_time: '13:00', area: 'university', theme: '複素解析(演習)', kind: 'assignment', body: '教科書 p.40' },
+      NOW,
+      '20261217-1200-abcd',
+    )
+    await e.push()
+    const file = drive.find('tasks/20261217-1200-abcd.md')!
+    expect(parseTask(file.text)).toEqual({
+      id: '20261217-1200-abcd',
+      title: '第11回 レポート',
+      status: 'todo',
+      priority: 'essential',
+      do: '2026-12-17',
+      due: '2026-12-24',
+      due_time: '13:00',
+      area: 'university',
+      theme: '複素解析(演習)',
+      kind: 'assignment',
+      created: '2026-12-17T12:00:00+09:00',
+      updated: '2026-12-17T12:00:00+09:00',
+      body: '教科書 p.40',
+    })
+    expect(t.id).toBe('20261217-1200-abcd')
+
+    const bare = await addTask(e, { title: 'メモ画面から', body: '  ' }, NOW)
+    expect(Object.keys(bare).sort()).toEqual(['body', 'created', 'id', 'priority', 'status', 'title', 'updated'])
+    expect(bare.priority).toBe('soon')
+  })
+  it('締切の日付がなければ時刻は書かない', async () => {
+    const { e } = await device(new FakeDrive())
+    const t = await addTask(e, { title: 'a', due_time: '09:00' }, NOW)
+    expect(t.due_time).toBeUndefined()
+  })
+})
+
+describe('テーマを足す', () => {
+  it('エリアの最後に足して themes.yaml を送る。同じエリアに同じ名前があれば足さない', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    expect(await addTheme(e, 'university', ' 線形代数 ')).toBe('線形代数')
+    expect(await addTheme(e, 'university', '論理回路')).toBe('論理回路')
+    await e.push()
+    expect(drive.find('themes.yaml')!.text).toBe('university:\n  - 線形代数\n  - 論理回路\n')
+
+    expect(await addTheme(e, 'university', '線形代数')).toBe('線形代数')
+    expect(e.pendingCount()).toBe(0)
+    // ほかのエリアなら同じ名前でも足す
+    expect(await addTheme(e, 'life', '線形代数')).toBe('線形代数')
+    expect(themesOf(e)).toEqual({ university: ['線形代数', '論理回路'], hobby: [], life: ['線形代数'] })
+    expect(await addTheme(e, 'hobby', '   ')).toBeNull()
   })
 })
 

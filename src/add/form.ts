@@ -1,0 +1,125 @@
+// 追加シートの中身の決まり(仕様書「追加シート」「タスクの項目」)。画面から切り離して試せるようにする。
+import { addDays } from '../model/dates'
+import type { Area, DateStr, Kind, Priority, Themes, TimeStr } from '../model/types'
+import { AREAS } from '../model/types'
+import type { NewTask } from '../sync/ops'
+
+export type TaskForm = {
+  title: string
+  do?: DateStr
+  due?: DateStr
+  due_time?: TimeStr
+  /** 必須。最初は soon */
+  priority: Priority
+  area?: Area
+  theme?: string
+  kind?: Kind
+  body: string
+}
+
+/**
+ * やる日は開いた画面で決まる。今日画面なら見ている日(ふつうは今日)、メモ画面なら空
+ */
+export function defaultDo(screen: 'today' | 'memo', viewing?: DateStr): DateStr | undefined {
+  return screen === 'today' ? viewing : undefined
+}
+
+
+export function emptyForm(doDate?: DateStr): TaskForm {
+  return { title: '', do: doDate, priority: 'soon', body: '' }
+}
+
+/** チップはもう一度押すと外れる */
+export function toggle<T>(current: T | undefined, picked: T): T | undefined {
+  return current === picked ? undefined : picked
+}
+
+/** 締切の日付を変える。日付を外したら時刻も外す */
+export function pickDue(f: TaskForm, date: DateStr): TaskForm {
+  const due = toggle(f.due, date)
+  return due ? { ...f, due } : { ...f, due: undefined, due_time: undefined }
+}
+
+/** 必須の項目は外せない(同じものを押しても選んだまま) */
+export function pickPriority(f: TaskForm, p: Priority): TaskForm {
+  return { ...f, priority: p }
+}
+
+/**
+ * エリアを選ぶ。もう一度押すと外れて no area。
+ * テーマはエリアの中のものなので、違うエリアにしたらテーマを外す
+ */
+export function pickArea(f: TaskForm, area: Area | undefined, themes: Themes): TaskForm {
+  const next = area === undefined ? undefined : toggle(f.area, area)
+  const keepTheme = next !== undefined && f.theme !== undefined && themes[next].includes(f.theme)
+  return { ...f, area: next, theme: keepTheme ? f.theme : undefined }
+}
+
+/** テーマを選ぶとエリアが自動で付く。もう一度押すとテーマだけ外れる */
+export function pickTheme(f: TaskForm, area: Area, name: string): TaskForm {
+  if (f.theme === name && f.area === area) return { ...f, theme: undefined }
+  return { ...f, area, theme: name }
+}
+
+export type ThemeChip = { area: Area; name: string }
+
+/** 出すテーマ: エリアを選んでいればそのエリアのもの、選んでいなければ全部 */
+export function themeChips(themes: Themes, area?: Area): ThemeChip[] {
+  const areas = area ? [area] : AREAS
+  return areas.flatMap((a) => themes[a].map((name) => ({ area: a, name })))
+}
+
+export function canSubmit(f: TaskForm) {
+  return f.title.trim() !== ''
+}
+
+export function toNewTask(f: TaskForm): NewTask {
+  return {
+    title: f.title.trim(),
+    priority: f.priority,
+    do: f.do,
+    due: f.due,
+    due_time: f.due ? f.due_time : undefined,
+    area: f.area,
+    theme: f.theme,
+    kind: f.kind,
+    body: f.body,
+  }
+}
+
+/** today / tomorrow 以外の日をカレンダーで選んでいるか */
+export function isCalendarDate(date: DateStr | undefined, today: DateStr) {
+  return !!date && date !== today && date !== addDays(today, 1)
+}
+
+/** カレンダーの1か月。1行は日曜始まり(sun〜sat)、月の外は null */
+export function monthGrid(year: number, month: number): (DateStr | null)[][] {
+  const first = new Date(Date.UTC(year, month - 1, 1))
+  const days = new Date(Date.UTC(year, month, 0)).getUTCDate()
+  const cells: (DateStr | null)[] = Array(first.getUTCDay()).fill(null)
+  for (let d = 1; d <= days; d++) cells.push(`${year}-${String(month).padStart(2, '0')}-${String(d).padStart(2, '0')}`)
+  while (cells.length % 7) cells.push(null)
+  const weeks: (DateStr | null)[][] = []
+  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
+  return weeks
+}
+
+/** 今日より前の日は選べない(do date も deadline も) */
+export function isSelectableDay(date: DateStr, today: DateStr) {
+  return date >= today
+}
+
+/** 今月より前の月へは戻れない(どの日も選べないので) */
+export function canGoPrevMonth(year: number, month: number, today: DateStr) {
+  return year * 12 + month > Number(today.slice(0, 4)) * 12 + Number(today.slice(5, 7))
+}
+
+export function shiftMonth(year: number, month: number, by: number): [number, number] {
+  const m = year * 12 + (month - 1) + by
+  return [Math.floor(m / 12), (m % 12) + 1]
+}
+
+/** 日本語の変換を確定する Enter では確定しない */
+export function isCommitEnter(e: { key: string; nativeEvent: { isComposing?: boolean; keyCode?: number }; shiftKey?: boolean }) {
+  return e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229
+}

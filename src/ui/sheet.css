@@ -1,0 +1,22 @@
+/* 全画面のシート。スマホは画面いっぱい、パソコンは真ん中の600pxの縦長(左右に線) */
+.sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg);
+}
+.sheet-column {
+  min-height: 100%;
+  margin: 0 auto;
+  max-width: 600px;
+  background: var(--bg);
+}
+@media (min-width: 900px) {
+  .sheet-column {
+    box-shadow:
+      -1px 0 0 var(--line),
+      1px 0 0 var(--line);
+  }
+}

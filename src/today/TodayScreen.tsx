@@ -1,11 +1,15 @@
 // 今日の画面(Figma「今日画面 決定版」、動きは仕様書「今日画面の動きと色」)。
 // 追加・詳細・focus 編集・趣味の時間・設定のシートと、ほかのタブの画面はまだ無いので、押しても何もしない。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AddSheet } from '../add/AddSheet'
+import { defaultDo } from '../add/form'
 import { loginAndSync, useEngine } from '../app/sync'
 import { logicalDate, weekDates, weekdayOf } from '../model/dates'
 import type { DateStr, FocusLine } from '../model/types'
 import { checkRepeat, closeTask, focusOf, reopenTask, repeatDonesOf, repeatsOf, tasksOf, uncheckRepeat } from '../sync/ops'
 import { Icon } from '../ui/Icon'
+import { DROP_EASE, DROP_MS, DROP_PX } from '../ui/durations'
+import { takeDrop } from '../ui/motion'
 import { attachFxCanvas, FOLD_MS, glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, setGridOffset, SINK_AFTER_PEN_MS } from './motion'
 import { buildDay, focusSummary, hours, type HobbyRow, type TaskRow, type TodayView } from './sections'
 import './today.css'
@@ -93,6 +97,8 @@ export default function TodayScreen() {
     selected,
   )
   const { hold, release, order } = useHold()
+  const [adding, setAdding] = useState(false)
+  const closeAdd = useCallback(() => setAdding(false), [setAdding])
 
   const toggle: Toggle = (row, section, sectionRows, el) => {
     if (!row.checkable) return
@@ -272,9 +278,10 @@ export default function TodayScreen() {
           </div>
         )}
       </main>
-      <button className="add-button" aria-label="add" data-tip="add">
+      <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
+      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
     </div>
   )
 }
@@ -362,6 +369,17 @@ function MovingItems({ children, className }: { children: ReactNode; className: 
       if (!key) continue
       next.set(key, item.offsetTop)
       const before = prev.current.get(key)
+      // 追加した行は少し上から落ちてきて止まる
+      const drop = before === undefined ? takeDrop(key) : null
+      if (drop !== null && motionOK()) {
+        item.animate(
+          [
+            { transform: `translateY(-${DROP_PX}px)`, opacity: 0 },
+            { transform: 'none', opacity: 1 },
+          ],
+          { duration: DROP_MS, delay: drop, easing: DROP_EASE, fill: 'backwards' },
+        )
+      }
       if (before !== undefined && before !== item.offsetTop && motionOK()) {
         item.animate([{ transform: `translateY(${before - item.offsetTop}px)` }, { transform: 'none' }], {
           duration: MOVE_MS,
