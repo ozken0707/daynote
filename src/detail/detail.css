@@ -1,0 +1,166 @@
+/* 詳細・編集シート(Figma「詳細・編集シート 決定版」)。行・チップは追加シートの add.css を使う */
+.detail {
+  /* 追加シートと違い ↑ が無いので、題名の下の線は右端まで */
+  padding-bottom: calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+/* parent: 親の名前 + › (上下に線、高さ40) */
+.detail-parent {
+  width: 100%;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.detail-parent-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 14px/20px var(--font-ja);
+  color: var(--ink);
+}
+
+/* subtasks: 子の行(高さ40、下に線。1行目は上にも線) */
+.detail-kids {
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.detail-kid {
+  height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  border-bottom: 1px solid var(--line);
+}
+/* 四角の見た目は14pxのまま、押せる範囲だけ広げる(今日画面のチェックと同じ) */
+.detail-kid-check {
+  position: relative;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  border: 1.25px solid var(--sub);
+  border-radius: 1px;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    transform 0.14s;
+}
+.detail-kid-check::after {
+  content: '';
+  position: absolute;
+  inset: -13px;
+}
+.detail-kid-check:active {
+  transform: scale(0.88);
+}
+.detail-kid-check .mark {
+  position: absolute;
+  left: -1.25px;
+  top: -1.25px;
+  opacity: 0;
+  transition: opacity 0.14s;
+}
+.detail-kid.done .detail-kid-check {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.detail-kid.done .detail-kid-check .mark {
+  opacity: 1;
+}
+.detail-kid-title {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  font: 400 14px/20px var(--font-ja);
+  color: var(--ink);
+}
+.detail-kid-title span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* 取り消し線は左から右へ、ペンで引くように伸びる */
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
+  transition:
+    background-size 0.46s cubic-bezier(0.65, 0, 0.35, 1),
+    color 0.3s 0.22s;
+}
+.detail-kid.closed .detail-kid-title span {
+  color: var(--faint);
+  background-size: 100% 1px;
+}
+
+/* 子タスクを追加 + ↑ */
+.detail-add-kid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.detail-add-kid-input {
+  flex: 1 0 0;
+  min-width: 0;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 14px/21px var(--font-ja);
+  outline: none;
+}
+.detail-add-kid-input::placeholder {
+  color: var(--faint);
+}
+.detail-add-kid-send {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -7px;
+}
+.detail-add-kid-box {
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  background: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.detail-add-kid-send:disabled .detail-add-kid-box {
+  background: var(--line);
+}
+
+/* done / dropped(一番下、上に線) */
+.detail-status {
+  display: flex;
+  gap: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.detail-state {
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 400 13px/20px var(--font-ja);
+  color: var(--ink);
+}
+.detail-state.on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--onink);
+}
+

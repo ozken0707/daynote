@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, RepeatDone, Task } from '../model/types'
-import { buildDay, buildToday, focusSummary, hours, md } from './sections'
+import { buildDay, buildToday, focusSummary, hours, md, withLinger } from './sections'
 
 const at = (s: string) => new Date(s)
 const NOW = at('2026-12-15T12:00:00+09:00') // tue
@@ -207,5 +207,41 @@ describe('たたんだ focus', () => {
       ]),
     ).toBe('冬休み · 毎日 · 3件')
     expect(focusSummary([{ heading: false, text: 'a' }])).toBe('1件')
+  })
+})
+
+describe('やめた行を少しだけ残す', () => {
+  it('ファイルが dropped になって一覧から消えても、同じ見出しの同じ位置に完了の形で残す', () => {
+    const a = task({ title: 'a', do: '2026-12-15' })
+    const b = task({ title: 'b', do: '2026-12-15' })
+    const c = task({ title: 'c', do: '2026-12-15' })
+    const before = view({ tasks: [a, b, c] })
+    const row = before.tasks[0].rows[1]
+    expect(row.title).toBe('b')
+    const after = view({ tasks: [a, { ...b, status: 'dropped', closed: '2026-12-15T12:00:00+09:00' }, c] })
+    expect(names(after)).toEqual({ 'do today': ['a', 'c'] })
+    const v = withLinger(after, [{ section: 'do today', row, index: 1 }])
+    expect(names(v)).toEqual({ 'do today': ['a', 'b', 'c'] })
+    expect(v.tasks[0].rows[1].done).toBe(true)
+  })
+
+  it('見出しごと消えていたら、見出しの並びの位置に作り直す。空の日の1行は出さない', () => {
+    const ess = task({ title: 'ess', priority: 'essential' })
+    const only = task({ title: 'only', do: '2026-12-15' })
+    const row = view({ tasks: [ess, only] }).tasks[1].rows[0]
+    const after = view({ tasks: [{ ...ess, status: 'dropped' }, { ...only, status: 'dropped' }] })
+    expect(after.empty).toBe(true)
+    const v = withLinger(after, [{ section: 'do today', row, index: 0 }])
+    expect(names(v)).toEqual({ 'do today': ['only'] })
+    expect(v.empty).toBe(false)
+  })
+
+  it('まだ一覧にある行(元に戻したあとなど)は足さない。ほかの日の見出しにない名前も足さない', () => {
+    const a = task({ title: 'a', do: '2026-12-15' })
+    const v0 = view({ tasks: [a] })
+    const row = v0.tasks[0].rows[0]
+    expect(withLinger(v0, [{ section: 'do today', row, index: 0 }])).toBe(v0)
+    const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    expect(withLinger(other, [{ section: 'do today', row, index: 0 }])).toBe(other)
   })
 })

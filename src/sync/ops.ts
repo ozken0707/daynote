@@ -15,7 +15,7 @@ import {
   serializeTask,
   serializeThemes,
 } from '../model/files'
-import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Task, Themes } from '../model/types'
+import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Status, Task, Themes } from '../model/types'
 import { WEEKDAYS } from '../model/types'
 import type { Change, SyncEngine } from './engine'
 
@@ -135,7 +135,7 @@ export async function closeTask(engine: SyncEngine, id: string, status: 'done' |
   await engine.edit([parent, ...kids].map((t) => taskChange({ ...t, status, closed: at, updated: at })))
 }
 
-/** 取り消して tasks/ へ戻す。親と同時に閉じた子だけ戻す */
+/** 取り消して tasks/ へ戻す。親と同時に閉じた子だけ戻す(子の時期は親にそろえる) */
 export async function reopenTask(engine: SyncEngine, id: string, now = new Date()) {
   const at = formatDateTime(now)
   const parent = getTask(engine, id)
@@ -144,10 +144,85 @@ export async function reopenTask(engine: SyncEngine, id: string, now = new Date(
   await engine.edit(
     [parent, ...kids].map((t) => {
       const reopened: Task = { ...t, status: 'todo', updated: at }
+      if (t !== parent && !parent.parent) reopened.priority = parent.priority
       delete reopened.closed
       return taskChange(reopened)
     }),
   )
+}
+
+/**
+ * 状態を変える。閉じたものを別の状態にするときは、一度戻してから閉じ直す
+ * (親と同時に閉じた子もいっしょに動く)
+ */
+export async function setTaskStatus(engine: SyncEngine, id: string, status: Status, now = new Date()) {
+  const t = getTask(engine, id)
+  if (t.status === status) return
+  if (t.status !== 'todo') await reopenTask(engine, id, now)
+  if (status !== 'todo') await closeTask(engine, id, status, now)
+}
+
+/**
+ * 詳細シートで直したものを残す。直した項目が無ければ何も書かない(updated も変えない)。
+ * 親の時期を変えたら、残りの子も同じ時期に変える。書いたら true
+ */
+export async function saveTask(engine: SyncEngine, next: Task, now = new Date()): Promise<boolean> {
+  const before = getTask(engine, next.id)
+  const changed = EDITABLE.some((k) => (before[k] ?? '') !== (next[k] ?? ''))
+  if (!changed) return false
+  const at = formatDateTime(now)
+  const saved: Task = { ...before, ...pickEditable(next), updated: at }
+  for (const k of EDITABLE) if (next[k] === undefined) delete saved[k]
+  if (!saved.title.trim()) saved.title = before.title
+  const changes = [taskChange(saved)]
+  if (!saved.parent && saved.priority !== before.priority) {
+    for (const kid of tasksOf(engine)) {
+      if (kid.parent !== saved.id || kid.status !== 'todo' || kid.priority === saved.priority) continue
+      changes.push(taskChange({ ...kid, priority: saved.priority, updated: at }))
+    }
+  }
+  await engine.edit(changes)
+  return true
+}
+
+const EDITABLE = ['title', 'priority', 'do', 'due', 'due_time', 'area', 'theme', 'kind', 'body'] as const
+
+function pickEditable(t: Task): Partial<Task> {
+  const out: Partial<Task> = {}
+  for (const k of EDITABLE) if (t[k] !== undefined) (out as Record<string, unknown>)[k] = t[k]
+  return out
+}
+
+/**
+ * 子タスクを足す(親の詳細シートからだけ)。親のエリア・テーマ・時期を引き継ぐ。
+ * 深さは1段だけなので、子に子は付けない
+ */
+export async function addSubtask(
+  engine: SyncEngine,
+  parent: Pick<Task, 'id' | 'priority' | 'area' | 'theme' | 'parent'>,
+  title: string,
+  now = new Date(),
+  id = makeId(now),
+) {
+  if (parent.parent) throw new Error('子タスクには子を付けられません')
+  const t = title.trim()
+  if (!t) return null
+  const at = formatDateTime(now)
+  const task: Task = {
+    id,
+    title: t,
+    status: 'todo',
+    priority: parent.priority,
+    area: parent.area,
+    theme: parent.theme,
+    parent: parent.id,
+    created: at,
+    updated: at,
+    body: '',
+  }
+  for (const k of Object.keys(task) as (keyof Task)[]) if (task[k] === undefined) delete task[k]
+  await engine.edit([taskChange(task)])
+  return task
 }
 
 export async function addMemo(engine: SyncEngine, body: string, now = new Date()) {

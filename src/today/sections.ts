@@ -265,3 +265,29 @@ export function focusSummary(lines: FocusLine[]): string {
 export function hours(min: number) {
   return (min / 60).toFixed(1)
 }
+
+// ---- やめた行を少しだけ残す ----
+
+/** やめたにした行。ファイルはすぐ dropped にするが、一覧ではペンの線と輪の間だけ完了の形で残す */
+export type Linger = { section: TaskSection | DaySection; row: TaskRow; index: number }
+
+/**
+ * 一覧から消えた行を、消える前の見出しの同じ位置に完了の形で差し込む。
+ * 見出しごと消えていたら、見出しの並びの位置に作り直す
+ */
+export function withLinger(v: TodayView, list: Linger[]): TodayView {
+  const order: readonly string[] = v.isToday ? TASK_SECTIONS : DAY_SECTIONS
+  const present = new Set(v.tasks.flatMap((s) => s.rows.map((r) => r.key)))
+  const add = list.filter((l) => !present.has(l.row.key) && order.includes(l.section))
+  if (!add.length) return v
+  const tasks = order
+    .map((name) => {
+      const rows = [...(v.tasks.find((s) => s.name === name)?.rows ?? [])]
+      for (const l of add.filter((x) => x.section === name).sort((a, b) => a.index - b.index)) {
+        rows.splice(Math.min(l.index, rows.length), 0, { ...l.row, done: true })
+      }
+      return { name: name as TaskSection | DaySection, rows }
+    })
+    .filter((s) => s.rows.length)
+  return { ...v, tasks, empty: false }
+}

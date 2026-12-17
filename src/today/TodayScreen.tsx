@@ -1,16 +1,21 @@
 // 今日の画面(Figma「今日画面 決定版」、動きは仕様書「今日画面の動きと色」)。
-// 追加・詳細・focus 編集・趣味の時間・設定のシートと、ほかのタブの画面はまだ無いので、押しても何もしない。
+// focus 編集・趣味の時間・設定のシートと、ほかのタブの画面はまだ無いので、押しても何もしない。
+// 繰り返しの行の名前を押しても、まだ何もしない(繰り返しの詳細は2段目)。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
+import { DetailSheet } from '../detail/DetailSheet'
 import { loginAndSync, useEngine } from '../app/sync'
 import { logicalDate, weekDates, weekdayOf } from '../model/dates'
 import type { DateStr, FocusLine } from '../model/types'
-import { checkRepeat, closeTask, focusOf, reopenTask, repeatDonesOf, repeatsOf, tasksOf, uncheckRepeat } from '../sync/ops'
+import { checkRepeat, closeTask, focusOf, reopenTask, repeatDonesOf, repeatsOf, setTaskStatus, tasksOf, uncheckRepeat } from '../sync/ops'
+import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
 import { dropIn, takeDrop } from '../ui/motion'
+import { UndoBar } from '../ui/Undo'
+import { useUndo } from '../ui/useUndo'
 import { attachFxCanvas, FOLD_MS, glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, setGridOffset, SINK_AFTER_PEN_MS } from './motion'
-import { buildDay, focusSummary, hours, type HobbyRow, type TaskRow, type TodayView } from './sections'
+import { buildDay, focusSummary, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -78,6 +83,18 @@ function useHold() {
 
 type Toggle = (row: TaskRow, section: string, sectionRows: TaskRow[], el: HTMLElement) => void
 
+/** 一覧のどこにその行があるか */
+function findRow(v: TodayView, key: string): { section: string; rows: TaskRow[]; row: TaskRow } | null {
+  const groups: [string, TaskRow[]][] = [...v.tasks.map((s): [string, TaskRow[]] => [s.name, s.rows]), ['everyday', v.everyday], ['weekly', v.weekly], ['other', v.other]]
+  for (const [section, rows] of groups) {
+    const row = rows.find((r) => r.key === key)
+    if (row) return { section, rows, row }
+  }
+  return null
+}
+
+const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
+
 export default function TodayScreen() {
   const { engine, needLogin, introSeq } = useEngine()
   const now = useNow()
@@ -85,33 +102,90 @@ export default function TodayScreen() {
   const [picked, setPicked] = useState<DateStr>(today)
   // 週が変わったら今日に戻す
   const selected = weekDates(today).includes(picked) ? picked : today
-  const view = buildDay(
-    {
-      now,
-      tasks: tasksOf(engine),
-      repeats: repeatsOf(engine),
-      repeatDones: repeatDonesOf(engine),
-      focus: focusOf(engine),
-    },
-    selected,
+  // やめたにした行は一覧から消えるので、ペンの線と輪を見せる間だけ完了の形で残す(ファイルはすぐ書く)
+  const [lingering, setLingering] = useState<{ date: DateStr; item: Linger }[]>([])
+  const view = withLinger(
+    buildDay(
+      {
+        now,
+        tasks: tasksOf(engine),
+        repeats: repeatsOf(engine),
+        repeatDones: repeatDonesOf(engine),
+        focus: focusOf(engine),
+      },
+      selected,
+    ),
+    lingering.filter((l) => l.date === selected).map((l) => l.item),
   )
   const { hold, release, order } = useHold()
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const closeDetail = useCallback(() => setDetailId(null), [])
+  const undo = useUndo()
+  const unlinger = (key: string) => setLingering((list) => list.filter((l) => l.item.row.key !== key))
+
+  /** 完了にしたときの光り方を決め、見出しの並びを止める */
+  const celebrate = (v: TodayView, row: TaskRow, section: string, sectionRows: TaskRow[], el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    const x = r.left + r.width / 2
+    const y = r.top + r.height / 2
+    const others = allCheckable(v).filter((o) => o.key !== row.key)
+    if (others.every((o) => o.done)) glow('day', x, y)
+    else if (sectionRows.every((o) => o.key === row.key || o.done)) glow('section', x, y)
+    else glow('check', x, y)
+    hold(`${v.date}:${section}`, sectionRows.map((o) => o.key))
+  }
+
+  // 詳細シートの done / dropped は、シートが下りてから一覧の行で動かす。そのとき一覧は直したあとの形
+  const viewRef = useRef(view)
+  useLayoutEffect(() => {
+    viewRef.current = view
+  })
+  const onDetailStatus = (id: string, status: 'done' | 'dropped') => {
+    const before = tasksOf(engine).find((t) => t.id === id)?.status
+    if (!before) return
+    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
+    // 閉じたものをもう一度押したら戻す。閉じたものを別の状態にするときは書き換えるだけ
+    if (before !== 'todo') {
+      if (before === status) {
+        const f = findRow(viewRef.current, `task:${id}`)
+        if (f) release(`${viewRef.current.date}:${f.section}`)
+        run(reopenTask(engine, id))
+      } else {
+        run(setTaskStatus(engine, id, status))
+        undo.show(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+      }
+      return
+    }
+    setTimeout(() => {
+      const v = viewRef.current
+      const key = `task:${id}`
+      const found = findRow(v, key)
+      const el = document.querySelector<HTMLElement>(`[data-key="${key}"] .check`)
+      const animate = !!found && !!el && found.row.checkable && !found.row.done && motionOK()
+      if (animate) celebrate(v, found.row, found.section, found.rows, el)
+      if (status === 'dropped' && animate) {
+        const index = found.rows.findIndex((r) => r.key === key)
+        const item: Linger = { section: found.section as Linger['section'], row: found.row, index }
+        setLingering((list) => [...list.filter((l) => l.item.row.key !== key), { date: v.date, item }])
+        window.setTimeout(() => unlinger(key), PEN_MS + SINK_AFTER_PEN_MS)
+      }
+      run(closeTask(engine, id, status))
+      undo.show(STATUS_TEXT[status], () => {
+        if (found) release(`${v.date}:${found.section}`)
+        unlinger(key)
+        run(reopenTask(engine, id))
+      })
+    }, motionOK() ? SHEET_CLOSE_MS : 0)
+  }
 
   const toggle: Toggle = (row, section, sectionRows, el) => {
     if (!row.checkable) return
     const willDone = !row.done
     const holdKey = `${view.date}:${section}`
     if (willDone) {
-      const r = el.getBoundingClientRect()
-      const x = r.left + r.width / 2
-      const y = r.top + r.height / 2
-      const others = allCheckable(view).filter((o) => o.key !== row.key)
-      if (others.every((o) => o.done)) glow('day', x, y)
-      else if (sectionRows.every((o) => o.key === row.key || o.done)) glow('section', x, y)
-      else glow('check', x, y)
-      hold(holdKey, sectionRows.map((o) => o.key))
+      celebrate(view, row, section, sectionRows, el)
     } else {
       release(holdKey)
     }
@@ -131,7 +205,13 @@ export default function TodayScreen() {
   const sectionOfRows = (name: string, rows: TaskRow[], everyday = false) => (
     <Section key={name} title={name} rowsKey={view.date}>
       {rowsOf(name, rows).map((r) => (
-        <Row key={r.key} row={r} everyday={everyday} onToggle={(el) => toggle(r, name, rows, el)} />
+        <Row
+          key={r.key}
+          row={r}
+          everyday={everyday}
+          onToggle={(el) => toggle(r, name, rows, el)}
+          onOpen={r.kind === 'task' ? () => setDetailId(r.id) : undefined}
+        />
       ))}
     </Section>
   )
@@ -280,7 +360,9 @@ export default function TodayScreen() {
       <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
+      <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
   )
 }
@@ -464,7 +546,9 @@ function FocusSection({ lines }: { lines: FocusLine[] }) {
   )
 }
 
-function Row({ row, everyday, onToggle }: { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void }) {
+type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void }
+
+function Row({ row, everyday, onToggle, onOpen }: RowProps) {
   return (
     <div className={`row${row.done ? ' done' : ''}`} data-key={row.key}>
       <button
@@ -476,7 +560,18 @@ function Row({ row, everyday, onToggle }: { row: TaskRow; everyday?: boolean; on
       >
         <Icon name={everyday ? 'check' : 'check-task'} color="onink" className="mark" />
       </button>
-      <div className="row-text press">
+      <div
+        className="row-text press"
+        role={onOpen ? 'button' : undefined}
+        tabIndex={onOpen ? 0 : undefined}
+        onClick={onOpen}
+        onKeyDown={(e) => {
+          if (onOpen && (e.key === 'Enter' || e.key === ' ')) {
+            e.preventDefault()
+            onOpen()
+          }
+        }}
+      >
         <p className="row-title">
           <span>{row.title}</span>
         </p>

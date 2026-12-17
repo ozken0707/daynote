@@ -11,6 +11,10 @@ import tag from '../assets/icons/tag.svg'
 import text from '../assets/icons/text.svg'
 import up from '../assets/icons/up.svg'
 import x from '../assets/icons/x.svg'
+import ban from '../assets/icons/ban.svg'
+import cornerDownRight from '../assets/icons/corner-down-right.svg'
+import square from '../assets/icons/square.svg'
+import chevronRightSmall from '../assets/icons/chevron-right-small.svg'
 import check from '../assets/icons/check.svg'
 import checkTask from '../assets/icons/check-task.svg'
 import chevronDown from '../assets/icons/chevron-down.svg'
@@ -41,6 +45,11 @@ const ICONS = {
   up: { src: up, size: 15 },
   'chevron-left': { src: chevronLeft, size: 16 },
   'chevron-right': { src: chevronRight, size: 16 },
+  // 詳細シート
+  'corner-down-right': { src: cornerDownRight, size: 14 },
+  square: { src: square, size: 14 },
+  'chevron-right-small': { src: chevronRightSmall, size: 14 },
+  ban: { src: ban, size: 15 },
 } as const
 
 export type IconName = keyof typeof ICONS
