@@ -1,18 +1,22 @@
-// Google Identity Services(トークン方式)でのログイン。
-// スコープは drive.file だけ。トークンはメモリにだけ持つ。
-// トークン方式は取り直すたびに小さい窓を開く。確かめたいのは「押す必要のある確認が出ないか」。
+// Google Identity Services(トークン方式)でのログイン。スコープは drive.file だけ。
+// 仕様書「形と同期」: 取り直しは起動したときと裏から戻ってきたときだけ。操作の途中では取り直さない。
+// トークン方式は取り直すたびに小さい窓が一瞬開く。
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
+const HINT_KEY = 'daynote.loginHint'
 
-export type RefreshPrompt = 'none' | ''
+export class TokenExpiredError extends Error {
+  constructor() {
+    super('トークンが切れています')
+    this.name = 'TokenExpiredError'
+  }
+}
 
 type Log = (msg: string) => void
 
 let tokenClient: google.accounts.oauth2.TokenClient | null = null
 let accessToken: string | null = null
 let expiresAt = 0 // ミリ秒
-let loginHint: string | undefined
-let refreshPrompt: RefreshPrompt = ''
 let pending: { resolve: (t: string) => void; reject: (e: Error) => void } | null = null
 let log: Log = () => {}
 
@@ -24,13 +28,15 @@ export function getExpiresAt() {
   return expiresAt
 }
 
-// どのアカウントで取り直すかを Google に伝える(アカウント選びの画面を出さないため)
-export function setLoginHint(email: string) {
-  loginHint = email
+/** どのアカウントで取り直すか。次に開いたときも使えるよう端末に覚える */
+export function getLoginHint(): string | null {
+  return localStorage.getItem(HINT_KEY)
 }
-
-export function setRefreshPrompt(p: RefreshPrompt) {
-  refreshPrompt = p
+export function setLoginHint(email: string) {
+  localStorage.setItem(HINT_KEY, email)
+}
+export function forgetLoginHint() {
+  localStorage.removeItem(HINT_KEY)
 }
 
 async function waitForGis(): Promise<void> {
@@ -74,15 +80,17 @@ async function getClient() {
   return tokenClient
 }
 
-async function request(prompt: RefreshPrompt): Promise<string> {
+async function request(prompt: 'none' | ''): Promise<string> {
   const client = await getClient()
   if (pending) throw new Error('トークンの取得中です')
+  const hint = getLoginHint()
   return new Promise<string>((resolve, reject) => {
     pending = { resolve, reject }
-    client.requestAccessToken(loginHint ? { prompt, login_hint: loginHint } : { prompt })
+    client.requestAccessToken(hint ? { prompt, login_hint: hint } : { prompt })
   })
 }
 
+/** ボタンから呼ぶ最初のログイン */
 export async function login(): Promise<string> {
   log('ログイン開始(prompt: "")')
   const t = await request('')
@@ -90,18 +98,28 @@ export async function login(): Promise<string> {
   return t
 }
 
-export async function refresh(prompt: RefreshPrompt = refreshPrompt): Promise<string> {
-  log(`トークン取り直し開始(prompt: "${prompt}"、login_hint: ${loginHint ? 'あり' : 'なし'})`)
-  const t = await request(prompt)
-  log(`取り直し成功(prompt: "${prompt}")。新しい期限 ${new Date(expiresAt).toLocaleTimeString()}`)
+/** 窓を出さずに取り直す(起動したとき・戻ってきたときだけ呼ぶ) */
+export async function refresh(): Promise<string> {
+  log('トークン取り直し開始(prompt: "none")')
+  const t = await request('none')
+  log(`取り直し成功。新しい期限 ${new Date(expiresAt).toLocaleTimeString()}`)
   return t
 }
 
-// 期限の1分前を過ぎていたら取り直す
-export async function getToken(): Promise<string> {
+/** 残りが minRemainingMs を切っていたら取り直す */
+export async function ensureFresh(minRemainingMs: number): Promise<void> {
+  if (accessToken && Date.now() < expiresAt - minRemainingMs) return
+  await refresh()
+}
+
+/** 操作の途中で使う。切れていても取り直さない */
+export function currentToken(): string {
   if (accessToken && Date.now() < expiresAt - 60_000) return accessToken
-  log('トークンが切れています')
-  return refresh()
+  throw new TokenExpiredError()
+}
+
+export function markExpired() {
+  expiresAt = 0
 }
 
 // 試験用: 手元のトークンを期限切れ扱いにする(Google 側のトークンはそのまま)
@@ -110,6 +128,6 @@ export function expireForTest() {
   log('試験用にトークンを期限切れ扱いにしました')
 }
 
-export function isLoggedIn() {
-  return accessToken !== null
+export function hasToken() {
+  return accessToken !== null && Date.now() < expiresAt - 60_000
 }

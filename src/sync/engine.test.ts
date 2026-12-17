@@ -1,0 +1,333 @@
+import { describe, expect, it } from 'vitest'
+import { parseMemo, parseRepeatDone, parseTask, serializeFocus, serializeRepeatDone, serializeTask } from '../model/files'
+import type { RepeatDone } from '../model/types'
+import { SyncEngine } from './engine'
+import { FakeDrive } from './fakeRemote'
+import { addMemo, addTask, closeTask, deleteMemo, reopenTask, tasksOf } from './ops'
+import { MemoryStore } from './store'
+
+const NOW = new Date('2026-12-17T12:00:00+09:00')
+
+async function device(drive: FakeDrive, now = () => NOW) {
+  const store = new MemoryStore()
+  const e = new SyncEngine(store, drive, { now })
+  await e.init()
+  return { e, store }
+}
+
+describe('はじめての同期', () => {
+  it('daynote と中のフォルダを作る', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    for (const name of ['tasks', 'done', 'repeats', 'memos', 'inbox']) expect(drive.find(name)?.folder).toBe(true)
+    expect(e.getState().lastError).toBeUndefined()
+  })
+  it('daynote が2つあれば止まる', async () => {
+    const drive = new FakeDrive()
+    await drive.createFolder('daynote', 'root')
+    await drive.createFolder('daynote', 'root')
+    const { e } = await device(drive)
+    await e.sync()
+    expect(e.getState().rootConflict).toHaveLength(2)
+    expect(e.getState().lastError).toMatch(/2 つ/)
+  })
+})
+
+describe('追加・完了・取り消し', () => {
+  it('追加は tasks/、完了で done/YYYY-MM/ へ移し、取り消しで戻す(同じファイルのまま)', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const t = await addTask(e, '接続テスト', NOW)
+    expect(e.pendingCount()).toBe(1)
+    await e.push()
+    expect(e.pendingCount()).toBe(0)
+    const fileId = drive.find(`tasks/${t.id}.md`)!.id
+
+    await closeTask(e, t.id, 'done', NOW)
+    await e.push()
+    expect(drive.find(`tasks/${t.id}.md`)).toBeUndefined()
+    const moved = drive.find(`done/2026-12/${t.id}.md`)!
+    expect(moved.id).toBe(fileId)
+    expect(parseTask(moved.text).status).toBe('done')
+    expect(parseTask(moved.text).closed).toBe('2026-12-17T12:00:00+09:00')
+
+    await reopenTask(e, t.id, NOW)
+    await e.push()
+    expect(drive.find(`tasks/${t.id}.md`)!.id).toBe(fileId)
+    expect(parseTask(drive.find(`tasks/${t.id}.md`)!.text).closed).toBeUndefined()
+    expect(drive.paths().filter((p) => p.startsWith('done/'))).toEqual([])
+  })
+
+  it('親を完了にすると残りの子も完了、取り消すと同時に閉じた子だけ戻る', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const p = await addTask(e, '親', NOW)
+    const mk = async (title: string) => {
+      const c = await addTask(e, title, NOW)
+      await e.edit([{ key: `task:${c.id}`, kind: 'task', text: serializeTask({ ...c, parent: p.id }) }])
+      return c
+    }
+    const early = await mk('先に完了した子')
+    const late = await mk('残っていた子')
+    await closeTask(e, early.id, 'done', new Date('2026-12-17T11:00:00+09:00'))
+    await closeTask(e, p.id, 'done', NOW)
+    const st = () => Object.fromEntries(tasksOf(e).map((t) => [t.title, t.status]))
+    expect(st()).toEqual({ 親: 'done', 先に完了した子: 'done', 残っていた子: 'done' })
+    await reopenTask(e, p.id, NOW)
+    expect(st()).toEqual({ 親: 'todo', 先に完了した子: 'done', 残っていた子: 'todo' })
+    expect(late.id).toBeTruthy()
+  })
+
+  it('夜中(1/1 02:00)に完了したら前の月のフォルダ', async () => {
+    const drive = new FakeDrive()
+    const at = new Date('2027-01-01T02:00:00+09:00')
+    const { e } = await device(drive, () => at)
+    await e.sync()
+    const t = await addTask(e, '大晦日の続き', at)
+    await closeTask(e, t.id, 'done', at)
+    await e.sync()
+    expect(drive.find(`done/2026-12/${t.id}.md`)).toBeDefined()
+  })
+})
+
+describe('変わったファイルだけ読む', () => {
+  it('2回目の同期では、変わっていなければ中身を読まない', async () => {
+    const drive = new FakeDrive()
+    const a = await device(drive)
+    await a.e.sync()
+    await addTask(a.e, '1', NOW)
+    await addTask(a.e, '2', NOW)
+    await a.e.push()
+
+    const b = await device(drive)
+    await b.e.sync()
+    expect(tasksOf(b.e).map((t) => t.title).sort()).toEqual(['1', '2'])
+    const before = drive.reads
+    await b.e.sync()
+    expect(drive.reads).toBe(before)
+
+    const t = tasksOf(a.e)[0]
+    drive.touch(`tasks/${t.id}.md`, serializeTask({ ...t, title: '手で直した', updated: '2026-12-17T13:00:00+09:00' }))
+    await b.e.sync()
+    expect(drive.reads).toBe(before + 1)
+    expect(tasksOf(b.e).find((x) => x.id === t.id)!.title).toBe('手で直した')
+  })
+
+  it('done/ は今月と先月だけ読む', async () => {
+    const drive = new FakeDrive()
+    const old = new Date('2026-10-10T12:00:00+09:00')
+    const a = await device(drive, () => old)
+    await a.e.sync()
+    const t = await addTask(a.e, '10月に終えた', old)
+    await closeTask(a.e, t.id, 'done', old)
+    const u = await addTask(a.e, '11月に終えた', old)
+    await closeTask(a.e, u.id, 'done', new Date('2026-11-20T12:00:00+09:00'))
+    await a.e.push()
+
+    const b = await device(drive)
+    await b.e.sync()
+    expect(tasksOf(b.e).map((x) => x.title)).toEqual(['11月に終えた'])
+  })
+})
+
+describe('2台がオフラインで直したとき', () => {
+  async function twoDevices() {
+    const drive = new FakeDrive()
+    const pc = await device(drive)
+    await pc.e.sync()
+    const t = await addTask(pc.e, '元の名前', NOW)
+    await pc.e.push()
+    const phone = await device(drive)
+    await phone.e.sync()
+    return { drive, pc: pc.e, phone: phone.e, t }
+  }
+
+  it('タスクは updated が後のほうを残す', async () => {
+    const { drive, pc, phone, t } = await twoDevices()
+    drive.offline = true
+    const edit = async (e: SyncEngine, title: string, updated: string) =>
+      e.edit([{ key: `task:${t.id}`, kind: 'task', text: serializeTask({ ...t, title, updated }) }])
+    await edit(pc, 'PCで直した(後)', '2026-12-17T12:10:00+09:00')
+    await edit(phone, 'スマホで直した(先)', '2026-12-17T12:05:00+09:00')
+    await pc.push()
+    expect(pc.pendingCount()).toBe(1)
+    drive.offline = false
+    await phone.sync()
+    await pc.sync()
+    await phone.sync()
+    for (const e of [pc, phone]) expect(tasksOf(e)[0].title).toBe('PCで直した(後)')
+    expect(parseTask(drive.find(`tasks/${t.id}.md`)!.text).title).toBe('PCで直した(後)')
+  })
+
+  it('片方で完了・もう片方で編集: 後の操作が残り、置き場所もそれに合う', async () => {
+    const { drive, pc, phone, t } = await twoDevices()
+    await phone.edit([{ key: `task:${t.id}`, kind: 'task', text: serializeTask({ ...t, title: '直した', updated: '2026-12-17T12:05:00+09:00' }) }])
+    await closeTask(pc, t.id, 'done', new Date('2026-12-17T12:10:00+09:00'))
+    await pc.push()
+    await phone.sync()
+    expect(tasksOf(phone)[0].status).toBe('done')
+    expect(drive.find(`done/2026-12/${t.id}.md`)).toBeDefined()
+    expect(drive.find(`tasks/${t.id}.md`)).toBeUndefined()
+  })
+
+  it('趣味の時間は log を両方残す', async () => {
+    const drive = new FakeDrive()
+    const pc = (await device(drive)).e
+    await pc.sync()
+    const done: RepeatDone = { repeat: 'r1', title: 'ギター', date: '2026-12-17', log: [{ at: '2026-12-17T08:00:00+09:00', min: 30 }], body: '' }
+    const key = 'repeatDone:r1_2026-12-17'
+    await pc.edit([{ key, kind: 'repeatDone', text: serializeRepeatDone(done) }])
+    await pc.push()
+    const phone = (await device(drive)).e
+    await phone.sync()
+
+    await pc.edit([{ key, kind: 'repeatDone', text: serializeRepeatDone({ ...done, log: [...done.log!, { at: '2026-12-17T20:00:00+09:00', min: 45 }] }) }])
+    await phone.edit([{ key, kind: 'repeatDone', text: serializeRepeatDone({ ...done, log: [...done.log!, { at: '2026-12-17T21:00:00+09:00', min: 15 }] }) }])
+    await pc.push()
+    await phone.sync()
+    await pc.sync()
+    const mins = (e: SyncEngine) => parseRepeatDone(e.getDoc(key)!.text!).log!.map((l) => l.min)
+    expect(mins(phone)).toEqual([30, 45, 15])
+    expect(mins(pc)).toEqual([30, 45, 15])
+    expect(drive.paths()).toContain('done/2026-12/r1_2026-12-17.md')
+  })
+
+  it('2台がそれぞれ同じ日の完了を作ったら、1つに合わせて残りはゴミ箱へ', async () => {
+    const drive = new FakeDrive()
+    const pc = (await device(drive)).e
+    const phone = (await device(drive)).e
+    await pc.sync()
+    await phone.sync()
+    const key = 'repeatDone:r1_2026-12-17'
+    const mk = (at: string, min: number) => serializeRepeatDone({ repeat: 'r1', title: 'ギター', date: '2026-12-17', log: [{ at, min }], body: '' })
+    await pc.edit([{ key, kind: 'repeatDone', text: mk('2026-12-17T08:00:00+09:00', 30) }])
+    await phone.edit([{ key, kind: 'repeatDone', text: mk('2026-12-17T09:00:00+09:00', 20) }])
+    await pc.push()
+    await phone.push()
+    expect(drive.paths().filter((p) => p.endsWith('r1_2026-12-17.md'))).toHaveLength(2)
+    await pc.sync()
+    expect(drive.paths().filter((p) => p.endsWith('r1_2026-12-17.md'))).toHaveLength(1)
+    expect(parseRepeatDone(pc.getDoc(key)!.text!).log!.map((l) => l.min)).toEqual([30, 20])
+  })
+
+  it('focus はファイル全体で後から直したほう', async () => {
+    const drive = new FakeDrive()
+    let clock = NOW
+    const pc = (await device(drive, () => clock)).e
+    await pc.sync()
+    await pc.edit([{ key: 'focus', kind: 'focus', text: serializeFocus([{ heading: false, text: '最初' }]) }])
+    await pc.push()
+    clock = new Date('2026-12-18T12:00:00+09:00') // ドライブの時計(2026-12-17 09:00 台)より後
+    await pc.edit([{ key: 'focus', kind: 'focus', text: serializeFocus([{ heading: false, text: 'PCで後から' }]) }])
+    drive.touch('focus.md', serializeFocus([{ heading: false, text: '先にほかで' }]))
+    await pc.sync()
+    expect(drive.find('focus.md')!.text).toBe('PCで後から\n')
+  })
+})
+
+describe('消すのと足す・直すがぶつかったら、足した・直したほうを残す', () => {
+  it('ドライブで消されたが手元で直していた → 作り直す', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const m = await addMemo(e, '題名', NOW)
+    await e.push()
+    await drive.trash(drive.find(`memos/${m.id}.md`)!.id)
+    await e.edit([{ key: `memo:${m.id}`, kind: 'memo', text: `---\nid: ${m.id}\ncreated: ${m.created}\nupdated: 2026-12-17T12:30:00+09:00\n---\n題名\n直した\n` }])
+    await e.sync()
+    expect(parseMemo(drive.find(`memos/${m.id}.md`)!.text).body).toBe('題名\n直した')
+  })
+  it('手元で消したがドライブで直されていた → 消さずに残す', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const m = await addMemo(e, '題名', NOW)
+    await e.push()
+    await deleteMemo(e, m.id)
+    drive.touch(`memos/${m.id}.md`, `---\nid: ${m.id}\ncreated: ${m.created}\nupdated: 2026-12-17T12:30:00+09:00\n---\nほかで直した\n`)
+    await e.sync()
+    expect(drive.find(`memos/${m.id}.md`)).toBeDefined()
+    expect(e.getDoc(`memo:${m.id}`)!.text).toContain('ほかで直した')
+    expect(e.pendingCount()).toBe(0)
+  })
+  it('ふつうに消すとドライブのゴミ箱へ。ゴミ箱から戻すとまた出る', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const m = await addMemo(e, '消すメモ', NOW)
+    await e.push()
+    const id = drive.find(`memos/${m.id}.md`)!.id
+    await deleteMemo(e, m.id)
+    await e.push()
+    expect(drive.items.get(id)!.trashed).toBe(true)
+    expect(e.getDoc(`memo:${m.id}`)).toBeUndefined()
+    drive.restore(id)
+    await e.sync()
+    expect(e.getDoc(`memo:${m.id}`)?.text).toContain('消すメモ')
+  })
+  it('ほかの端末で消されたら、手元からも消える', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const m = await addMemo(e, 'x', NOW)
+    await e.push()
+    await drive.trash(drive.find(`memos/${m.id}.md`)!.id)
+    await e.sync()
+    expect(e.getDoc(`memo:${m.id}`)).toBeUndefined()
+  })
+})
+
+describe('送れないとき', () => {
+  it('トークンが切れていたら送れていない変更として持ち、取り直したあとで送る', async () => {
+    const drive = new FakeDrive()
+    const { e, store } = await device(drive)
+    await e.sync()
+    drive.expired = true
+    await addTask(e, '切れている間に足した', NOW)
+    await e.push()
+    expect(e.pendingCount()).toBe(1)
+    expect(e.getState().lastError).toBeUndefined()
+
+    // アプリを閉じて開き直しても、端末に残っている
+    const again = new SyncEngine(store, drive, { now: () => NOW })
+    await again.init()
+    expect(again.pendingCount()).toBe(1)
+    drive.expired = false
+    await again.sync()
+    expect(again.pendingCount()).toBe(0)
+    expect(drive.paths().some((p) => p.startsWith('tasks/'))).toBe(true)
+  })
+  it('オフラインでも追加・完了ができ、つながったら送る', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    drive.offline = true
+    const t = await addTask(e, 'オフライン', NOW)
+    await closeTask(e, t.id, 'done', NOW)
+    await e.push()
+    expect(e.pendingCount()).toBe(1)
+    expect(e.getState().lastError).toMatch(/fetch/)
+    drive.offline = false
+    await e.push()
+    expect(drive.find(`done/2026-12/${t.id}.md`)).toBeDefined()
+  })
+})
+
+describe('読めないファイル', () => {
+  it('一覧に名前を出し、上書きしない', async () => {
+    const drive = new FakeDrive()
+    const { e } = await device(drive)
+    await e.sync()
+    const t = await addTask(e, 'x', NOW)
+    await e.push()
+    drive.touch(`tasks/${t.id}.md`, '---\nid: x\nstatus: doing\n---\n')
+    await e.edit([{ key: `task:${t.id}`, kind: 'task', text: serializeTask({ ...t, title: '手元で直した', updated: '2026-12-17T13:00:00+09:00' }) }])
+    await e.sync()
+    expect(e.getState().unreadable.map((u) => u.path)).toEqual([`tasks/${t.id}.md`])
+    expect(drive.find(`tasks/${t.id}.md`)!.text).toContain('doing')
+    expect(e.pendingCount()).toBe(1)
+  })
+})

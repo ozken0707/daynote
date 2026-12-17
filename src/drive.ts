@@ -1,85 +1,121 @@
-// Drive API v3 を fetch で直接呼ぶ。
-import { getToken, refresh } from './auth'
+// Drive API v3 を fetch で直接呼ぶ。トークンは取り直さない(切れていたら TokenExpiredError)。
+import { TokenExpiredError, currentToken, markExpired } from './auth'
+import type { Remote, RemoteFile } from './sync/remote'
 
 const API = 'https://www.googleapis.com/drive/v3'
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
 const FOLDER = 'application/vnd.google-apps.folder'
+const FIELDS = 'id,name,mimeType,modifiedTime'
 
 async function call(url: string, init: RequestInit = {}): Promise<Response> {
-  const send = (token: string) =>
-    fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
-  let res = await send(await getToken())
+  const token = currentToken()
+  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
   if (res.status === 401) {
-    // 手元では有効なはずなのに切れていた場合も、1回だけ取り直す
-    res = await send(await refresh())
+    markExpired()
+    throw new TokenExpiredError()
   }
   if (!res.ok) throw new Error(`Drive ${res.status}: ${await res.text()}`)
   return res
 }
 
-export type DriveFile = { id: string; name: string; createdTime: string }
+type DriveItem = { id: string; name: string; mimeType: string; modifiedTime: string }
+
+const toRemote = (f: DriveItem): RemoteFile => ({
+  id: f.id,
+  name: f.name,
+  modifiedTime: f.modifiedTime,
+  folder: f.mimeType === FOLDER,
+})
 
 function q(s: string) {
   return s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")
 }
 
-export async function findFolders(name: string, parentId: string): Promise<DriveFile[]> {
-  const query = `name='${q(name)}' and mimeType='${FOLDER}' and '${q(parentId)}' in parents and trashed=false`
-  const params = new URLSearchParams({
-    q: query,
-    fields: 'files(id,name,createdTime)',
-    orderBy: 'createdTime',
-    spaces: 'drive',
-  })
-  const res = await call(`${API}/files?${params}`)
-  return (await res.json()).files as DriveFile[]
+async function query(qs: string): Promise<RemoteFile[]> {
+  const out: RemoteFile[] = []
+  let pageToken: string | undefined
+  do {
+    const params = new URLSearchParams({
+      q: qs,
+      fields: `nextPageToken,files(${FIELDS})`,
+      pageSize: '1000',
+      spaces: 'drive',
+      orderBy: 'createdTime',
+    })
+    if (pageToken) params.set('pageToken', pageToken)
+    const json = await (await call(`${API}/files?${params}`)).json()
+    out.push(...(json.files as DriveItem[]).map(toRemote))
+    pageToken = json.nextPageToken
+  } while (pageToken)
+  return out
 }
 
-export async function createFolder(name: string, parentId: string): Promise<DriveFile> {
-  const res = await call(`${API}/files?fields=id,name,createdTime`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ name, mimeType: FOLDER, parents: [parentId] }),
-  })
-  return res.json()
+function mimeFor(name: string) {
+  return name.endsWith('.md') ? 'text/markdown' : 'text/plain'
 }
 
-export type EnsureResult =
-  | { status: 'found' | 'created'; folder: DriveFile }
-  | { status: 'multiple'; folders: DriveFile[] }
-
-export async function ensureFolder(name: string, parentId: string): Promise<EnsureResult> {
-  const found = await findFolders(name, parentId)
-  if (found.length === 1) return { status: 'found', folder: found[0] }
-  if (found.length > 1) return { status: 'multiple', folders: found }
-  return { status: 'created', folder: await createFolder(name, parentId) }
-}
-
-export async function createTextFile(
-  name: string,
-  parentId: string,
-  content: string,
-): Promise<DriveFile> {
+function multipart(meta: object, text: string, mime: string) {
   const boundary = 'daynote' + Math.random().toString(16).slice(2)
-  const meta = { name, parents: [parentId], mimeType: 'text/markdown' }
   const body =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n` +
-    `--${boundary}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n${content}\r\n` +
+    `--${boundary}\r\nContent-Type: ${mime}; charset=UTF-8\r\n\r\n${text}\r\n` +
     `--${boundary}--`
-  const res = await call(`${UPLOAD}/files?uploadType=multipart&fields=id,name,createdTime`, {
-    method: 'POST',
-    headers: { 'Content-Type': `multipart/related; boundary=${boundary}` },
-    body,
-  })
-  return res.json()
+  return { body, contentType: `multipart/related; boundary=${boundary}` }
 }
 
-export async function readTextFile(id: string): Promise<string> {
-  const res = await call(`${API}/files/${encodeURIComponent(id)}?alt=media`)
-  return res.text()
+export const driveRemote: Remote = {
+  findRootFolders: (name) =>
+    query(`name='${q(name)}' and mimeType='${FOLDER}' and 'root' in parents and trashed=false`),
+
+  async createFolder(name, parentId) {
+    const res = await call(`${API}/files?fields=${FIELDS}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, mimeType: FOLDER, parents: [parentId] }),
+    })
+    return toRemote(await res.json())
+  },
+
+  list: (folderId) => query(`'${q(folderId)}' in parents and trashed=false`),
+
+  async read(fileId) {
+    return (await call(`${API}/files/${encodeURIComponent(fileId)}?alt=media`)).text()
+  },
+
+  async create(parentId, name, text) {
+    const m = multipart({ name, parents: [parentId], mimeType: mimeFor(name) }, text, mimeFor(name))
+    const res = await call(`${UPLOAD}/files?uploadType=multipart&fields=${FIELDS}`, {
+      method: 'POST',
+      headers: { 'Content-Type': m.contentType },
+      body: m.body,
+    })
+    return toRemote(await res.json())
+  },
+
+  async update(fileId, name, text, move) {
+    const params = new URLSearchParams({ uploadType: 'media', fields: FIELDS })
+    if (move) {
+      params.set('addParents', move.to)
+      params.set('removeParents', move.from)
+    }
+    const res = await call(`${UPLOAD}/files/${encodeURIComponent(fileId)}?${params}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': `${mimeFor(name)}; charset=UTF-8` },
+      body: text,
+    })
+    return toRemote(await res.json())
+  },
+
+  async trash(fileId) {
+    await call(`${API}/files/${encodeURIComponent(fileId)}?fields=id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ trashed: true }),
+    })
+  },
 }
 
-// drive.file でも読める。ログインしたアカウントのメールを login_hint に使う
+/** drive.file でも読める。ログインしたアカウントのメールを login_hint に使う */
 export async function getUserEmail(): Promise<string> {
   const res = await call(`${API}/about?fields=user(emailAddress)`)
   return (await res.json()).user.emailAddress as string

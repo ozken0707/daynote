@@ -1,179 +1,222 @@
-// 最初の一歩: ログイン → daynote/tasks を探す・作る → 1件書く → 読み戻す。
-// 確かめるための仮の画面。見た目は作らない。
-import { useEffect, useState } from 'react'
+// データの読み書きを確かめるための仮の画面。見た目は作らない。
+import { useEffect, useReducer, useState } from 'react'
 import {
+  ensureFresh,
   expireForTest,
   getExpiresAt,
-  isLoggedIn,
+  getLoginHint,
+  hasToken,
   login,
-  refresh,
   setAuthLogger,
   setLoginHint,
-  setRefreshPrompt,
-  type RefreshPrompt,
 } from './auth'
-import { createTextFile, ensureFolder, getUserEmail, readTextFile, type EnsureResult } from './drive'
-import { newTaskMarkdown } from './task'
+import { driveRemote, getUserEmail } from './drive'
+import { memoTitle } from './model/files'
+import { SyncEngine } from './sync/engine'
+import { addMemo, addTask, closeTask, deleteMemo, memosOf, reopenTask, tasksOf } from './sync/ops'
+import { IdbStore } from './sync/store'
 
-type Result = {
-  daynote: EnsureResult
-  tasks?: EnsureResult
-  file?: { id: string; name: string }
-  content?: string
-}
+/** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
+const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
 
-function describe(label: string, r: EnsureResult) {
-  if (r.status === 'multiple') {
-    return `${label}: ${r.folders.length}つ見つかりました(止めました)\n` +
-      r.folders.map((f) => `  - ${f.id}(作成 ${f.createdTime})`).join('\n')
-  }
-  return `${label}: ${r.status === 'found' ? '見つけた' : '作った'} / id ${r.folder.id}`
-}
+let logSink: (msg: string) => void = () => {}
+const engine = new SyncEngine(new IdbStore(), driveRemote, { log: (m) => logSink(m) })
+let started = false
 
 export default function App() {
   const [logs, setLogs] = useState<string[]>([])
-  const [busy, setBusy] = useState(false)
-  const [result, setResult] = useState<Result | null>(null)
-  const [expires, setExpires] = useState(0)
+  const [, rerender] = useReducer((n: number) => n + 1, 0)
+  const [online, setOnline] = useState(navigator.onLine)
+  const [needLogin, setNeedLogin] = useState(false)
+  const [title, setTitle] = useState('')
+  const [memo, setMemo] = useState('')
   const [now, setNow] = useState(() => Date.now())
-  const [email, setEmail] = useState('')
-  const [mode, setMode] = useState<RefreshPrompt>('')
 
-  const log = (msg: string) =>
-    setLogs((l) => [...l, `${new Date().toLocaleTimeString()}  ${msg}`])
+  const log = (msg: string) => setLogs((l) => [`${new Date().toLocaleTimeString()}  ${msg}`, ...l].slice(0, 200))
+
+  // 起動したとき・戻ってきたときだけ、トークンを取り直して同期する
+  async function connectAndSync(reason: string) {
+    if (!getLoginHint()) {
+      setNeedLogin(true)
+      return
+    }
+    log(`${reason}: 同期します`)
+    try {
+      await ensureFresh(REFRESH_IF_LESS_THAN_MS)
+      setNeedLogin(false)
+    } catch (e) {
+      log(`取り直せませんでした: ${(e as Error).message}`)
+      setNeedLogin(true)
+      return
+    }
+    await engine.sync()
+  }
 
   useEffect(() => {
     setAuthLogger(log)
-    const t = setInterval(() => {
-      setNow(Date.now())
-      setExpires(getExpiresAt())
-    }, 1000)
-    return () => clearInterval(t)
+    logSink = log
+    const unsub = engine.subscribe(rerender)
+    if (!started) {
+      started = true
+      engine.init().then(() => connectAndSync('起動'))
+    }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') connectAndSync('戻ってきた')
+    }
+    const onOnline = () => {
+      setOnline(true)
+      log('つながりました')
+      engine.push()
+    }
+    const onOffline = () => {
+      setOnline(false)
+      log('電波がありません')
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => {
+      unsub()
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onOnline)
+      window.removeEventListener('offline', onOffline)
+      clearInterval(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  async function run(fn: () => Promise<void>) {
-    setBusy(true)
+  async function doLogin() {
+    try {
+      await login()
+      setLoginHint(await getUserEmail())
+      setNeedLogin(false)
+      await engine.sync()
+    } catch (e) {
+      log(`ログインできませんでした: ${(e as Error).message}`)
+    }
+  }
+
+  /** 操作: 端末に残してから、トークンが生きていれば送る(取り直さない) */
+  async function act(fn: () => Promise<unknown>) {
     try {
       await fn()
     } catch (e) {
       log(`エラー: ${(e as Error).message}`)
-    } finally {
-      setBusy(false)
-      setExpires(getExpiresAt())
+      return
     }
+    await engine.push()
   }
 
-  const loginAndWrite = () =>
-    run(async () => {
-      if (!isLoggedIn()) {
-        await login()
-        const e = await getUserEmail()
-        setLoginHint(e)
-        setEmail(e)
-        log('ログインしたアカウントを login_hint に入れました')
-      }
-      log('マイドライブ/daynote を探します')
-      const daynote = await ensureFolder('daynote', 'root')
-      log(describe('daynote', daynote))
-      if (daynote.status === 'multiple') {
-        setResult({ daynote })
-        return
-      }
-      const tasks = await ensureFolder('tasks', daynote.folder.id)
-      log(describe('tasks', tasks))
-      if (tasks.status === 'multiple') {
-        setResult({ daynote, tasks })
-        return
-      }
-      const { id, md } = newTaskMarkdown('接続テスト')
-      const file = await createTextFile(`${id}.md`, tasks.folder.id, md)
-      log(`書きました: ${file.name}(file id ${file.id})`)
-      const content = await readTextFile(file.id)
-      log('読み戻しました')
-      setResult({ daynote, tasks, file, content })
-    })
-
-  const reread = () =>
-    run(async () => {
-      if (!result?.file) return
-      const content = await readTextFile(result.file.id)
-      log('もう一度読み戻しました')
-      setResult({ ...result, content })
-    })
-
+  const st = engine.getState()
+  const tasks = tasksOf(engine).sort((a, b) => a.id.localeCompare(b.id))
+  const open = tasks.filter((t) => t.status === 'todo')
+  const closed = tasks.filter((t) => t.status !== 'todo')
+  const memos = memosOf(engine).sort((a, b) => b.id.localeCompare(a.id))
+  const expires = getExpiresAt()
   const left = expires ? Math.round((expires - now) / 1000) : null
 
   return (
-    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 16, maxWidth: 720 }}>
-      <h1 style={{ fontSize: 20 }}>daynote 接続テスト</h1>
-
-      <p>
-        <button disabled={busy} onClick={loginAndWrite}>
-          {isLoggedIn() ? 'もう1件書いて読み戻す' : 'ログインして 1件書く'}
-        </button>
-      </p>
+    <main style={{ fontFamily: 'system-ui, sans-serif', padding: 16, maxWidth: 720, lineHeight: 1.6 }}>
+      <h1 style={{ fontSize: 20 }}>daynote 同期テスト</h1>
 
       <section>
-        <h2 style={{ fontSize: 16 }}>トークン</h2>
-        <p>
-          {left === null
-            ? 'まだありません'
-            : `期限 ${new Date(expires).toLocaleTimeString()}(残り ${
-                left > 0 ? `${Math.floor(left / 60)}分${left % 60}秒` : '切れています'
-              })`}
-        </p>
-        {email && <p>アカウント: {email}</p>}
-        <p>
-          切れたときの取り直し方:{' '}
-          {(['', 'none'] as const).map((p) => (
-            <label key={p} style={{ marginRight: 12 }}>
-              <input
-                type="radio"
-                checked={mode === p}
-                onChange={() => {
-                  setMode(p)
-                  setRefreshPrompt(p)
-                }}
-              />{' '}
-              {p === '' ? '空' : 'none'}
-            </label>
-          ))}
-        </p>
+        <div>アカウント: {getLoginHint() ?? '未ログイン'}</div>
+        <div>電波: {online ? 'あり' : 'なし'}</div>
+        <div>
+          トークン:{' '}
+          {left === null ? 'なし' : left > 0 ? `残り ${Math.floor(left / 60)}分${left % 60}秒` : '切れています'}
+        </div>
+        <div>目次: {engine.indexCount()} 件 / 送れていない変更: {engine.pendingCount()} 件</div>
+        <div>
+          last sync: {st.lastSync ? new Date(st.lastSync).toLocaleString() : 'まだ'} {st.syncing && '(同期中…)'}
+        </div>
+        {st.lastError && <div style={{ color: '#b05a00' }}>エラー: {st.lastError}</div>}
+        {st.rootConflict && (
+          <div style={{ color: '#b05a00' }}>
+            daynote フォルダが {st.rootConflict.length} つあります: {st.rootConflict.map((f) => f.id).join(', ')}
+          </div>
+        )}
+        {st.unreadable.length > 0 && (
+          <div>
+            読めないファイル {st.unreadable.length} 件:
+            <ul>
+              {st.unreadable.map((u) => (
+                <li key={u.path}>
+                  {u.path}({u.error})
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         <p style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          <button disabled={busy || !result?.file} onClick={reread}>
-            同じファイルを読み戻す
-          </button>
-          <button disabled={busy || !isLoggedIn()} onClick={() => run(async () => { await refresh('none') })}>
-            今すぐ取り直す(none)
-          </button>
-          <button disabled={busy || !isLoggedIn()} onClick={() => run(async () => { await refresh('') })}>
-            今すぐ取り直す(空)
-          </button>
-          <button disabled={busy || !isLoggedIn()} onClick={() => { expireForTest(); setExpires(0) }}>
+          {(needLogin || !getLoginHint()) && <button onClick={doLogin}>ログイン / つなぐ</button>}
+          <button onClick={() => connectAndSync('手で(試験用)')}>戻ってきたときと同じ同期(試験用)</button>
+          <button disabled={!hasToken()} onClick={() => expireForTest()}>
             期限切れにする(試験用)
           </button>
         </p>
       </section>
 
-      {result && (
-        <section>
-          <h2 style={{ fontSize: 16 }}>結果</h2>
-          <pre style={{ whiteSpace: 'pre-wrap' }}>
-            {describe('daynote', result.daynote)}
-            {result.tasks ? '\n' + describe('tasks', result.tasks) : ''}
-            {result.file ? `\nファイル: ${result.file.name}(id ${result.file.id})` : ''}
-          </pre>
-          {result.content !== undefined && (
-            <>
-              <h3 style={{ fontSize: 14 }}>読み戻した中身</h3>
-              <pre style={{ background: '#f4f4f4', padding: 8 }}>{result.content}</pre>
-            </>
-          )}
-        </section>
-      )}
+      <section>
+        <h2 style={{ fontSize: 16 }}>タスク</h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!title.trim()) return
+            const t = title.trim()
+            setTitle('')
+            act(() => addTask(engine, t))
+          }}
+        >
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="タイトル" />{' '}
+          <button type="submit">add</button>
+        </form>
+        <ul>
+          {open.map((t) => (
+            <li key={t.id}>
+              {t.title} <small>{t.id}</small>{' '}
+              <button onClick={() => act(() => closeTask(engine, t.id, 'done'))}>done</button>{' '}
+              <button onClick={() => act(() => closeTask(engine, t.id, 'dropped'))}>dropped</button>
+            </li>
+          ))}
+        </ul>
+        {closed.length > 0 && <h3 style={{ fontSize: 14 }}>done/(今月と先月)</h3>}
+        <ul>
+          {closed.map((t) => (
+            <li key={t.id}>
+              <s>{t.title}</s> <small>{t.status}</small>{' '}
+              <button onClick={() => act(() => reopenTask(engine, t.id))}>取り消す</button>
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <section>
-        <h2 style={{ fontSize: 16 }}>記録</h2>
+        <h2 style={{ fontSize: 16 }}>メモ</h2>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (!memo.trim()) return
+            const m = memo.trim()
+            setMemo('')
+            act(() => addMemo(engine, m))
+          }}
+        >
+          <input value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="メモ" />{' '}
+          <button type="submit">add</button>
+        </form>
+        <ul>
+          {memos.map((m) => (
+            <li key={m.id}>
+              {memoTitle(m)} <button onClick={() => act(() => deleteMemo(engine, m.id))}>消す</button>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section>
+        <h2 style={{ fontSize: 16 }}>記録(新しい順)</h2>
         <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12 }}>{logs.join('\n')}</pre>
       </section>
     </main>
