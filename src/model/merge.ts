@@ -1,0 +1,70 @@
+// 2台がオフラインで直したときの合わせ方(仕様書「繰り返しの完了」「状態表示」)。
+// - タスク・繰り返しの定義・メモ: updated が後のほうを丸ごと残す
+// - 趣味の時間: log を両方残す。片方で取り消した分は、前に合わせた時点(base)と比べて消す
+import { parseDateTime } from './dates'
+import { serializeMemo, serializeRepeat, serializeRepeatDone, serializeTask } from './files'
+import type { LogEntry, Memo, Repeat, RepeatDone, Task } from './types'
+
+function laterOf<T extends { updated: string }>(a: T, b: T, serialize: (x: T) => string): T {
+  const ta = parseDateTime(a.updated).getTime()
+  const tb = parseDateTime(b.updated).getTime()
+  if (ta !== tb) return ta > tb ? a : b
+  // 同じ秒に直していたら、どちらの端末でも同じほうが選ばれるよう、中身の文字で決める
+  return serialize(a) >= serialize(b) ? a : b
+}
+
+export function mergeTask(a: Task, b: Task): Task {
+  if (a.id !== b.id) throw new Error(`違うタスクは合わせられません: ${a.id} / ${b.id}`)
+  return laterOf(a, b, serializeTask)
+}
+
+export function mergeRepeat(a: Repeat, b: Repeat): Repeat {
+  if (a.id !== b.id) throw new Error(`違う繰り返しは合わせられません: ${a.id} / ${b.id}`)
+  return laterOf(a, b, serializeRepeat)
+}
+
+export function mergeMemo(a: Memo, b: Memo): Memo {
+  if (a.id !== b.id) throw new Error(`違うメモは合わせられません: ${a.id} / ${b.id}`)
+  return laterOf(a, b, serializeMemo)
+}
+
+const key = (e: LogEntry) => `${e.at}|${e.min}`
+
+/**
+ * log を合わせる。base は前にドライブと合わせた時点の log(わからなければ省く)。
+ * base にあって片方から消えている回は、その端末で取り消したものとして消す。
+ */
+export function mergeLogs(a: LogEntry[], b: LogEntry[], base?: LogEntry[]): LogEntry[] {
+  const inA = new Set(a.map(key))
+  const inB = new Set(b.map(key))
+  const removed = new Set((base ?? []).map(key).filter((k) => !inA.has(k) || !inB.has(k)))
+  const out = new Map<string, LogEntry>()
+  for (const e of [...a, ...b]) {
+    const k = key(e)
+    if (!removed.has(k) && !out.has(k)) out.set(k, { at: e.at, min: e.min })
+  }
+  return [...out.values()].sort(
+    (x, y) => parseDateTime(x.at).getTime() - parseDateTime(y.at).getTime() || x.min - y.min,
+  )
+}
+
+function lastAt(d: RepeatDone) {
+  return Math.max(0, ...(d.log ?? []).map((e) => parseDateTime(e.at).getTime()))
+}
+
+/**
+ * 同じ繰り返し・同じ日の完了を合わせる。
+ * log が空になったら(全部取り消されたら)、呼ぶ側でファイルを消す。
+ */
+export function mergeRepeatDone(a: RepeatDone, b: RepeatDone, base?: RepeatDone): RepeatDone {
+  if (a.repeat !== b.repeat || a.date !== b.date) {
+    throw new Error(`違う完了は合わせられません: ${a.repeat}_${a.date} / ${b.repeat}_${b.date}`)
+  }
+  // 名前・本文は、最後に時間を足したほうを使う
+  const la = lastAt(a)
+  const lb = lastAt(b)
+  const main = la !== lb ? (la > lb ? a : b) : serializeRepeatDone(a) >= serializeRepeatDone(b) ? a : b
+  const merged: RepeatDone = { ...main }
+  if (a.log || b.log) merged.log = mergeLogs(a.log ?? [], b.log ?? [], base?.log)
+  return merged
+}
