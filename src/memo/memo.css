@@ -8,6 +8,12 @@
 }
 
 /* 入力欄と ↑(見た目30px、押せる範囲44px) */
+/* 作る欄と、何も打っていないときの「1行目が題名」 */
+.memo-hint {
+  margin-top: 2px;
+  font: 400 11px/14px var(--font-ja);
+  color: var(--faint);
+}
 .memo-input {
   display: flex;
   align-items: flex-end;

@@ -114,13 +114,14 @@ export type Glow = 'check' | 'section' | 'day'
 
 /**
  * 完了したときだけ光らせる。
- * check: その場所から小さな輪(約0.8秒)/ section: 見出しを全部終えた波(約1.6秒)/ day: その日の最後の1件、青い波(約1.9秒)
+ * check: その場所から小さな輪(約0.8秒)/ section: 見出しを全部終えた波(約1.6秒)/ day: その日の最後の1件の波(約1.9秒)
+ * 色はどれもアイコンと同じ青(--accent。dark は dark の青)の1色
  */
 export function glow(kind: Glow, x: number, y: number) {
   if (!motionOK() || !canvas) return
   const t0 = performance.now()
-  if (kind === 'check') fxs.push({ x, y, color: cssVar('--ink'), alpha: 0.36, dur: 770, max: Math.min(160, innerWidth * 0.42), width: 44, t0 })
-  if (kind === 'section') fxs.push({ x, y, color: cssVar('--ink'), alpha: 0.34, dur: 1580, max: farthest(x, y), width: 150, t0 })
+  if (kind === 'check') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.36, dur: 770, max: Math.min(160, innerWidth * 0.42), width: 44, t0 })
+  if (kind === 'section') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.34, dur: 1580, max: farthest(x, y), width: 150, t0 })
   if (kind === 'day') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.6, dur: 1925, max: farthest(x, y), width: 180, t0 })
   if (!raf) raf = requestAnimationFrame(frame)
 }

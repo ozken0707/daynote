@@ -18,12 +18,13 @@ import { motionOK } from '../ui/motion'
 import { showNotice } from '../ui/notice'
 import { APPEARANCES, getAppearance, setAppearance, type Appearance } from './appearance'
 import { lastSyncText, logoutKeptText, versionText } from './text'
+import { MarkdownPane } from './MarkdownPane'
 import { ThemesPane } from './ThemesPane'
 import './settings.css'
 import { FieldError } from '../ui/SheetParts'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
-type Pane = 'main' | 'themes'
+type Pane = 'main' | 'themes' | 'markdown'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
 const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
@@ -57,7 +58,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
     setPane(next)
   }
 
-  // 入れ替わるとき: テーマ一覧は右から入り、戻るときは右へ出る。シートの高さもなめらかに変わる
+  // 入れ替わるとき: テーマ一覧・markdown は右から入り、戻るときは右へ出る。シートの高さもなめらかに変わる
   useLayoutEffect(() => {
     const f = from.current
     from.current = null
@@ -68,7 +69,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
       return () => cancelAnimationFrame(t)
     }
     const half = stage.closest<HTMLElement>('.half')
-    const forward = pane === 'themes'
+    const forward = pane !== 'main'
     const moving = stage.querySelector<HTMLElement>(forward ? '.st-pane.in' : '.st-pane.out')
     const anims: Animation[] = []
     if (moving) {
@@ -116,7 +117,9 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
 
   const render = (p: Pane) =>
     p === 'main' ? (
-      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} />
+      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} />
+    ) : p === 'markdown' ? (
+      <MarkdownPane onBack={() => go('main')} onClose={onClose} />
     ) : (
       <ThemesPane engine={engine} onBack={() => go('main')} onClose={onClose} onOpenTask={setDetailId} onOpenRepeat={setRepeatId} />
     )
@@ -126,7 +129,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
       <HalfSheet open={open} onRequestClose={requestClose} label="settings">
         <div className="st-stage" ref={stageRef}>
           {/* 戻るとき: 設定が下にあり、その上をテーマ一覧が右へ出ていく */}
-          <div className={`st-pane${pane === 'themes' && leaving ? ' in' : ''}`} key={pane}>
+          <div className={`st-pane${pane !== 'main' && leaving ? ' in' : ''}`} key={pane}>
             {render(pane)}
           </div>
           {leaving && leaving !== pane && (
@@ -142,7 +145,8 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
   )
 }
 
-function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: () => void; onThemes: () => void }) {
+type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void }
+function MainPane({ engine, onClose, onThemes, onMarkdown }: MainProps) {
   const [appearance, setLocal] = useState<Appearance>(getAppearance)
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | undefined>()
@@ -191,6 +195,15 @@ function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: 
           <span className="st-row-text">テーマの名前を変える・消す</span>
           <span className="st-row-end">
             <span className="st-count">{count}</span>
+            <Icon name="chevron-right-thin" color="sub" />
+          </span>
+        </button>
+      </section>
+      <section className="st-group">
+        <p className="st-label">markdown</p>
+        <button className="st-row press" onClick={onMarkdown}>
+          <span className="st-row-text">書ける形の例</span>
+          <span className="st-row-end">
             <Icon name="chevron-right-thin" color="sub" />
           </span>
         </button>

@@ -196,28 +196,32 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
   }
 
   return (
-    <div className="memo-input">
-      <textarea
-        ref={ref}
-        className="memo-field"
-        rows={1}
-        placeholder="メモを書く"
-        aria-label="memo"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          // Enter は改行。パソコンは ⌘/Ctrl+Enter でも送れる(変換を確定する Enter では送らない)
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && matchMedia(PC_QUERY).matches) {
-            e.preventDefault()
-            send()
-          }
-        }}
-      />
-      <button className="memo-send" aria-label="add memo" disabled={body === null} onClick={send}>
-        <span className="memo-send-box">
-          <Icon name="up" color={body === null ? 'faint' : 'onink'} />
-        </span>
-      </button>
+    <div className="memo-compose">
+      <div className="memo-input">
+        <textarea
+          ref={ref}
+          className="memo-field"
+          rows={1}
+          placeholder="メモを書く"
+          aria-label="memo"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            // Enter は改行。パソコンは ⌘/Ctrl+Enter でも送れる(変換を確定する Enter では送らない)
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && matchMedia(PC_QUERY).matches) {
+              e.preventDefault()
+              send()
+            }
+          }}
+        />
+        <button className="memo-send" aria-label="add memo" disabled={body === null} onClick={send}>
+          <span className="memo-send-box">
+            <Icon name="up" color={body === null ? 'faint' : 'onink'} />
+          </span>
+        </button>
+      </div>
+      {/* 何も打っていないときだけ、欄の下に薄く決まりを出す */}
+      {text === '' && <p className="memo-hint">1行目が題名</p>}
     </div>
   )
 }

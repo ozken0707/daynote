@@ -239,3 +239,43 @@
   font: 400 14px/20px var(--font-ja);
   color: var(--faint);
 }
+
+/* markdown(書ける形の例): 左に打つ字、右にメモ画面での見え方 */
+.md-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: 70dvh;
+  overflow-y: auto;
+}
+.md-note {
+  font: 400 13px/20px var(--font-ja);
+  color: var(--sub);
+}
+.md-head,
+.md-ex {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.md-head {
+  font: 400 11px/14px var(--font-mono);
+  color: var(--faint);
+}
+.md-ex {
+  align-items: start;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.md-src {
+  margin: 0;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font: 400 12px/20px var(--font-mono);
+  color: var(--ink);
+}
+.md-out {
+  min-width: 0;
+  word-break: break-all;
+}
