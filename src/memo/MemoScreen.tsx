@@ -66,7 +66,7 @@ export default function MemoScreen({ focusSeq }: Props) {
         <Icon name="plus" color="onink" />
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
-      <MemoSheet memoId={openId} engine={engine} onClose={closeMemo} onDelete={onDelete} />
+      <MemoSheet memoId={openId} engine={engine} onClose={closeMemo} onDelete={onDelete} onNotice={(text) => undo.show(text)} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('memo')} />
     </div>
   )

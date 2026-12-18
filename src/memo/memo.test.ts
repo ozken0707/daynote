@@ -7,7 +7,7 @@ import { addMemo, deleteMemo, memosOf, restoreMemo, saveMemo } from '../sync/ops
 import { MemoryStore } from '../sync/store'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { dateLabel, editedBody, groupMemos, memoBody, packColumns, splitMemo } from './build'
+import { dateLabel, editedBody, groupMemos, KEPT_TEXT, memoBody, packColumns, splitMemo } from './build'
 import { Markdown } from './Markdown'
 import { parseInline, parseMarkdown } from './mdParse'
 
@@ -62,13 +62,28 @@ describe('開いて直す・消す', () => {
     expect(saved).toMatchObject({ body: '新しい題名\n本文', created: '2026-12-18T10:00:00+09:00', updated: '2026-12-18T11:00:00+09:00' })
   })
 
-  it('何も変えずに閉じたら書かない。全部消して空にしても書かない', () => {
-    expect(editedBody('題名\n\n本文', '題名', '本文')).toBeNull()
-    expect(editedBody('題名\n本文', '題名', '本文')).toBeNull()
-    expect(editedBody('題名\n本文', '', '  ')).toBeNull()
-    expect(editedBody('題名\n本文', '題名2', '本文')).toBe('題名2\n本文')
-    expect(editedBody('題名\n本文', '題名', '')).toBe('題名')
-    expect(editedBody('題名', '題名', '本文を足す')).toBe('題名\n本文を足す')
+  it('何も変えずに閉じたら書かない', () => {
+    expect(editedBody('題名\n\n本文', '題名', '本文')).toEqual({ body: null, kept: false })
+    expect(editedBody('題名\n本文', '題名', '本文')).toEqual({ body: null, kept: false })
+    expect(editedBody('題名\n本文', '題名2', '本文')).toEqual({ body: '題名2\n本文', kept: false })
+    expect(editedBody('題名', '題名', '本文を足す')).toEqual({ body: '題名\n本文を足す', kept: false })
+  })
+
+  it('本文だけ空にしたときは、題名だけのメモにする', () => {
+    expect(editedBody('題名\n本文', '題名', '')).toEqual({ body: '題名', kept: false })
+  })
+
+  it('全部消して閉じたら、前のまま残して帯で知らせる', () => {
+    expect(editedBody('題名\n本文', '', '')).toEqual({ body: null, kept: true })
+    expect(editedBody('題名\n本文', '  ', ' \n ')).toEqual({ body: null, kept: true })
+    expect(KEPT_TEXT).toBe('空なので前のままにしました')
+  })
+
+  it('題名だけ空にしたら、題名は前のまま。本文の1行目を題名に繰り上げない', () => {
+    // 本文はそのまま
+    expect(editedBody('題名\n本文', '', '本文')).toEqual({ body: null, kept: true })
+    // 本文を直していれば、本文の直しは残す
+    expect(editedBody('題名\n本文', '', '新しい1行目\n2行目')).toEqual({ body: '題名\n新しい1行目\n2行目', kept: true })
   })
 
   it('消すとゴミ箱へ送り、元に戻すと同じ中身で戻る', async () => {

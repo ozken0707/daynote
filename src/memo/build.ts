@@ -63,13 +63,22 @@ export function packColumns(ids: string[], heights: ReadonlyMap<string, number>,
   return cols
 }
 
+/** 空にして閉じたときの帯の文(元に戻すは付けない) */
+export const KEPT_TEXT = '空なので前のままにしました'
+
 /**
- * 開いて直したメモの新しい本文。何も変えていないとき、または全部消して空にしたときは null(書かない)
+ * 開いて直したメモの新しい本文。
+ * - 何も変えていなければ body は null(書かない)
+ * - 全部消したときは前のまま(body は null)、題名だけ消したときは題名を前のままにする。どちらも kept が true
+ * - 本文の1行目を題名に繰り上げない
  */
-export function editedBody(original: string, title: string, rest: string): string | null {
+export function editedBody(original: string, title: string, rest: string): { body: string | null; kept: boolean } {
   const before = splitMemo(original)
-  if (before.title === title && before.rest === rest) return null
-  const joined = rest.trim() ? `${title}\n${rest}` : title
-  const body = memoBody(joined)
-  return body === null || body === original ? null : body
+  if (before.title === title && before.rest === rest) return { body: null, kept: false }
+  const noTitle = !title.trim()
+  const noRest = !rest.trim()
+  if (noTitle && noRest) return { body: null, kept: true }
+  const t = noTitle ? before.title : title.replace(/\r\n?/g, '')
+  const joined = (noRest ? t : `${t}\n${rest.replace(/\r\n?/g, '\n')}`).trimEnd()
+  return { body: joined === original ? null : joined, kept: noTitle }
 }

@@ -9,7 +9,7 @@ import type { SyncEngine } from '../sync/engine'
 import { saveMemo } from '../sync/ops'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
-import { editedBody, splitMemo } from './build'
+import { editedBody, KEPT_TEXT, splitMemo } from './build'
 import '../add/add.css'
 import '../detail/detail.css'
 import './memo.css'
@@ -21,9 +21,11 @@ type Props = {
   onClose: () => void
   /** delete を押したとき。シートは閉じ、消す動きと書き込みは一覧の側でする */
   onDelete: (id: string) => void
+  /** 下の帯に出す知らせ(元に戻すは付けない) */
+  onNotice: (text: string) => void
 }
 
-export function MemoSheet({ memoId, engine, onClose, onDelete }: Props) {
+export function MemoSheet({ memoId, engine, onClose, onDelete, onNotice }: Props) {
   // 閉じる間も中身を出しておく
   const [shown, setShown] = useState(memoId)
   if (memoId && memoId !== shown) setShown(memoId)
@@ -44,6 +46,7 @@ export function MemoSheet({ memoId, engine, onClose, onDelete }: Props) {
           engine={engine}
           saveRef={save}
           onClose={close}
+          onNotice={onNotice}
           onDelete={() => {
             // 消すときは直した中身を残さない
             save.current = () => {}
@@ -62,17 +65,20 @@ type DetailProps = {
   saveRef: React.RefObject<() => void>
   onClose: () => void
   onDelete: () => void
+  onNotice: (text: string) => void
 }
 
-function MemoDetail({ memo, engine, saveRef, onClose, onDelete }: DetailProps) {
+function MemoDetail({ memo, engine, saveRef, onClose, onDelete, onNotice }: DetailProps) {
   const [form, setForm] = useState(() => splitMemo(memo.body))
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => grow(bodyRef.current), [])
 
-  // 閉じるときに今の中身を残す(変えていない・空にしたときは書かない)
+  // 閉じるときに今の中身を残す(変えていなければ書かない)
   useLayoutEffect(() => {
     saveRef.current = () => {
-      const body = editedBody(memo.body, form.title, form.rest)
+      // 空にした所は前のまま残し、帯で知らせる
+      const { body, kept } = editedBody(memo.body, form.title, form.rest)
+      if (kept) onNotice(KEPT_TEXT)
       if (body === null) return
       saveMemo(engine, memo.id, body)
         .then((wrote) => (wrote ? engine.push() : undefined))
