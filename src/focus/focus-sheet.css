@@ -24,6 +24,10 @@
   align-items: center;
   justify-content: center;
 }
+/* × はほかのシートと同じ位置(絵を右の端にそろえる。押せる所は44のまま) */
+.fs-close {
+  margin-right: -13px;
+}
 .fs-note {
   font: 400 12px/20px var(--font-ja);
   color: var(--sub);
