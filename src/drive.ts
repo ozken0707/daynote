@@ -1,5 +1,6 @@
 // Drive API v3 を fetch で直接呼ぶ。トークンは取り直さない(切れていたら TokenExpiredError)。
 import { TokenExpiredError, currentToken, markExpired } from './auth'
+import { rateRetryDelay } from './sync/rateRetry'
 import type { Remote, RemoteFile } from './sync/remote'
 
 const API = 'https://www.googleapis.com/drive/v3'
@@ -8,14 +9,20 @@ const FOLDER = 'application/vnd.google-apps.folder'
 const FIELDS = 'id,name,mimeType,modifiedTime'
 
 async function call(url: string, init: RequestInit = {}): Promise<Response> {
-  const token = currentToken()
-  const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
-  if (res.status === 401) {
-    markExpired()
-    throw new TokenExpiredError()
+  for (let attempt = 0; ; attempt++) {
+    const token = currentToken()
+    const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
+    if (res.status === 401) {
+      markExpired()
+      throw new TokenExpiredError()
+    }
+    if (res.ok) return res
+    const body = await res.text()
+    // 同時に聞きすぎて断られたら、少し待って取り直す(何度か断られたら、いつもの失敗として投げる)
+    const wait = rateRetryDelay(res.status, body, attempt)
+    if (wait === null) throw new Error(`Drive ${res.status}: ${body}`)
+    await new Promise((r) => setTimeout(r, wait + Math.random() * 250))
   }
-  if (!res.ok) throw new Error(`Drive ${res.status}: ${await res.text()}`)
-  return res
 }
 
 type DriveItem = { id: string; name: string; mimeType: string; modifiedTime: string }

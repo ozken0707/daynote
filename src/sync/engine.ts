@@ -8,6 +8,7 @@ import type { Area } from '../model/types'
 import { ParseError } from '../model/frontmatter'
 import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind, type RemoteRef } from './docs'
 import type { Remote, RemoteFile } from './remote'
+import { mapPool, READ_AT_ONCE } from './pool'
 import { resolve } from './resolve'
 import { replaceThemeLine } from './themeLine'
 import type { DocStore } from './store'
@@ -312,6 +313,13 @@ export class SyncEngine {
     return run
   }
 
+  /**
+   * ドライブを読んで手元と合わせる。3段に分ける:
+   * 1) 一覧(フォルダごとの一覧は同時に聞く) 2) 変わったファイルの中身(6件ずつ同時に取る)
+   * 3) 取り終えてから、手元の写しへまとめて入れて1回だけ描き直す。
+   * 1)〜2) の間は手元の写しに触らないので、途中で描き直されても前の分のまま。
+   * 3) は待ちを挟まず、その時点の手元(読み込み中に画面で直した・完了にした・消した分を含む)と比べて合わせる
+   */
   private async pull() {
     // 1) daynote フォルダ
     const roots = await this.remote.findRootFolders(ROOT_NAME)
@@ -324,7 +332,7 @@ export class SyncEngine {
     this.state = { ...this.state, rootConflict: undefined }
     const folders: Record<string, string> = { '': root.id }
 
-    // 2) 中のフォルダ(なければ作る)
+    // 中のフォルダ(なければ作る)
     const files: { path: string; file: RemoteFile; parentId: string }[] = []
     const rootItems = await this.remote.list(root.id)
     for (const name of TOP_FOLDERS) {
@@ -334,27 +342,25 @@ export class SyncEngine {
     for (const f of rootItems) if (!f.folder) files.push({ path: f.name, file: f, parentId: root.id })
 
     const listed = new Set<string>(['', 'tasks', 'repeats', 'memos'])
-    for (const name of ['tasks', 'repeats', 'memos']) {
-      for (const f of await this.remote.list(folders[name])) {
-        if (!f.folder) files.push({ path: `${name}/${f.name}`, file: f, parentId: folders[name] })
-      }
+    const [tasksL, repeatsL, memosL, doneL] = await Promise.all(['tasks', 'repeats', 'memos', 'done'].map((n) => this.remote.list(folders[n])))
+    for (const [name, list] of [['tasks', tasksL], ['repeats', repeatsL], ['memos', memosL]] as const) {
+      for (const f of list) if (!f.folder) files.push({ path: `${name}/${f.name}`, file: f, parentId: folders[name] })
     }
     // done/ は月のフォルダの id だけ全部覚え、中身は今月と先月だけ見る
     const months = new Set(doneMonthsToLoad(this.now()))
-    for (const m of await this.remote.list(folders.done)) {
-      if (!m.folder) continue
-      folders[`done/${m.name}`] = m.id
-      if (!months.has(m.name)) continue
+    const monthFolders = doneL.filter((m) => m.folder)
+    for (const m of monthFolders) folders[`done/${m.name}`] = m.id
+    const loadMonths = monthFolders.filter((m) => months.has(m.name))
+    const monthLists = await Promise.all(loadMonths.map((m) => this.remote.list(m.id)))
+    loadMonths.forEach((m, i) => {
       listed.add(`done/${m.name}`)
-      for (const f of await this.remote.list(m.id)) {
-        if (!f.folder) files.push({ path: `done/${m.name}/${f.name}`, file: f, parentId: m.id })
-      }
-    }
+      for (const f of monthLists[i]) if (!f.folder) files.push({ path: `done/${m.name}/${f.name}`, file: f, parentId: m.id })
+    })
     for (const m of months) listed.add(`done/${m}`)
     this.folders = folders
     await this.store.setMeta('folders', folders)
 
-    // 3) 目次と比べる
+    // 2) 目次と比べ、変わったものだけ中身を取る(6件ずつ同時に)
     const byKey = new Map<string, { kind: DocKind; entries: typeof files }>()
     for (const e of files) {
       const k = keyFromPath(e.path)
@@ -363,37 +369,61 @@ export class SyncEngine {
       g.entries.push(e)
       byKey.set(k.key, g)
     }
-
-    const unreadable: Unreadable[] = []
-    const changed: Doc[] = []
-    const removed: string[] = []
-    let reads = 0
-
+    type Read = { text: string } | { error: string }
+    type Plan = { key: string; kind: DocKind; main: (typeof files)[number]; extra: typeof files; same: boolean }
+    const plans: Plan[] = []
+    const pathOnly: { key: string; ref: RemoteRef }[] = []
     for (const [key, { kind, entries }] of byKey) {
       const local = this.docs.get(key)
       // 同じものが2つあるとき(2台がオフラインで同じ日の完了を作ったなど)は、目次にあるほうを残し、残りは中身を合わせてゴミ箱へ
       entries.sort((a, b) => (a.file.id === local?.remote?.fileId ? -1 : b.file.id === local?.remote?.fileId ? 1 : 0))
       const [main, ...extra] = entries
-      const ref: RemoteRef = { fileId: main.file.id, path: main.path, parentId: main.parentId, modifiedTime: main.file.modifiedTime }
-      const same = local?.remote && local.remote.fileId === ref.fileId && local.remote.modifiedTime === ref.modifiedTime
+      const same = !!local?.remote && local.remote.fileId === main.file.id && local.remote.modifiedTime === main.file.modifiedTime
       if (same && !extra.length) {
-        if (local.remote!.path !== ref.path) {
-          local.remote = ref
-          changed.push(local)
-        }
+        if (local!.remote!.path !== main.path) pathOnly.push({ key, ref: refOf(main) })
         continue
       }
-      let remoteText: string
+      plans.push({ key, kind, main, extra, same })
+    }
+    const readOne = async (id: string, kind: DocKind): Promise<Read> => {
       try {
-        remoteText = await this.remote.read(main.file.id)
-        reads++
-        check(kind, remoteText)
+        const text = await this.remote.read(id)
+        check(kind, text)
+        return { text }
       } catch (e) {
         if (e instanceof TokenExpiredError) throw e
         if (!(e instanceof ParseError)) throw e
-        unreadable.push({ path: main.path, error: e.message })
+        return { error: e.message }
+      }
+    }
+    const jobs = plans.flatMap((p) => [p.main, ...p.extra].map((f) => ({ id: f.file.id, kind: p.kind })))
+    const got = new Map<string, Read>()
+    const results = await mapPool(jobs, READ_AT_ONCE, (j) => readOne(j.id, j.kind))
+    jobs.forEach((j, i) => got.set(j.id, results[i]))
+
+    // 3) まとめて入れる(ここから終わりまで待ちを挟まない。読み込み中に画面で直した分は、今の手元として合わせる)
+    const unreadable: Unreadable[] = []
+    const changed: Doc[] = []
+    const removed: string[] = []
+    const toTrash: { id: string; path: string }[] = []
+    const replaced: ('focus' | 'themes')[] = []
+    let reads = 0
+    for (const { key, ref } of pathOnly) {
+      const local = this.docs.get(key)
+      if (!local) continue
+      local.remote = ref
+      changed.push(local)
+    }
+    for (const { key, kind, main, extra, same } of plans) {
+      const r = got.get(main.file.id)!
+      if ('error' in r) {
+        unreadable.push({ path: main.path, error: r.error })
         continue
       }
+      reads++
+      const remoteText = r.text
+      const ref = refOf(main)
+      const local = this.docs.get(key)
       const doc: Doc = local ?? { key, kind, text: null, base: null, remote: null, dirty: false }
       if (same) {
         // 中身は目次どおり。重複だけ片づける
@@ -408,35 +438,29 @@ export class SyncEngine {
         doc.base = remoteText
         doc.dirty = merged !== remoteText
         this.log(`ぶつかったので合わせました: ${ref.path}`)
-        if ((kind === 'focus' || kind === 'themes') && mine !== null && mine !== remoteText && merged === remoteText) {
-          const k = kind
-          for (const fn of this.replacedListeners) fn(k)
-        }
+        if ((kind === 'focus' || kind === 'themes') && mine !== null && mine !== remoteText && merged === remoteText) replaced.push(kind)
       }
       doc.remote = ref
       for (const x of extra) {
-        try {
-          const t = await this.remote.read(x.file.id)
-          check(kind, t)
-          if (doc.text !== null) {
-            const merged = resolve({ ...doc, base: null, editedAt: undefined }, t, x.file.modifiedTime)
-            if (merged !== doc.text) {
-              doc.text = merged
-              doc.dirty = true
-            }
-          }
-          await this.remote.trash(x.file.id)
-          this.log(`同じファイルが2つあったので合わせました: ${x.path}`)
-        } catch (e) {
-          if (e instanceof TokenExpiredError) throw e
-          unreadable.push({ path: x.path, error: (e as Error).message })
+        const t = got.get(x.file.id)!
+        if ('error' in t) {
+          unreadable.push({ path: x.path, error: t.error })
+          continue
         }
+        if (doc.text !== null) {
+          const merged = resolve({ ...doc, base: null, editedAt: undefined }, t.text, x.file.modifiedTime)
+          if (merged !== doc.text) {
+            doc.text = merged
+            doc.dirty = true
+          }
+        }
+        toTrash.push({ id: x.file.id, path: x.path })
       }
       this.docs.set(key, doc)
       changed.push(doc)
     }
 
-    // 4) 目次にあるのにドライブで見つからないもの
+    // 目次にあるのにドライブで見つからないもの
     for (const doc of this.docs.values()) {
       if (byKey.has(doc.key) || !doc.remote) continue
       if (!listed.has(dirname(doc.remote.path))) continue // 見ていないフォルダ(先々月より前の done/ など)
@@ -452,11 +476,23 @@ export class SyncEngine {
       }
     }
     for (const k of removed) this.docs.delete(k)
+    this.state = { ...this.state, unreadable }
+    this.emit()
+    for (const k of replaced) for (const fn of this.replacedListeners) fn(k)
 
+    // 端末に残す・重複をゴミ箱へ(画面はもう入れ替え済み)
     await this.store.put(changed)
     await this.store.remove(removed)
-    this.state = { ...this.state, unreadable }
     await this.store.setMeta('unreadable', unreadable)
+    for (const x of toTrash) {
+      try {
+        await this.remote.trash(x.id)
+        this.log(`同じファイルが2つあったので合わせました: ${x.path}`)
+      } catch (e) {
+        if (e instanceof TokenExpiredError) throw e
+        this.log(`重複をゴミ箱へ送れませんでした: ${x.path}`)
+      }
+    }
     this.log(`一覧を取りました: ${files.length} 件、読んだのは ${reads} 件`)
     this.emit()
   }
@@ -528,4 +564,8 @@ export class SyncEngine {
 /** 送っている途中で書き直されたかを、await のあとに読み直す(型の絞り込みを持ち越さない) */
 function stillDeleted(doc: { text: string | null }) {
   return doc.text === null
+}
+
+function refOf(e: { path: string; file: RemoteFile; parentId: string }): RemoteRef {
+  return { fileId: e.file.id, path: e.path, parentId: e.parentId, modifiedTime: e.file.modifiedTime }
 }
