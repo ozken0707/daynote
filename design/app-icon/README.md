@@ -9,7 +9,7 @@ Figma「アプリアイコン」ページから書き出したもの(仕様書�
 
 | ファイル | 大きさ | 使う所 |
 | --- | --- | --- |
-| icon-512.png・icon-192.png | 512・192 | manifest(purpose: maskable) |
+| icon-512.png・icon-192.png | 512・192 | manifest(purpose: any と maskable の両方。パソコンの Chrome は any が無いとインストールできない) |
 | apple-touch-icon.png | 180 | iPhone のホーム画面 |
 | favicon-32.png・favicon-16.png | 32・16 | ブラウザのタブ |
 

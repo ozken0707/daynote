@@ -201,7 +201,7 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
         ref={ref}
         className="memo-field"
         rows={1}
-        placeholder="1行目が題名"
+        placeholder="メモを書く（1行目が題名）"
         aria-label="memo"
         value={text}
         onChange={(e) => setText(e.target.value)}
