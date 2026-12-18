@@ -2,7 +2,10 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- viewport-fit=cover: iPhone の切り欠き・ホームの横線の安全域を env(safe-area-inset-*) で読めるようにする -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- 上の帯の色。中身は見た目に合わせて下の script と src/settings/appearance.ts が差し替える -->
+    <meta name="theme-color" content="#fafaf9" />
     <title>daynote</title>
     <!-- アプリアイコン(仕様書「アプリアイコン」、原本は design/app-icon と Figma「アプリアイコン」)。リンクの頭はビルドで公開先の /daynote/ になる -->
     <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%icons/favicon-32.png" />
@@ -15,6 +18,7 @@
         var a = localStorage.getItem('daynote.appearance')
         var dark = a === 'dark' || (a !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
         document.documentElement.dataset.scheme = dark ? 'dark' : 'light'
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#0f0f0f' : '#fafaf9'
       } catch (e) {}
     </script>
     <script src="https://accounts.google.com/gsi/client" async></script>

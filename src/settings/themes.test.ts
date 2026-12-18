@@ -294,3 +294,19 @@ describe('about の版', () => {
     expect(versionText('0.2.3')).toBe('daynote v0.2.3')
   })
 })
+
+describe('上の帯の色(theme-color)', () => {
+  it('地の色は tokens.css の --bg と、開いた直後の index.html と同じ', async () => {
+    const { SCHEME_BG } = await import('./appearance')
+    // テストは node で動く。アプリの型には node が無いので、名前を文字列にして読み込む(CSS の ?raw はテストでは空になる)
+    const fsName = 'node:fs'
+    const fs = (await import(/* @vite-ignore */ fsName)) as { readFileSync(p: URL, enc: 'utf8'): string }
+    const tokens = fs.readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
+    const bgs = [...tokens.matchAll(/--bg:\s*(#[0-9a-f]{6})/gi)].map((m) => m[1].toLowerCase())
+    expect(bgs).toEqual([SCHEME_BG.light, SCHEME_BG.dark])
+    const html = fs.readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+    expect(html).toContain(`dark ? '${SCHEME_BG.dark}' : '${SCHEME_BG.light}'`)
+    expect(html).toContain(`<meta name="theme-color" content="${SCHEME_BG.light}" />`)
+    expect(html).toContain('viewport-fit=cover')
+  })
+})

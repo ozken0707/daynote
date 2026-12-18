@@ -14,6 +14,8 @@ import { TABS, type Tab } from './list/tabOrder'
 import './list/list.css'
 import { attachFxCanvas, motionOK, MOVE_EASE, setGridOffset } from './today/motion'
 import TodayScreen from './today/TodayScreen'
+// 安全域はほかの決まりより後に読む
+import './app/safe-area.css'
 
 const PC_QUERY = '(min-width: 900px)'
 /** タブを切り替えたとき方眼が流れる長さ(方眼4つ分)と時間 */
