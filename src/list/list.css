@@ -29,7 +29,7 @@
 
 /* すべて・メモの上: 小さい灰色の all / memo だけ(大きいのは今日の日付だけ) */
 .small-header {
-  padding: calc(58px + env(safe-area-inset-top, 0px)) 20px 4px;
+  padding: calc(58px + var(--top-extra) + env(safe-area-inset-top, 0px)) 20px 4px;
 }
 .small-title {
   font: 400 11px/14px var(--font-mono);
@@ -54,7 +54,7 @@
 /* ---- 一覧 ---- */
 .cols {
   /* 下のタブ(48px+下の余白)と、+の高さ+16px */
-  padding: 4px 20px calc(72px + 48px + max(26px, env(safe-area-inset-bottom, 0px)));
+  padding: 4px 20px calc(72px + 48px + var(--tabs-bottom));
 }
 .section {
   display: flex;
@@ -184,7 +184,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 3px 40px max(26px, env(safe-area-inset-bottom, 0px));
+  padding: 3px 40px var(--tabs-bottom);
   background: var(--bg);
   border-top: 1px solid var(--line);
 }
@@ -215,7 +215,7 @@
   position: fixed;
   z-index: 11;
   right: 16px;
-  bottom: calc(1px + 3px + 44px + max(26px, env(safe-area-inset-bottom, 0px)) + 16px);
+  bottom: calc(1px + 3px + 44px + var(--tabs-bottom) + 16px);
   width: 56px;
   height: 56px;
   display: flex;

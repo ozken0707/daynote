@@ -1,6 +1,6 @@
 /*
  * iPhone の切り欠き・ホームの横線の安全域(index.html の viewport-fit=cover で env() が読める)。
- * 上と下は、各画面の CSS が env(safe-area-inset-top / bottom) ですでに空けている(下のタブは横線の分 34px)。
+ * 上と下は、各画面の CSS が env(safe-area-inset-top / bottom) ですでに空けている(上は --top-extra を足し、下のタブは --tabs-bottom)。
  * ここでは横向きのとき左右に出る切り欠きの分だけ、端に付く物を内側へ寄せる。縦向きでは左右は 0 なので何も変わらない。
  * 前の決まりより後に読ませ、html を頭に付けて確実に上書きする。
  */

@@ -6,7 +6,7 @@
   left: 50%;
   /* 下の端ではなく真ん中を + の真ん中(下から28)に置く。2行になっても真ん中はそろう */
   translate: -50% 50%;
-  bottom: calc(1px + 3px + 44px + max(26px, env(safe-area-inset-bottom, 0px)) + 16px + 28px);
+  bottom: calc(1px + 3px + 44px + var(--tabs-bottom) + 16px + 28px);
   min-height: 40px;
   width: max-content;
   /* 真ん中のまま + に届かない幅まで(右の + は 16+56、左右同じだけあけて間を8) */

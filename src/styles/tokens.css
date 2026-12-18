@@ -1,5 +1,9 @@
 /* 色・文字の決まり(Figma の変数「task-hub 決定」Light/Dark)。画面の部品はここの変数だけを使う */
 :root {
+  /* スマホの一番上に足す余白(切り欠きの分 env(safe-area-inset-top) とは別に足す)。パソコンは 0 */
+  --top-extra: 8px;
+  /* 下のタブの下の余白。ホームの横線がある端末は横線の分から 10px 詰め、無い端末は 18px */
+  --tabs-bottom: max(18px, calc(env(safe-area-inset-bottom, 0px) - 10px));
   --bg: #fafaf9;
   --ink: #141414;
   --sub: #737373;
@@ -86,4 +90,10 @@ button:not(.check):not(:disabled):active,
     linear-gradient(to right, var(--grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
   background-size: var(--grid-size) var(--grid-size);
+}
+
+@media (min-width: 900px) {
+  :root {
+    --top-extra: 0px;
+  }
 }

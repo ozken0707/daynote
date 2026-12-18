@@ -482,12 +482,18 @@ export class SyncEngine {
       if (!(await this.refreshRenamed(doc))) continue
       if (doc.text === null) {
         if (doc.remote) await this.remote.trash(doc.remote.fileId)
-        this.docs.delete(doc.key)
-        await this.store.remove([doc.key])
-        sent++
-        continue
+        // ゴミ箱へ送っている間に「元に戻す」で書き直されていたら、消さずにドライブへ作り直す
+        if (stillDeleted(doc)) {
+          this.docs.delete(doc.key)
+          await this.store.remove([doc.key])
+          sent++
+          continue
+        }
+        doc.remote = null
+        doc.base = null
       }
       const text = doc.text
+      if (text === null) continue
       const path = pathFor(doc.kind, text)
       const parentPath = dirname(path)
       const parentId = await this.folderFor(parentPath)
@@ -517,4 +523,9 @@ export class SyncEngine {
     await this.store.setMeta('lastSync', at)
     if (sent) this.log(`送りました: ${sent} 件`)
   }
+}
+
+/** 送っている途中で書き直されたかを、await のあとに読み直す(型の絞り込みを持ち越さない) */
+function stillDeleted(doc: { text: string | null }) {
+  return doc.text === null
 }
