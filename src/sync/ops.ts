@@ -9,6 +9,7 @@ import {
   parseTask,
   parseThemes,
   repeatDoneFileName,
+  serializeFocus,
   serializeMemo,
   serializeRepeatDone,
   serializeRepeat,
@@ -38,6 +39,14 @@ export function repeatDonesOf(engine: SyncEngine): RepeatDone[] {
 export function focusOf(engine: SyncEngine): FocusLine[] {
   const d = engine.getDoc('focus')
   return d?.text ? parseFocus(d.text) : []
+}
+
+/** focus.md を書き直す(行の順が並び順、空の行は落とす)。中身が同じなら書かない。書いたら true */
+export async function saveFocus(engine: SyncEngine, lines: FocusLine[]): Promise<boolean> {
+  const text = serializeFocus(lines)
+  if ((engine.getDoc('focus')?.text ?? '') === text) return false
+  await engine.edit([{ key: 'focus', kind: 'focus', text }])
+  return true
 }
 
 const taskChange = (t: Task): Change => ({ key: `task:${t.id}`, kind: 'task', text: serializeTask(t) })

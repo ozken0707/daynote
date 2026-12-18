@@ -37,6 +37,7 @@ export class SyncEngine {
   private folders: Record<string, string> = {}
   private state: SyncState = { syncing: false, unreadable: [] }
   private listeners = new Set<() => void>()
+  private replacedListeners = new Set<(kind: 'focus' | 'themes') => void>()
   private queue: Promise<unknown> = Promise.resolve()
   private now: () => Date
   private log: (msg: string) => void
@@ -66,6 +67,15 @@ export class SyncEngine {
   }
   private emit() {
     for (const fn of this.listeners) fn()
+  }
+
+  /**
+   * こちらで直した focus.md・themes.yaml が、もう1台の後からの直しに負けて置き換わったときに呼ぶ
+   * (仕様書「ファイル全体で後から直したほうを残す」。行の単位では合わせない)
+   */
+  onReplaced(fn: (kind: 'focus' | 'themes') => void) {
+    this.replacedListeners.add(fn)
+    return () => this.replacedListeners.delete(fn)
   }
 
   getState(): SyncState {
@@ -232,11 +242,17 @@ export class SyncEngine {
         doc.text = remoteText
         doc.base = remoteText
       } else {
+        // doc は local と同じものなので、書き換える前の手元の中身を取っておく
+        const mine = local.text
         const merged = resolve(local, remoteText, ref.modifiedTime)
         doc.text = merged
         doc.base = remoteText
         doc.dirty = merged !== remoteText
         this.log(`ぶつかったので合わせました: ${ref.path}`)
+        if ((kind === 'focus' || kind === 'themes') && mine !== null && mine !== remoteText && merged === remoteText) {
+          const k = kind
+          for (const fn of this.replacedListeners) fn(k)
+        }
       }
       doc.remote = ref
       for (const x of extra) {

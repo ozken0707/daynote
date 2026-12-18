@@ -88,7 +88,7 @@ function Body({ row, engine, date, today, onClose, onAdd, onEdit }: Omit<Props, 
                   aria-label={`${logText(l.min)} を取り消す`}
                   onClick={() => removeHobbyTime(engine, id, date, l).then(() => engine.push()).catch((e) => console.error(e))}
                 >
-                  <Icon name="x" color="sub" className="hs-undo-icon" />
+                  <Icon name="x-small" color="sub" />
                 </button>
               </div>
             ))}

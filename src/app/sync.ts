@@ -4,6 +4,8 @@ import { ensureFresh, getLoginHint, login, setAuthLogger, setLoginHint } from '.
 import { driveRemote, getUserEmail } from '../drive'
 import { SyncEngine } from '../sync/engine'
 import { IdbStore } from '../sync/store'
+import { showNotice } from '../ui/notice'
+import { REPLACED_TEXT } from '../sync/replaced'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
 const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
@@ -14,6 +16,8 @@ const log: LogFn = (m) => logSinks.forEach((fn) => fn(m))
 setAuthLogger(log)
 
 export const engine = new SyncEngine(new IdbStore(), driveRemote, { log })
+
+engine.onReplaced((kind) => showNotice(REPLACED_TEXT[kind]))
 
 let needLogin = false
 /** 写しを読み終えたら 1。ログインして読み終えるたびに増える(開いたときの動きをもう一度出す) */

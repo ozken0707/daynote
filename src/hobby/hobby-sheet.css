@@ -96,11 +96,6 @@
   flex: 1 0 0;
   min-width: 0;
 }
-/* 取り消しの × は 16px(閉じるの × は 18px) */
-.hs-undo-icon {
-  width: 16px !important;
-  height: 16px !important;
-}
 .hs-add {
   display: flex;
   align-items: center;

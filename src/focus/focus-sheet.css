@@ -1,0 +1,140 @@
+/* focus 編集シート。値は Figma「focus編集シート 決定版」から(スマホ 390幅) */
+.fs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 32px;
+}
+.fs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.fs-kicker {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+.fs-close,
+.fs-send {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.fs-note {
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+
+/* 足す欄と ↑ */
+.fs-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fs-add-input {
+  flex: 1 0 0;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/21px var(--font-ja);
+  outline: none;
+}
+.fs-add-input::placeholder {
+  color: var(--faint);
+}
+.fs-send-box {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--ink);
+}
+.fs-send:disabled .fs-send-box {
+  background: var(--line);
+}
+
+/* 行。上に線、行ごとに下に線 */
+.fs-list {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid var(--line);
+}
+.fs-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  min-height: 44px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+/* つまんだ行は少し浮く(薄い影) */
+.fs-row.dragging {
+  z-index: 2;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.1);
+}
+@media (prefers-color-scheme: dark) {
+  .fs-row.dragging {
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+  }
+}
+/* つまみ(32×22)と × (40×22)。押せる範囲は行の高さまで広げる */
+.fs-grip,
+.fs-remove {
+  flex-shrink: 0;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.fs-grip {
+  width: 32px;
+  touch-action: none;
+  cursor: grab;
+}
+.fs-row.dragging .fs-grip {
+  cursor: grabbing;
+}
+.fs-remove {
+  width: 40px;
+}
+.fs-grip::after,
+.fs-remove::after {
+  content: '';
+  position: absolute;
+  inset: -11px 0;
+}
+.fs-text {
+  flex: 1 0 0;
+  min-width: 0;
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/21px var(--font-ja);
+  resize: none;
+  overflow: hidden;
+  outline: none;
+  overflow-wrap: anywhere;
+}
+/* # で始まる行は小見出し */
+.fs-row.heading .fs-text {
+  font: 500 12px/22px var(--font-ja);
+  letter-spacing: 0.48px;
+  color: var(--sub);
+}

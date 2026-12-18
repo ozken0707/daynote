@@ -160,3 +160,8 @@ export function parseInline(s: string): Inline[] {
   flush()
   return out
 }
+
+/** 飾りを外した字(まとめの1行など、字だけ出す所に使う) */
+export function inlineText(list: Inline[]): string {
+  return list.map((n) => (n.t === 'text' || n.t === 'code' ? n.v : inlineText(n.c))).join('')
+}

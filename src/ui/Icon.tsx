@@ -11,6 +11,8 @@ import tag from '../assets/icons/tag.svg'
 import text from '../assets/icons/text.svg'
 import up from '../assets/icons/up.svg'
 import x from '../assets/icons/x.svg'
+import xSmall from '../assets/icons/x-small.svg'
+import grip from '../assets/icons/grip.svg'
 import ban from '../assets/icons/ban.svg'
 import cornerDownRight from '../assets/icons/corner-down-right.svg'
 import square from '../assets/icons/square.svg'
@@ -54,6 +56,9 @@ const ICONS = {
   pause: { src: pause, size: 15 },
   trash: { src: trash, size: 15 },
   ban: { src: ban, size: 15 },
+  // focus 編集シート・趣味の時間(取り消し)
+  grip: { src: grip, size: 18 },
+  'x-small': { src: xSmall, size: 16 },
 } as const
 
 export type IconName = keyof typeof ICONS

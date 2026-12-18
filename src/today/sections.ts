@@ -1,4 +1,5 @@
 // 今日の画面で、何をどの見出しに出すか(仕様書「画面」「今日画面の…」)。決まりはこのファイルだけにまとめる。
+import { inlineText, parseInline } from '../memo/mdParse'
 import {
   addDays,
   deadlineDate,
@@ -263,7 +264,8 @@ export function selectedDay(today: DateStr, picked: DateStr | null): DateStr {
 
 /** たたんだ focus の1行: 小見出しを · でつなぎ、件数を足す */
 export function focusSummary(lines: FocusLine[]): string {
-  const heads = lines.filter((l) => l.heading).map((l) => l.text)
+  // まとめの1行は字だけ(Markdown の飾りは外す)
+  const heads = lines.filter((l) => l.heading).map((l) => inlineText(parseInline(l.text)))
   const count = lines.filter((l) => !l.heading).length
   return [...heads, `${count}件`].join(' · ')
 }

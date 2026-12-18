@@ -1,6 +1,6 @@
 // メモ本文を Markdown で出す。HTML として埋め込まず、React の要素で組むので、本文に書いたタグは字のまま出る。
 import { Fragment, type ReactNode } from 'react'
-import { parseMarkdown, type Inline } from './mdParse'
+import { parseInline, parseMarkdown, type Inline } from './mdParse'
 
 function inline(list: Inline[]): ReactNode {
   return list.map((n, k) => {
@@ -76,4 +76,9 @@ export function Markdown({ text, className }: { text: string; className?: string
       })}
     </div>
   )
+}
+
+/** 1行の中の飾りだけ(focus の行など)。太字・斜体・取り消し線・コード・リンク */
+export function InlineMarkdown({ text }: { text: string }) {
+  return <>{inline(parseInline(text))}</>
 }

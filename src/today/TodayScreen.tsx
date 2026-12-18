@@ -1,5 +1,5 @@
 // 今日の画面(Figma「今日画面 決定版」、動きは仕様書「今日画面の動きと色」)。
-// focus 編集・設定のシートはまだ無いので、押しても何もしない。タブ・方眼・方眼が光る所は外枠の App が持つ。
+// focus 欄を押すと focus 編集シート。設定のシートはまだ無い。タブ・方眼・方眼が光る所は外枠の App が持つ。
 // 趣味の行を押すと時間のシート。繰り返しの詳細へは、時間のシートの edit hobby から行く。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AddSheet } from '../add/AddSheet'
@@ -28,6 +28,8 @@ import {
 import { COUNT_MS, SHEET_CLOSE_MS } from '../ui/durations'
 import { CountUp } from '../hobby/CountUp'
 import { HobbySheet } from '../hobby/HobbySheet'
+import { FocusSheet } from '../focus/FocusSheet'
+import { InlineMarkdown } from '../memo/Markdown'
 import { addedText, reachedGoal } from '../hobby/time'
 import { Icon } from '../ui/Icon'
 import { fadeOutGhost } from '../ui/motion'
@@ -105,6 +107,8 @@ export default function TodayScreen({ picked, onPick }: Props) {
   const closeDetail = useCallback(() => setDetailId(null), [])
   const [repeatId, setRepeatId] = useState<string | null>(null)
   const closeRepeat = useCallback(() => setRepeatId(null), [])
+  const [focusOpen, setFocusOpen] = useState(false)
+  const closeFocus = useCallback(() => setFocusOpen(false), [])
   // 趣味の時間のシート。行が一覧から消えたら(休止など)閉じる
   const [hobbyKey, setHobbyKey] = useState<string | null>(null)
   const closeHobby = useCallback(() => setHobbyKey(null), [])
@@ -256,7 +260,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
 
   const left = (
     <>
-      {view.focus && <FocusSection lines={view.focus} />}
+      {view.focus && <FocusSection lines={view.focus} onOpen={() => setFocusOpen(true)} />}
       {view.empty && (
         <div className="section">
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
@@ -365,6 +369,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
+      <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => undo.show(text)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
@@ -441,7 +446,8 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
   )
 }
 
-function FocusSection({ lines }: { lines: FocusLine[] }) {
+/** focus 欄。見出しの ▾ でたたみ、中身(0件の「focusを書く」も)を押すと編集シート。押せる印は付けない */
+function FocusSection({ lines, onOpen }: { lines: FocusLine[]; onOpen: () => void }) {
   const { closed, toggle, bodyRef } = useFold(FOCUS_CLOSED_KEY)
 
   return (
@@ -450,7 +456,7 @@ function FocusSection({ lines }: { lines: FocusLine[] }) {
         <h2 className="heading">focus</h2>
         <Icon name="chevron-down" color="faint" className="chevron" />
       </button>
-      <div className="focus-body" ref={bodyRef}>
+      <div className="focus-body" ref={bodyRef} {...pressable(onOpen)}>
         {closed ? (
           <p className="focus-summary">{lines.length ? focusSummary(lines) : 'focusを書く'}</p>
         ) : (
@@ -459,11 +465,11 @@ function FocusSection({ lines }: { lines: FocusLine[] }) {
             {lines.map((l, i) =>
               l.heading ? (
                 <p key={i} className={`focus-sub${i === 0 ? ' first' : ''}`}>
-                  {l.text}
+                  <InlineMarkdown text={l.text} />
                 </p>
               ) : (
                 <p key={i} className="focus-item">
-                  {l.text}
+                  <InlineMarkdown text={l.text} />
                 </p>
               ),
             )}

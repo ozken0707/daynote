@@ -244,3 +244,21 @@
     padding-left: 40px;
   }
 }
+
+/* focus の行の中の Markdown(太字・斜体・取り消し線・コード・リンク)。字の大きさは行のまま */
+.focus-items strong {
+  font-weight: 500;
+}
+.focus-items code {
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+.focus-items a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}
+.focus-body {
+  cursor: pointer;
+}
