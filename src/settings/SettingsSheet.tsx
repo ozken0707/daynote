@@ -1,0 +1,219 @@
+// 設定シート(Figma「趣味の時間・設定・ログイン 決定版」の設定シート・テーマ一覧シート)。
+// タブの列の一番下の settings から、画面の半分のシートで開く。パソコンは真ん中の小窓で後ろを暗くする。
+// themes の行を押すと、シートの中でテーマ一覧が右から入り、‹ で右へ戻る。保存先は表示だけ(change は今は出さない)。
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { getLoginHint } from '../auth'
+import { logout } from '../app/sync'
+import { DetailSheet } from '../detail/DetailSheet'
+import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
+import { useNow } from '../list/useNow'
+import { logicalDate } from '../model/dates'
+import { AREAS } from '../model/types'
+import type { SyncEngine } from '../sync/engine'
+import { closeTask, deleteRepeat, reopenTask, restoreRepeat, setRepeatPaused, setTaskStatus, tasksOf, themesOf } from '../sync/ops'
+import { MOVE_EASE, MOVE_MS } from '../today/motion'
+import { HalfSheet } from '../ui/HalfSheet'
+import { Icon } from '../ui/Icon'
+import { motionOK } from '../ui/motion'
+import { showNotice } from '../ui/notice'
+import { APPEARANCES, getAppearance, setAppearance, type Appearance } from './appearance'
+import { lastSyncText, logoutKeptText, versionText } from './text'
+import { ThemesPane } from './ThemesPane'
+import './settings.css'
+
+type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
+type Pane = 'main' | 'themes'
+
+const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
+const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
+
+export function SettingsSheet({ open, engine, onClose }: Props) {
+  const [pane, setPane] = useState<Pane>('main')
+  // 開き直したら設定から
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) setPane('main')
+  }
+  const [detailId, setDetailId] = useState<string | null>(null)
+  const closeDetail = useCallback(() => setDetailId(null), [])
+  const [repeatId, setRepeatId] = useState<string | null>(null)
+  const closeRepeat = useCallback(() => setRepeatId(null), [])
+  // 詳細シートを開いている間の Esc は、詳細だけ閉じる
+  const requestClose = useCallback(() => {
+    if (!detailId && !repeatId) onClose()
+  }, [detailId, repeatId, onClose])
+  const now = useNow()
+
+  const stageRef = useRef<HTMLDivElement>(null)
+  const from = useRef<{ pane: Pane; height: number } | null>(null)
+  const [leaving, setLeaving] = useState<Pane | null>(null)
+
+  const go = (next: Pane) => {
+    const half = stageRef.current?.closest<HTMLElement>('.half')
+    from.current = { pane, height: half?.offsetHeight ?? 0 }
+    if (motionOK()) setLeaving(pane)
+    setPane(next)
+  }
+
+  // 入れ替わるとき: テーマ一覧は右から入り、戻るときは右へ出る。シートの高さもなめらかに変わる
+  useLayoutEffect(() => {
+    const f = from.current
+    from.current = null
+    const stage = stageRef.current
+    if (!f) return
+    if (!stage || !motionOK()) {
+      const t = requestAnimationFrame(() => setLeaving(null))
+      return () => cancelAnimationFrame(t)
+    }
+    const half = stage.closest<HTMLElement>('.half')
+    const forward = pane === 'themes'
+    const moving = stage.querySelector<HTMLElement>(forward ? '.st-pane.in' : '.st-pane.out')
+    const anims: Animation[] = []
+    if (moving) {
+      const k = forward ? [{ transform: 'translateX(100%)' }, { transform: 'none' }] : [{ transform: 'none' }, { transform: 'translateX(100%)' }]
+      anims.push(moving.animate(k, { duration: MOVE_MS, easing: MOVE_EASE, fill: 'forwards' }))
+    }
+    if (half) {
+      const to = half.offsetHeight
+      if (to !== f.height) anims.push(half.animate([{ height: `${f.height}px` }, { height: `${to}px` }], { duration: MOVE_MS, easing: MOVE_EASE }))
+    }
+    if (anims[0]) anims[0].onfinish = () => setLeaving(null)
+    else {
+      const t = requestAnimationFrame(() => setLeaving(null))
+      return () => cancelAnimationFrame(t)
+    }
+  }, [pane])
+
+  const today = logicalDate(now)
+  const onStatus = (id: string, status: 'done' | 'dropped') => {
+    const before = tasksOf(engine).find((t) => t.id === id)?.status
+    if (!before) return
+    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
+    if (before === 'todo') {
+      run(closeTask(engine, id, status))
+      showNotice(STATUS_TEXT[status], () => run(reopenTask(engine, id)))
+    } else if (before === status) run(reopenTask(engine, id))
+    else {
+      run(setTaskStatus(engine, id, status))
+      showNotice(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+    }
+  }
+
+  const onRepeatAction = (id: string, action: RepeatAction) => {
+    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
+    if (action === 'resume') run(setRepeatPaused(engine, id, false))
+    else if (action === 'pause') {
+      run(setRepeatPaused(engine, id, true))
+      showNotice(REPEAT_TEXT.pause, () => run(setRepeatPaused(engine, id, false)))
+    } else {
+      const removed = deleteRepeat(engine, id)
+      run(removed)
+      showNotice(REPEAT_TEXT.delete, () => run(removed.then((text) => restoreRepeat(engine, id, text))))
+    }
+  }
+
+  const render = (p: Pane) =>
+    p === 'main' ? (
+      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} />
+    ) : (
+      <ThemesPane engine={engine} onBack={() => go('main')} onClose={onClose} onOpenTask={setDetailId} onOpenRepeat={setRepeatId} />
+    )
+
+  return (
+    <>
+      <HalfSheet open={open} onRequestClose={requestClose} label="settings">
+        <div className="st-stage" ref={stageRef}>
+          {/* 戻るとき: 設定が下にあり、その上をテーマ一覧が右へ出ていく */}
+          <div className={`st-pane${pane === 'themes' && leaving ? ' in' : ''}`} key={pane}>
+            {render(pane)}
+          </div>
+          {leaving && leaving !== pane && (
+            <div className={`st-pane ghost${pane === 'main' ? ' out' : ''}`} aria-hidden inert>
+              {render(leaving)}
+            </div>
+          )}
+        </div>
+      </HalfSheet>
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => showNotice(text)} />
+    </>
+  )
+}
+
+function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: () => void; onThemes: () => void }) {
+  const [appearance, setLocal] = useState<Appearance>(getAppearance)
+  const [busy, setBusy] = useState(false)
+  const now = useNow()
+  const themes = themesOf(engine)
+  const count = AREAS.reduce((n, a) => n + themes[a].length, 0)
+
+  const pick = (a: Appearance) => {
+    setAppearance(a)
+    setLocal(a)
+  }
+  const onLogout = async () => {
+    if (busy) return
+    setBusy(true)
+    const left = await logout()
+    setBusy(false)
+    if (left) showNotice(logoutKeptText(left))
+    else onClose()
+  }
+
+  return (
+    <div className="st">
+      <div className="st-head">
+        <div className="st-title">
+          <Icon name="settings" color="sub" />
+          <p>settings</p>
+        </div>
+        <button className="st-close" aria-label="close" onClick={onClose}>
+          <Icon name="x" color="sub" />
+        </button>
+      </div>
+      <section className="st-group">
+        <p className="st-label">appearance</p>
+        <div className="st-seg" role="radiogroup" aria-label="appearance">
+          {APPEARANCES.map((a) => (
+            <button key={a} role="radio" aria-checked={a === appearance} className={`st-seg-item${a === appearance ? ' on' : ''}`} onClick={() => pick(a)}>
+              {a}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section className="st-group">
+        <p className="st-label">themes</p>
+        <button className="st-row press" onClick={onThemes}>
+          <span className="st-row-text">テーマの名前を変える・消す</span>
+          <span className="st-row-end">
+            <span className="st-count">{count}</span>
+            <Icon name="chevron-right-thin" color="sub" />
+          </span>
+        </button>
+      </section>
+      <section className="st-group">
+        <p className="st-label">storage</p>
+        <div className="st-row">
+          <span className="st-row-text">マイドライブ / daynote</span>
+        </div>
+      </section>
+      <section className="st-group">
+        <p className="st-label">account</p>
+        <div className="st-row">
+          <span className="st-row-text">{getLoginHint() ?? 'Googleアカウント'}</span>
+          <button className="st-action" onClick={onLogout} disabled={busy}>
+            log out
+          </button>
+        </div>
+      </section>
+      <section className="st-group last">
+        <p className="st-label">about</p>
+        <div className="st-about">
+          <p className="st-version">{versionText(__APP_VERSION__)}</p>
+          <p className="st-sync">{lastSyncText(engine.getState().lastSync, now)}</p>
+        </div>
+      </section>
+    </div>
+  )
+}

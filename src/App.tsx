@@ -1,10 +1,12 @@
 // 画面の外枠: 方眼・方眼が光る所・タブを持ち、今日・すべて・メモの画面を入れ替える。#sync で同期を確かめる仮の画面を開く。
-// 設定はまだ無いので、そのタブは押しても何もしない。
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+// 一番下の settings は、どの画面の上にも設定シート(半分)を開く。
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import AllScreen from './all/AllScreen'
 import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
+import { engine } from './app/sync'
+import { SettingsSheet } from './settings/SettingsSheet'
 import type { DateStr } from './model/types'
 import { TABS, type Tab } from './list/tabOrder'
 import './list/list.css'
@@ -26,6 +28,8 @@ function Shell() {
   const [picked, setPicked] = useState<DateStr | null>(null)
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const gridRef = useRef<HTMLDivElement>(null)
   const prevTab = useRef<Tab>(tab)
 
@@ -83,7 +87,7 @@ function Shell() {
     <div className="screen">
       <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
-      <Tabs current={tab} onPick={pick} />
+      <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
       {tab === 'today' ? (
         <TodayScreen picked={picked} onPick={setPicked} />
       ) : tab === 'all' ? (
@@ -91,6 +95,7 @@ function Shell() {
       ) : (
         <MemoScreen focusSeq={memoFocus} />
       )}
+      <SettingsSheet open={settingsOpen} engine={engine} onClose={closeSettings} />
     </div>
   )
 }

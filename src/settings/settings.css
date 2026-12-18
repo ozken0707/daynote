@@ -1,0 +1,241 @@
+/* 設定シートとテーマ一覧。値は Figma「趣味の時間・設定・ログイン 決定版」の設定シート・テーマ一覧シートから */
+
+/* 入れ替わる所。横にすべる中身はシートの端で切る(シートの左右の余白ごと) */
+.st-stage {
+  position: relative;
+  margin: 0 -20px;
+  padding: 0 20px;
+  overflow: hidden;
+}
+.st-pane {
+  background: var(--bg);
+}
+/* 入ってくるテーマ一覧は、下に残る設定より上 */
+.st-pane.in {
+  position: relative;
+  z-index: 2;
+}
+.st-pane.ghost {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  left: 20px;
+  right: 20px;
+  pointer-events: none;
+}
+.st-pane.ghost.out {
+  z-index: 3;
+}
+
+.st {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.st-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.st-head.themes {
+  gap: 4px;
+}
+.st-title {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 300 14px/18px var(--font-mono);
+  letter-spacing: -0.1px;
+  color: var(--sub);
+  white-space: nowrap;
+}
+.st-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* ‹ は左に寄せる(幅30、押せる高さ44) */
+.st-back {
+  flex-shrink: 0;
+  width: 30px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+/* 項目の段: 上に小さい見出し、下に線 */
+.st-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+.st-group.last {
+  border-bottom: 0;
+}
+.st-label {
+  font: 400 10px/13px var(--font-ja);
+  color: var(--sub);
+}
+/* 見た目の切り替え: 選んでいるものは濃い枠と字 */
+.st-seg {
+  display: flex;
+  gap: 6px;
+}
+.st-seg-item {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font: 400 12px/16px var(--font-mono);
+  color: var(--sub);
+}
+.st-seg-item.on {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.st-row {
+  width: 100%;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+}
+.st-row-text {
+  flex: 1 0 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 14px/20px var(--font-ja);
+  color: var(--ink);
+}
+.st-row-end,
+.st-action {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding-left: 8px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font: 400 12px/16px var(--font-mono);
+  color: var(--sub);
+  white-space: nowrap;
+}
+.st-about {
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+.st-version {
+  font: 400 12px/16px var(--font-mono);
+  color: var(--ink);
+}
+.st-sync {
+  font: 400 10px/13px var(--font-ja);
+  color: var(--sub);
+}
+
+/* ---- テーマ一覧 ---- */
+.tm-list {
+  display: flex;
+  flex-direction: column;
+}
+/* エリアの見出し。open は件数の上にそろえる(× の幅44だけ右をあける) */
+.tm-area-head {
+  display: flex;
+  justify-content: space-between;
+  padding: 16px 44px 4px 0;
+  font: 400 10px/13px var(--font-ja);
+  color: var(--sub);
+  white-space: nowrap;
+}
+.tm-open {
+  font-family: var(--font-mono);
+  letter-spacing: 0.2px;
+}
+.tm-item {
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+.tm-row {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tm-name,
+.tm-input {
+  flex: 1 0 0;
+  min-width: 0;
+  font: 400 14px/20px var(--font-ja);
+  color: var(--ink);
+}
+.tm-name {
+  align-self: stretch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+/* その場で直す欄: 字の位置は変えず、下に線だけ出す */
+.tm-input {
+  padding: 4px 0 3px;
+  margin: 0;
+  border: 0;
+  border-bottom: 1px solid var(--ink);
+  border-radius: 0;
+  outline: none;
+  background: none;
+}
+.tm-count {
+  flex-shrink: 0;
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+.tm-remove {
+  flex-shrink: 0;
+  width: 36px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 残りのタスク: 説明と、左に線のあるタスク名(押すと詳細シート) */
+.tm-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+.tm-left-note {
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+.tm-task {
+  width: 100%;
+  padding: 9px 0 9px 10px;
+  border-left: 2px solid var(--line);
+  text-align: left;
+  font: 400 12px/20px var(--font-ja);
+  color: var(--ink);
+}
+.tm-empty {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  font: 400 14px/20px var(--font-ja);
+  color: var(--faint);
+}

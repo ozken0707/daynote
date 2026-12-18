@@ -11,6 +11,8 @@ export class FakeDrive implements Remote {
   reads = 0
   expired = false
   offline = false
+  /** 書き込みがあと何回できるか(途中で電波が切れたときを試す) */
+  writesLeft = Infinity
 
   private tick() {
     this.clock += 1000
@@ -19,6 +21,11 @@ export class FakeDrive implements Remote {
   private guard() {
     if (this.offline) throw new Error('Failed to fetch')
     if (this.expired) throw new TokenExpiredError()
+  }
+  private guardWrite() {
+    this.guard()
+    if (this.writesLeft <= 0) throw new Error('Failed to fetch')
+    this.writesLeft--
   }
   private out(i: Item): RemoteFile {
     return { id: i.id, name: i.name, modifiedTime: new Date(i.modified).toISOString(), folder: i.folder }
@@ -47,11 +54,11 @@ export class FakeDrive implements Remote {
     return this.items.get(fileId)!.text
   }
   async create(parentId: string, name: string, text: string) {
-    this.guard()
+    this.guardWrite()
     return this.out(this.add(name, parentId, false, text))
   }
   async update(fileId: string, _name: string, text: string, move?: { from: string; to: string }) {
-    this.guard()
+    this.guardWrite()
     const i = this.items.get(fileId)
     if (!i || i.trashed) throw new Error('Drive 404: not found')
     i.text = text
@@ -82,6 +89,16 @@ export class FakeDrive implements Remote {
     const i = this.find(path)!
     i.text = text
     i.modified = this.tick()
+  }
+  /** ほかの道具で、フォルダごと置いた(なければ作る) */
+  put(path: string, text: string) {
+    let parent = [...this.items.values()].find((i) => i.folder && i.parent === 'root' && i.name === 'daynote' && !i.trashed)!.id
+    const parts = path.split('/')
+    for (const name of parts.slice(0, -1)) {
+      const hit = [...this.items.values()].find((i) => i.folder && i.parent === parent && i.name === name && !i.trashed)
+      parent = (hit ?? this.add(name, parent, true)).id
+    }
+    this.add(parts[parts.length - 1], parent, false, text)
   }
   restore(fileId: string) {
     this.items.get(fileId)!.trashed = false

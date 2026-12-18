@@ -1,0 +1,171 @@
+// テーマ一覧(設定の themes から)。エリアごとに名前・未完了の件数・× を並べる。
+// 名前を押すとその場で直せる。未完了のタスクか止めていない繰り返しが残っているテーマの × は、その行の下に残りを開く
+// (タスクは詳細シート、繰り返しは繰り返しの詳細を開く)。件数はタスクと繰り返しを足したもの。
+// 残りがないテーマは確認なしで消え、「元に戻す」を5秒出す。
+import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { isCommitEnter } from '../add/form'
+import { AREAS, type Area } from '../model/types'
+import type { SyncEngine } from '../sync/engine'
+import { activeRepeatsOfTheme, deleteTheme, openTasksOfTheme, renameTheme, restoreTheme, themesOf } from '../sync/ops'
+import { MOVE_EASE, MOVE_MS } from '../today/motion'
+import { Fold } from '../ui/Fold'
+import { Icon } from '../ui/Icon'
+import { fadeOutGhost, motionOK } from '../ui/motion'
+import { showNotice } from '../ui/notice'
+import { cannotDeleteText, RENAME_KEPT, THEME_DELETED } from './text'
+
+type Props = {
+  engine: SyncEngine
+  onBack: () => void
+  onClose: () => void
+  onOpenTask: (id: string) => void
+  onOpenRepeat: (id: string) => void
+}
+
+const rowKey = (area: Area, name: string) => `${area}:${name}`
+
+export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }: Props) {
+  const themes = themesOf(engine)
+  const [editing, setEditing] = useState<string | null>(null)
+  const [opened, setOpened] = useState<string | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const push = () => engine.push().catch((e) => console.error(e))
+
+  // 消した行の下の行は、上へすべって詰まる
+  const tops = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const els = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-key]') ?? [])]
+    const next = new Map<string, number>()
+    for (const el of els) {
+      const key = el.dataset.key!
+      next.set(key, el.offsetTop)
+      const before = tops.current.get(key)
+      if (before !== undefined && before !== el.offsetTop && motionOK()) {
+        el.animate([{ transform: `translateY(${before - el.offsetTop}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE })
+      }
+    }
+    tops.current = next
+  })
+
+  const commit = async (area: Area, from: string, name: string) => {
+    setEditing(null)
+    const r = await renameTheme(engine, area, from, name)
+    if (r === 'ok') push()
+    else if (RENAME_KEPT[r]) showNotice(RENAME_KEPT[r]!)
+  }
+
+  const remove = async (area: Area, name: string) => {
+    const key = rowKey(area, name)
+    if (openTasksOfTheme(engine, area, name).length || activeRepeatsOfTheme(engine, area, name).length) {
+      setOpened((o) => (o === key ? null : key))
+      return
+    }
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+    if (el) fadeOutGhost(el)
+    const index = await deleteTheme(engine, area, name)
+    if (index === null) return
+    push()
+    showNotice(THEME_DELETED, () => restoreTheme(engine, area, name, index).then(push))
+  }
+
+  return (
+    <div className="st">
+      <div className="st-head themes">
+        <button className="st-back" aria-label="back" onClick={onBack}>
+          <Icon name="back" color="sub" />
+        </button>
+        <div className="st-title">
+          <p>themes</p>
+        </div>
+        <button className="st-close" aria-label="close" onClick={onClose}>
+          <Icon name="x" color="sub" />
+        </button>
+      </div>
+      <div className="tm-list" ref={listRef}>
+        {AREAS.map((area, ai) => (
+          <div key={area} className="tm-area">
+            <div className="tm-area-head">
+              <p>{area}</p>
+              {ai === 0 && <p className="tm-open">open</p>}
+            </div>
+            {themes[area].length === 0 && <p className="tm-empty">まだありません</p>}
+            {themes[area].map((name) => {
+              const key = rowKey(area, name)
+              const tasks = openTasksOfTheme(engine, area, name)
+              const repeats = activeRepeatsOfTheme(engine, area, name)
+              const count = tasks.length + repeats.length
+              const isOpen = opened === key && count > 0
+              return (
+                <div key={key} data-key={key} className={`tm-item${isOpen ? ' open' : ''}`}>
+                  <div className="tm-row">
+                    {editing === key ? (
+                      <NameInput name={name} onDone={(v) => commit(area, name, v)} onCancel={() => setEditing(null)} />
+                    ) : (
+                      <button className="tm-name" onClick={() => setEditing(key)}>
+                        {name}
+                      </button>
+                    )}
+                    {count > 0 && <span className="tm-count">{count}</span>}
+                    <button className="tm-remove" aria-label={`${name} を消す`} aria-expanded={count ? isOpen : undefined} onClick={() => remove(area, name)}>
+                      <Icon name="x-small" color="faint" />
+                    </button>
+                  </div>
+                  <Fold open={isOpen}>
+                    <div className="tm-left">
+                      <p className="tm-left-note">{cannotDeleteText(tasks.length, repeats.length)}</p>
+                      {tasks.map((t) => (
+                        <button key={t.id} className="tm-task" onClick={() => onOpenTask(t.id)}>
+                          {t.title}
+                        </button>
+                      ))}
+                      {repeats.map((r) => (
+                        <button key={r.id} className="tm-task" onClick={() => onOpenRepeat(r.id)}>
+                          {r.title}
+                        </button>
+                      ))}
+                    </div>
+                  </Fold>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/** 名前をその場で直す欄。Enter か外を押すと決まり、Esc で前のまま。日本語の変換を確定する Enter では決めない */
+function NameInput({ name, onDone, onCancel }: { name: string; onDone: (v: string) => void; onCancel: () => void }) {
+  const [value, setValue] = useState(name)
+  const done = useRef(false)
+  const finish = (v: string | null) => {
+    if (done.current) return
+    done.current = true
+    if (v === null) onCancel()
+    else onDone(v)
+  }
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (isCommitEnter(e)) {
+      e.preventDefault()
+      finish(value)
+    } else if (e.key === 'Escape') {
+      // シートは閉じず、直すのだけやめる
+      e.stopPropagation()
+      finish(null)
+    }
+  }
+  return (
+    <input
+      className="tm-input"
+      value={value}
+      autoFocus
+      aria-label="テーマの名前"
+      enterKeyHint="done"
+      onChange={(e) => setValue(e.target.value)}
+      onKeyDown={onKeyDown}
+      onBlur={() => finish(value)}
+      onFocus={(e) => e.currentTarget.select()}
+    />
+  )
+}

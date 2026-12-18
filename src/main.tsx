@@ -7,6 +7,9 @@ import './styles/tokens.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
+import { startAppearance } from './settings/appearance'
+
+startAppearance()
 
 // iOS の Safari は、触れたときの処理がどこかに無いと :active(押している間)を出さない
 document.addEventListener('touchstart', () => {}, { passive: true })

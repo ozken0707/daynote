@@ -1,6 +1,6 @@
 // アプリ全体で1つの同期と、起動・戻ってきたときのつなぎ方(仕様書「形と同期」)。
 import { useEffect, useReducer, useState } from 'react'
-import { ensureFresh, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
+import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
 import { driveRemote, getUserEmail } from '../drive'
 import { SyncEngine } from '../sync/engine'
 import { IdbStore } from '../sync/store'
@@ -60,6 +60,22 @@ export async function loginAndSync() {
   } catch (e) {
     log(`ログインできませんでした: ${(e as Error).message}`)
   }
+}
+
+/**
+ * log out。送っていない変更があれば先に送ってみて、送れなければログアウトしない(変更が消えないように)。
+ * 返すのは送れずに残った数(0 ならログアウトした)。ログアウトすると端末の写しも消し、ログイン画面に戻る
+ */
+export async function logout(): Promise<number> {
+  if (engine.pendingCount()) await engine.push()
+  const left = engine.pendingCount()
+  if (left) return left
+  dropToken()
+  forgetLoginHint()
+  await engine.reset()
+  log('ログアウトしました')
+  setNeedLogin(true)
+  return 0
 }
 
 let started = false

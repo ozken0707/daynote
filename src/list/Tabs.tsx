@@ -7,9 +7,9 @@ import { TABS, type Tab } from './tabOrder'
 
 const PC_QUERY = '(min-width: 900px)'
 
-type Props = { current: Tab; onPick: (t: Tab) => void }
+type Props = { current: Tab; onPick: (t: Tab) => void; onSettings: () => void }
 
-export function Tabs({ current, onPick }: Props) {
+export function Tabs({ current, onPick, onSettings }: Props) {
   const navRef = useRef<HTMLElement>(null)
   const markRef = useRef<HTMLSpanElement>(null)
   const placed = useRef(false)
@@ -52,7 +52,7 @@ export function Tabs({ current, onPick }: Props) {
       ))}
       <span className="tab-mark" ref={markRef} aria-hidden />
       <span className="tabs-spacer" />
-      <button className="tab" aria-label="settings" data-tip="settings">
+      <button className="tab" aria-label="settings" data-tip="settings" onClick={onSettings}>
         <Icon name="settings" color="sub" />
       </button>
     </nav>

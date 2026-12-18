@@ -4,10 +4,12 @@
 // - 送れていない変更は端末に持ち、つながったら送る
 import { TokenExpiredError } from '../auth'
 import { doneMonthsToLoad } from '../model/dates'
+import type { Area } from '../model/types'
 import { ParseError } from '../model/frontmatter'
 import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind, type RemoteRef } from './docs'
 import type { Remote, RemoteFile } from './remote'
 import { resolve } from './resolve'
+import { replaceThemeLine } from './themeLine'
 import type { DocStore } from './store'
 
 const ROOT_NAME = 'daynote'
@@ -26,6 +28,23 @@ export type SyncState = {
 
 export type Change = { key: string; kind: DocKind; text: string | null }
 
+/**
+ * テーマの名前の変え途中(端末に持つ)。tasks/・done/・repeats/ のファイルを全部送り終えてから themes.yaml を送る。
+ * 途中で切れたり失敗したりしても、次の同期で続きから進める(themes.yaml が新しい名前なら、ファイルは全部新しい名前)。
+ * 書き換えるのは theme の行だけ。送る前にドライブの最新を読み、もう1台が後から直していたら、その中身の theme の行を差し替えて送る
+ */
+export type ThemeRename = {
+  area: Area
+  from: string
+  to: string
+  /** 書き換えた手元のファイル(これが全部送れたら終わり) */
+  keys: string[]
+  /** 名前を変えたときに作った中身(手元でそのあと直していなければ、送る前にドライブの最新へ差し替え直せる) */
+  produced: Record<string, string>
+  /** 手元に持っていない done/ の月のうち、書き換え終えた月 */
+  doneMonths: string[]
+}
+
 type Options = {
   now?: () => Date
   log?: (msg: string) => void
@@ -37,6 +56,7 @@ export class SyncEngine {
   private folders: Record<string, string> = {}
   private state: SyncState = { syncing: false, unreadable: [] }
   private listeners = new Set<() => void>()
+  private rename: ThemeRename | null = null
   private replacedListeners = new Set<(kind: 'focus' | 'themes') => void>()
   private queue: Promise<unknown> = Promise.resolve()
   private now: () => Date
@@ -58,6 +78,8 @@ export class SyncEngine {
     this.folders = (await this.store.getMeta<Record<string, string>>('folders')) ?? {}
     this.state.lastSync = await this.store.getMeta<string>('lastSync')
     this.state.unreadable = (await this.store.getMeta<Unreadable[]>('unreadable')) ?? []
+    this.rename = (await this.store.getMeta<ThemeRename>('themeRename')) ?? null
+    if (this.rename) this.rename.produced ??= {}
     this.emit()
   }
 
@@ -116,12 +138,123 @@ export class SyncEngine {
     this.emit()
   }
 
+  /**
+   * 端末の写し・目次・覚え書きを全部消す(ログアウトしたとき)。送っていない変更も消えるので、呼ぶ側で先に送り終えておく。
+   * 送っている途中のものがあれば、それが終わってから消す
+   */
+  reset(): Promise<void> {
+    const run = this.queue.then(async () => {
+      this.docs.clear()
+      this.folders = {}
+      this.rename = null
+      this.state = { syncing: false, unreadable: [] }
+      await this.store.clear()
+      this.emit()
+    })
+    this.queue = run.catch(() => {})
+    return run
+  }
+
+  /** テーマの名前の変え途中なら、その中身 */
+  pendingRename(): ThemeRename | null {
+    return this.rename
+  }
+
+  /**
+   * テーマの名前を変える。手元はすぐ全部新しい名前にし、送るのは push() / sync()。
+   * themes.yaml は、ほかのファイルを全部送り終えるまで送らない
+   */
+  async renameTheme(area: Area, from: string, to: string, themesText: string) {
+    this.rename = { area, from, to, keys: [], produced: {}, doneMonths: [] }
+    const changes = this.renameChanges()
+    this.rename.keys = changes.map((c) => c.key)
+    for (const c of changes) this.rename.produced[c.key] = c.text!
+    await this.store.setMeta('themeRename', this.rename)
+    await this.edit([...changes, { key: 'themes', kind: 'themes', text: themesText }])
+  }
+
+  /** 手元のファイルのうち、前の名前のままのものを書き換える中身 */
+  private renameChanges(): Change[] {
+    const out: Change[] = []
+    for (const d of this.liveDocs()) {
+      const text = this.renamed(d.kind, d.text!)
+      if (text !== null) out.push({ key: d.key, kind: d.kind, text })
+    }
+    return out
+  }
+
+  /** 前の名前のテーマなら theme の行だけ新しい名前にした中身。違えば・読めなければ null */
+  private renamed(kind: DocKind, text: string): string | null {
+    const r = this.rename
+    if (!r || (kind !== 'task' && kind !== 'repeat')) return null
+    return replaceThemeLine(text, r.area, r.from, r.to)
+  }
+
+  /**
+   * 名前を変えたファイルを送る前に、ドライブの最新を読む。もう1台が後から直していたら、その中身を元に theme の行だけ差し替える
+   * (手元でもそのあと直していたら、ふだんの合わせ方で合わせてから差し替える)。送らなくてよくなったら false
+   */
+  private async refreshRenamed(doc: Doc): Promise<boolean> {
+    const r = this.rename
+    if (!r || !doc.remote || doc.text === null || !(doc.key in r.produced)) return true
+    const latest = await this.remote.read(doc.remote.fileId)
+    if (latest === doc.base) return true // 前に合わせたときから変わっていない
+    const mine = doc.text === r.produced[doc.key] ? latest : (resolve(doc, latest, doc.remote.modifiedTime) ?? latest)
+    const next = this.renamed(doc.kind, mine) ?? mine
+    doc.text = next
+    doc.base = latest
+    r.produced[doc.key] = next
+    await this.store.setMeta('themeRename', r)
+    if (next === latest) {
+      doc.dirty = false
+      await this.store.put([doc])
+      return false
+    }
+    return true
+  }
+
+  /** 名前の変え途中で、もう1台から前の名前のファイルが来たら、それも書き換える */
+  private async reapplyRename() {
+    const r = this.rename
+    if (!r) return
+    const changes = this.renameChanges()
+    if (!changes.length) return
+    r.keys = [...new Set([...r.keys, ...changes.map((c) => c.key)])]
+    for (const c of changes) r.produced[c.key] = c.text!
+    await this.store.setMeta('themeRename', r)
+    await this.edit(changes)
+  }
+
+  /** 手元に持っていない done/ の月も書き換え、全部送れていたら themes.yaml を送れるようにする */
+  private async finishRename(): Promise<boolean> {
+    const r = this.rename
+    if (!r) return false
+    if (r.keys.some((k) => this.docs.get(k)?.dirty)) return false
+    const loaded = new Set(doneMonthsToLoad(this.now()))
+    for (const [path, id] of Object.entries(this.folders)) {
+      const m = /^done\/(\d{4}-\d{2})$/.exec(path)
+      if (!m || loaded.has(m[1]) || r.doneMonths.includes(m[1])) continue
+      for (const f of await this.remote.list(id)) {
+        if (f.folder || !f.name.endsWith('.md')) continue
+        const text = this.renamed('task', await this.remote.read(f.id))
+        if (text !== null) await this.remote.update(f.id, f.name, text)
+      }
+      r.doneMonths.push(m[1])
+      await this.store.setMeta('themeRename', r)
+    }
+    this.rename = null
+    await this.store.setMeta('themeRename', null)
+    this.log(`テーマの名前を変え終えました: ${r.from} → ${r.to}`)
+    return true
+  }
+
   // ---- ドライブと合わせる ----
 
   /** 一覧を取り、変わったものを読み、送れていない変更を送る。トークンは呼ぶ側で用意する */
   sync(): Promise<void> {
     return this.serial(async () => {
       await this.pull()
+      await this.reapplyRename()
       await this.pushInner()
     })
   }
@@ -312,13 +445,15 @@ export class SyncEngine {
     return f.id
   }
 
-  private async pushInner() {
+  private async pushInner(): Promise<void> {
     if (!('' in this.folders)) return // まだ一度も一覧を取っていない
     const blocked = new Set(this.state.unreadable.map((u) => u.path))
     let sent = 0
     for (const doc of [...this.docs.values()]) {
       if (!doc.dirty) continue
+      if (doc.key === 'themes' && this.rename) continue // 名前の変え途中は、ほかを送り終えてから
       if (doc.remote && blocked.has(doc.remote.path)) continue // 読めないファイルは上書きしない
+      if (!(await this.refreshRenamed(doc))) continue
       if (doc.text === null) {
         if (doc.remote) await this.remote.trash(doc.remote.fileId)
         this.docs.delete(doc.key)
@@ -350,6 +485,7 @@ export class SyncEngine {
       sent++
       this.emit()
     }
+    if (await this.finishRename()) return this.pushInner()
     const at = this.now().toISOString()
     this.state = { ...this.state, lastSync: at }
     await this.store.setMeta('lastSync', at)

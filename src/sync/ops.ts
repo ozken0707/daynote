@@ -129,6 +129,61 @@ export async function addTheme(engine: SyncEngine, area: Area, name: string): Pr
   return n
 }
 
+export type ThemeNameResult = 'ok' | 'same' | 'empty' | 'taken'
+
+/**
+ * テーマの名前を変える。空・同じエリアにある名前なら変えない(呼ぶ側で帯に理由を出す)。
+ * 未完了・終わったタスクと繰り返しのテーマ名も全部変える。送る順は engine.renameTheme を見る
+ */
+export async function renameTheme(engine: SyncEngine, area: Area, from: string, name: string): Promise<ThemeNameResult> {
+  const to = name.trim()
+  if (to === from) return 'same'
+  if (!to) return 'empty'
+  const themes = themesOf(engine)
+  if (themes[area].includes(to)) return 'taken'
+  const i = themes[area].indexOf(from)
+  if (i < 0) return 'same'
+  const list = [...themes[area]]
+  list[i] = to
+  await engine.renameTheme(area, from, to, serializeThemes({ ...themes, [area]: list }))
+  return 'ok'
+}
+
+/** そのテーマの未完了のタスク(子も含む)。残っていると消せない */
+export function openTasksOfTheme(engine: SyncEngine, area: Area, name: string): Task[] {
+  return tasksOf(engine).filter((t) => t.status === 'todo' && t.area === area && t.theme === name)
+}
+
+/**
+ * そのテーマの止めていない繰り返し(hobbies も含む)。残っていると消せない(消した名前のまま新しいタスクが作られ続けるため)。
+ * 止めた(pause)ものは数えない
+ */
+export function activeRepeatsOfTheme(engine: SyncEngine, area: Area, name: string): Repeat[] {
+  return repeatsOf(engine).filter((r) => !r.paused && r.area === area && r.theme === name)
+}
+
+/**
+ * テーマを消す。未完了のタスクか止めていない繰り返しが残っていたら消さずに null。消したら元に戻すための並びの位置を返す。
+ * 終わったタスクと止めた繰り返しのテーマ名は文字のまま残す
+ */
+export async function deleteTheme(engine: SyncEngine, area: Area, name: string): Promise<number | null> {
+  if (openTasksOfTheme(engine, area, name).length || activeRepeatsOfTheme(engine, area, name).length) return null
+  const themes = themesOf(engine)
+  const i = themes[area].indexOf(name)
+  if (i < 0) return null
+  await engine.edit([{ key: 'themes', kind: 'themes', text: serializeThemes({ ...themes, [area]: themes[area].filter((x) => x !== name) }) }])
+  return i
+}
+
+/** 消したテーマを元の位置に戻す(その間に同じ名前ができていれば何もしない) */
+export async function restoreTheme(engine: SyncEngine, area: Area, name: string, index: number) {
+  const themes = themesOf(engine)
+  if (themes[area].includes(name)) return
+  const list = [...themes[area]]
+  list.splice(Math.min(index, list.length), 0, name)
+  await engine.edit([{ key: 'themes', kind: 'themes', text: serializeThemes({ ...themes, [area]: list }) }])
+}
+
 function getTask(engine: SyncEngine, id: string): Task {
   const d = engine.getDoc(`task:${id}`)
   if (!d?.text) throw new Error(`タスクがありません: ${id}`)

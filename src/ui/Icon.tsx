@@ -26,6 +26,8 @@ import memo from '../assets/icons/memo.svg'
 import plus from '../assets/icons/plus.svg'
 import settings from '../assets/icons/settings.svg'
 import today from '../assets/icons/today.svg'
+import back from '../assets/icons/back.svg'
+import chevronRightThin from '../assets/icons/chevron-right-thin.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
 const ICONS = {
@@ -59,6 +61,9 @@ const ICONS = {
   // focus 編集シート・趣味の時間(取り消し)
   grip: { src: grip, size: 18 },
   'x-small': { src: xSmall, size: 16 },
+  // 設定シート・テーマ一覧
+  back: { src: back, size: 18 },
+  'chevron-right-thin': { src: chevronRightThin, size: 14 },
 } as const
 
 export type IconName = keyof typeof ICONS

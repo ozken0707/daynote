@@ -8,6 +8,8 @@ export interface DocStore {
   remove(keys: string[]): Promise<void>
   getMeta<T>(key: string): Promise<T | undefined>
   setMeta(key: string, value: unknown): Promise<void>
+  /** 全部消す(ログアウトしたとき) */
+  clear(): Promise<void>
 }
 
 export class IdbStore implements DocStore {
@@ -39,6 +41,10 @@ export class IdbStore implements DocStore {
   async setMeta(key: string, value: unknown) {
     await (await this.db).put('meta', value, key)
   }
+  async clear() {
+    const db = await this.db
+    await Promise.all([db.clear('docs'), db.clear('meta')])
+  }
 }
 
 export class MemoryStore implements DocStore {
@@ -58,5 +64,9 @@ export class MemoryStore implements DocStore {
   }
   async setMeta(key: string, value: unknown) {
     this.meta.set(key, structuredClone(value))
+  }
+  async clear() {
+    this.docs.clear()
+    this.meta.clear()
   }
 }

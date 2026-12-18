@@ -17,22 +17,22 @@
   --grid-size: 24px;
   /* 押している間だけ薄くする濃さ(仮) */
   --press-opacity: 0.6;
-  color-scheme: light dark;
+  color-scheme: light;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f0f0f;
-    --ink: #ededed;
-    --sub: #8c8c8c;
-    --faint: #555555;
-    --line: #262626;
-    --grid: #ededed0d;
-    --onink: #0f0f0f;
-    --accent: #7ea6dc;
-    --accent-on-ink: #2f5f9e;
-    --warn: #f0a23b;
-  }
+/* 見た目(auto・light・dark)は端末ごと。auto は端末の設定に合わせる(src/settings/appearance.ts が data-scheme を付ける) */
+:root[data-scheme='dark'] {
+  color-scheme: dark;
+  --bg: #0f0f0f;
+  --ink: #ededed;
+  --sub: #8c8c8c;
+  --faint: #555555;
+  --line: #262626;
+  --grid: #ededed0d;
+  --onink: #0f0f0f;
+  --accent: #7ea6dc;
+  --accent-on-ink: #2f5f9e;
+  --warn: #f0a23b;
 }
 
 *,

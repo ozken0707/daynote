@@ -11,8 +11,8 @@ export function useUndo() {
   const show = useCallback((text: string, undo?: () => void) => setItem({ id: ++seq.current, text, undo }), [])
   // 帯の時計が描き直しのたびに戻らないよう、同じ関数を渡す
   const clear = useCallback(() => setItem(null), [])
-  // 画面をまたぐ知らせ(同期で置き換わったときなど)も同じ帯に出す。元に戻すは付けない
-  useEffect(() => onNotice((text) => show(text)), [show])
+  // 画面をまたぐ知らせ(同期で置き換わったとき・設定の中で消したときなど)も同じ帯に出す
+  useEffect(() => onNotice((text, undo) => show(text, undo)), [show])
   return { item, show, clear }
 }
 

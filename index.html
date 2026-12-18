@@ -4,6 +4,14 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>daynote</title>
+    <script>
+      // 見た目(端末ごと)を描く前に決める。中身は src/settings/appearance.ts と同じ
+      try {
+        var a = localStorage.getItem('daynote.appearance')
+        var dark = a === 'dark' || (a !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches)
+        document.documentElement.dataset.scheme = dark ? 'dark' : 'light'
+      } catch (e) {}
+    </script>
     <script src="https://accounts.google.com/gsi/client" async></script>
   </head>
   <body>

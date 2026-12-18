@@ -85,10 +85,8 @@
   z-index: 2;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.1);
 }
-@media (prefers-color-scheme: dark) {
-  .fs-row.dragging {
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
-  }
+:root[data-scheme='dark'] .fs-row.dragging {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
 }
 /* つまみ(32×22)と × (40×22)。押せる範囲は行の高さまで広げる */
 .fs-grip,

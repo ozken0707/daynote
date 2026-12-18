@@ -118,6 +118,12 @@ export function currentToken(): string {
   throw new TokenExpiredError()
 }
 
+/** ログアウト: 手元のトークンを捨てる(Google 側の許可は取り消さないので、次のログインで許可をもう一度聞かれない) */
+export function dropToken() {
+  accessToken = null
+  expiresAt = 0
+}
+
 export function markExpired() {
   expiresAt = 0
 }
