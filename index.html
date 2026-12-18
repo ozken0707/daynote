@@ -4,6 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>daynote</title>
+    <!-- アプリアイコン(仕様書「アプリアイコン」、原本は design/app-icon と Figma「アプリアイコン」)。リンクの頭はビルドで公開先の /daynote/ になる -->
+    <link rel="icon" type="image/png" sizes="32x32" href="%BASE_URL%icons/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="%BASE_URL%icons/favicon-16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="%BASE_URL%icons/apple-touch-icon.png" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
     <script>
       // 見た目(端末ごと)を描く前に決める。中身は src/settings/appearance.ts と同じ
       try {
