@@ -2,7 +2,8 @@
 import { useEffect, useReducer, useState } from 'react'
 import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
 import { driveRemote, getUserEmail } from '../drive'
-import { SyncEngine } from '../sync/engine'
+import { classifyError, SyncEngine } from '../sync/engine'
+import { bandOf, DRIVE_RETRIES, FIX_FAILED, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT } from '../sync/replaced'
@@ -20,6 +21,19 @@ export const engine = new SyncEngine(new IdbStore(), driveRemote, { log })
 engine.onReplaced((kind) => showNotice(REPLACED_TEXT[kind]))
 
 let needLogin = false
+/** 端末の写しを読み終えた */
+let initDone = false
+/** ドライブから最初に読み終えた(写しが無いときは、それまで読み込み中の画面) */
+let firstSyncDone = false
+/** 起動したときに電波がなく、トークンを取りに行けなかった(つながったら取りに行く) */
+let deferredConnect = false
+let online = typeof navigator === 'undefined' ? true : navigator.onLine
+/** 電波が戻ったあと、送り終えるまで電波なしの帯を残す */
+let reconnecting = false
+/** 待てば直りそうなドライブの失敗が続いた回数 */
+let driveFails = 0
+let retryTimer: ReturnType<typeof setTimeout> | undefined
+let fixing = false
 /** 写しを読み終えたら 1。ログインして読み終えるたびに増える(開いたときの動きをもう一度出す) */
 let introSeq = 0
 const loginListeners = new Set<() => void>()
@@ -27,9 +41,50 @@ function bumpIntro() {
   introSeq++
   loginListeners.forEach((fn) => fn())
 }
+function notify() {
+  loginListeners.forEach((fn) => fn())
+}
 function setNeedLogin(v: boolean) {
   needLogin = v
-  loginListeners.forEach((fn) => fn())
+  notify()
+}
+
+/** 電波がないときの失敗か(トークンを取りに行けなかったときなど) */
+function looksOffline(e: unknown) {
+  return !navigator.onLine || classifyError(e).kind === 'network' || /Google Identity Services を読み込めません/.test((e as Error)?.message ?? '')
+}
+
+/** 同期を1回終えたあとに、帯のための覚え書きを進める。待てば直りそうな失敗は、少し待って黙ってやり直す */
+function afterSync() {
+  const f = engine.getState().failure
+  clearTimeout(retryTimer)
+  if (f?.kind !== 'network') reconnecting = false
+  const next = nextDriveFails(driveFails, f)
+  driveFails = next.fails
+  if (next.delay) {
+    log(`ドライブが受け付けないので、${next.delay / 1000}秒後にやり直します`)
+    retryTimer = setTimeout(() => engine.sync(), next.delay)
+  }
+  notify()
+}
+
+// どの画面から送ったときも(engine.push())、1回終えるたびに覚え書きを進める
+let wasSyncing = false
+engine.subscribe(() => {
+  const now = engine.getState().syncing
+  if (wasSyncing && !now) afterSync()
+  wasSyncing = now
+})
+
+/** 写しが1つもないときの最初の読み込みを終えた(電波がなくて読めなかったときは、つながるまで読み込み中のまま) */
+function markFirstSync() {
+  if (firstSyncDone || engine.getState().failure?.kind === 'network') return
+  firstSyncDone = true
+  if (!hasCopy()) bumpIntro()
+}
+
+function hasCopy() {
+  return engine.indexCount() > 0 || engine.liveDocs().length > 0
 }
 
 /** 起動したとき・戻ってきたときだけ、トークンを取り直して同期する */
@@ -38,16 +93,30 @@ export async function connectAndSync(reason: string) {
     setNeedLogin(true)
     return
   }
+  // 電波がなければトークンを取りに行かない(写しのまま使い、つながったら取りに行く)
+  if (!navigator.onLine) {
+    log(`${reason}: 電波がないので、写しのまま使います`)
+    deferredConnect = true
+    notify()
+    return
+  }
   log(`${reason}: 同期します`)
   try {
     await ensureFresh(REFRESH_IF_LESS_THAN_MS)
     setNeedLogin(false)
   } catch (e) {
     log(`取り直せませんでした: ${(e as Error).message}`)
+    if (looksOffline(e)) {
+      deferredConnect = true
+      notify()
+      return
+    }
     setNeedLogin(true)
     return
   }
+  deferredConnect = false
   await engine.sync()
+  markFirstSync()
 }
 
 export async function loginAndSync() {
@@ -56,6 +125,7 @@ export async function loginAndSync() {
     setLoginHint(await getUserEmail())
     setNeedLogin(false)
     await engine.sync()
+    firstSyncDone = true
     bumpIntro()
   } catch (e) {
     log(`ログインできませんでした: ${(e as Error).message}`)
@@ -73,6 +143,7 @@ export async function logout(): Promise<number> {
   dropToken()
   forgetLoginHint()
   await engine.reset()
+  firstSyncDone = false
   log('ログアウトしました')
   setNeedLogin(true)
   return 0
@@ -83,7 +154,10 @@ function start() {
   if (started) return
   started = true
   engine.init().then(() => {
-    bumpIntro()
+    initDone = true
+    // 写しがあればすぐ出す。無ければドライブから読み終えるまで読み込み中の画面
+    if (hasCopy()) bumpIntro()
+    else notify()
     return connectAndSync('起動')
   })
   document.addEventListener('visibilitychange', () => {
@@ -91,9 +165,73 @@ function start() {
   })
   window.addEventListener('online', () => {
     log('つながりました')
-    engine.push()
+    online = true
+    reconnecting = true
+    notify()
+    // 起動したときに取りに行けなかったトークンは、ここで取りに行く。あとは送れていない変更を送り、新しいものを読む
+    if (deferredConnect) connectAndSync('つながった')
+    else engine.sync()
   })
-  window.addEventListener('offline', () => log('電波がありません'))
+  window.addEventListener('offline', () => {
+    log('電波がありません')
+    online = false
+    notify()
+  })
+}
+
+/** 状態表示: 出す帯と読み込み中の画面 */
+export function useStatus() {
+  useEngine()
+  const st = engine.getState()
+  const band = bandOf({
+    online,
+    reconnecting,
+    loggedIn: !!getLoginHint(),
+    needLogin,
+    pending: engine.pendingCount(),
+    failure: st.failure,
+    driveFails,
+  })
+  const loading = showLoading({ initDone, hasCopy: hasCopy(), loggedIn: !!getLoginHint(), needLogin, firstSyncDone })
+  return { band, loading, fixing }
+}
+
+/**
+ * 保存できない帯の直すボタン。ログインが切れていたらログインし直し、ドライブが受け付けないときはもう一度送る。
+ * 直らなかったら帯はそのまま残し、下の帯に理由を5秒出す
+ */
+export async function fixSaving(kind: 'auth' | 'drive') {
+  if (fixing) return
+  fixing = true
+  notify()
+  try {
+    if (kind === 'auth') {
+      try {
+        await login()
+        setNeedLogin(false)
+      } catch (e) {
+        log(`ログインできませんでした: ${(e as Error).message}`)
+        showNotice(FIX_FAILED.auth)
+        return
+      }
+      deferredConnect = false
+      await engine.sync()
+      if (engine.getState().failure?.kind === 'auth') showNotice(FIX_FAILED.auth)
+      return
+    }
+    driveFails = 0
+    await engine.sync()
+    const f = engine.getState().failure
+    if (f?.kind === 'drive') {
+      // 押しても直らなければ、帯は出したままにする(黙ってやり直すのも止める)
+      clearTimeout(retryTimer)
+      driveFails = DRIVE_RETRIES
+      showNotice(FIX_FAILED.drive)
+    }
+  } finally {
+    fixing = false
+    notify()
+  }
 }
 
 /** 同期の中身が変わるたびに描き直す */

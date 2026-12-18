@@ -27,6 +27,8 @@ import plus from '../assets/icons/plus.svg'
 import settings from '../assets/icons/settings.svg'
 import today from '../assets/icons/today.svg'
 import back from '../assets/icons/back.svg'
+import cloudOff from '../assets/icons/cloud-off.svg'
+import triangleAlert from '../assets/icons/triangle-alert.svg'
 import chevronRightThin from '../assets/icons/chevron-right-thin.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
@@ -64,6 +66,9 @@ const ICONS = {
   // 設定シート・テーマ一覧
   back: { src: back, size: 18 },
   'chevron-right-thin': { src: chevronRightThin, size: 14 },
+  // 状態表示の帯
+  'cloud-off': { src: cloudOff, size: 14 },
+  'triangle-alert': { src: triangleAlert, size: 14 },
 } as const
 
 export type IconName = keyof typeof ICONS

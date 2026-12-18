@@ -2,7 +2,8 @@
 
 .screen {
   min-height: 100vh;
-  min-height: 100dvh;
+  /* 状態表示の帯で押し下げたぶん短くする(帯が出ただけでスクロールできるようにしない) */
+  min-height: calc(100dvh - var(--band-h, 0px));
 }
 /* 方眼はずっと敷いておき、スクロールで少し遅れてずらす */
 .grid-layer {

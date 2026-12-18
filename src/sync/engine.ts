@@ -17,10 +17,33 @@ const TOP_FOLDERS = ['tasks', 'done', 'repeats', 'memos', 'inbox']
 
 export type Unreadable = { path: string; error: string }
 
+/**
+ * 最後の同期がうまくいかなかった理由(状態表示の帯に使う)。うまくいったら消える。
+ * - network: 電波がない・届かない
+ * - auth: ログイン(トークン)が切れている
+ * - drive: ドライブが受け付けない。transient は少し待てば直りそうなもの(混んでいる・止まっている)
+ */
+export type SyncFailure =
+  | { kind: 'network' }
+  | { kind: 'auth' }
+  | { kind: 'drive'; reason: 'quota' | 'folder' | 'other'; transient: boolean; message: string }
+
+export function classifyError(e: unknown): SyncFailure {
+  if (e instanceof TokenExpiredError) return { kind: 'auth' }
+  const message = e instanceof Error ? e.message : String(e)
+  if (e instanceof TypeError || /Failed to fetch|Load failed|NetworkError|network/i.test(message)) return { kind: 'network' }
+  const status = Number(/Drive (\d{3})/.exec(message)?.[1] ?? 0)
+  if (/storageQuotaExceeded|quotaExceeded/.test(message)) return { kind: 'drive', reason: 'quota', transient: false, message }
+  if (/フォルダが \d+ つ見つかりました/.test(message)) return { kind: 'drive', reason: 'folder', transient: false, message }
+  const transient = status === 429 || status >= 500 || /rateLimitExceeded|userRateLimitExceeded/.test(message)
+  return { kind: 'drive', reason: 'other', transient, message }
+}
+
 export type SyncState = {
   syncing: boolean
   lastSync?: string
   lastError?: string
+  failure?: SyncFailure
   /** ドライブのフォルダが2つ以上見つかって止まった */
   rootConflict?: RemoteFile[]
   unreadable: Unreadable[]
@@ -270,8 +293,11 @@ export class SyncEngine {
       this.emit()
       try {
         await fn()
+        this.state = { ...this.state, failure: undefined }
       } catch (e) {
-        if (e instanceof TokenExpiredError) {
+        const failure = classifyError(e)
+        this.state = { ...this.state, failure }
+        if (failure.kind === 'auth') {
           this.log('トークンが切れているので、次に戻ってきたときに送ります')
         } else {
           this.state = { ...this.state, lastError: (e as Error).message }

@@ -1,0 +1,147 @@
+/* 状態表示。値は Figma「状態表示 決定版」から */
+
+/* 帯の高さぶん中身を押し下げる(StatusBand.tsx が --band-h を 0 / 34px にする)。上から0.2秒 */
+body {
+  padding-top: var(--band-h, 0px);
+  transition: padding-top 0.2s ease;
+}
+.mini {
+  top: var(--band-h, 0px);
+  transition: top 0.2s ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  body,
+  .mini {
+    transition: none;
+  }
+}
+
+/* 帯: 高さ34、横16、間8。電波なしは線、保存できないは橙(warn) */
+.band {
+  position: fixed;
+  z-index: 20;
+  top: 0;
+  left: 0;
+  right: 0;
+  /* 線を含めて34(上の安全域があればその分だけ高く) */
+  box-sizing: content-box;
+  height: 33px;
+  padding-top: env(safe-area-inset-top, 0px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 16px;
+  padding-right: 16px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.band > * {
+  flex-shrink: 0;
+}
+.band.warn {
+  border-bottom-color: var(--warn);
+}
+.band-text {
+  flex: 1 0 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--warn);
+}
+.band-text.mono {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+.band-pc {
+  display: none;
+}
+/* 直すボタン(見た目は小さく、押せる所は帯の高さまで広げる) */
+.band-fix {
+  position: relative;
+  padding: 3px 8px;
+  border: 1px solid var(--warn);
+  border-radius: 3px;
+  font: 400 10px/13px var(--font-mono);
+  letter-spacing: 0.2px;
+  color: var(--warn);
+  white-space: nowrap;
+}
+.band-fix::after {
+  content: '';
+  position: absolute;
+  inset: -8px -8px;
+}
+@media (min-width: 900px) {
+  .band {
+    left: 72px;
+  }
+  .band-pc {
+    display: inline;
+  }
+}
+
+/* ---- 読み込み中 ---- */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+/* 真ん中にそろえるのは字だけ。点は字の右に外して付ける(字との間1px、下は字の下の線にそろえる) */
+.loading-name {
+  position: relative;
+  font: 400 28px/36px var(--font-mono);
+  letter-spacing: -1px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.loading-dot {
+  position: absolute;
+  left: calc(100% + 1px);
+  top: 22.18px;
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.loading-dots {
+  display: flex;
+  gap: 6px;
+}
+.loading-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--sub);
+  animation: loading-blink 1s infinite;
+}
+.loading-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.loading-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes loading-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+/* 動きを減らす設定では止めて、Figma の濃さのまま */
+@media (prefers-reduced-motion: reduce) {
+  .loading-dots i {
+    animation: none;
+  }
+  .loading-dots i:nth-child(2) {
+    opacity: 0.6;
+  }
+  .loading-dots i:nth-child(3) {
+    opacity: 0.3;
+  }
+}
