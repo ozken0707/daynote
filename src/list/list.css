@@ -26,6 +26,16 @@
   z-index: 1;
 }
 
+/* すべて・メモの上: 小さい灰色の all / memo だけ(大きいのは今日の日付だけ) */
+.small-header {
+  padding: calc(58px + env(safe-area-inset-top, 0px)) 20px 4px;
+}
+.small-title {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+
 /* ---- 文字 ---- */
 .heading {
   margin: 0;
@@ -226,6 +236,9 @@
 
 /* ---- パソコン ---- */
 @media (min-width: 900px) {
+  .small-header {
+    padding: 44px 40px 22px;
+  }
   .tabs {
     top: 0;
     right: auto;

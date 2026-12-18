@@ -1,7 +1,8 @@
-// 画面の外枠: 方眼・方眼が光る所・タブを持ち、今日・すべての画面を入れ替える。#sync で同期を確かめる仮の画面を開く。
-// メモ画面と設定はまだ無いので、そのタブは押しても何もしない。
+// 画面の外枠: 方眼・方眼が光る所・タブを持ち、今日・すべて・メモの画面を入れ替える。#sync で同期を確かめる仮の画面を開く。
+// 設定はまだ無いので、そのタブは押しても何もしない。
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import AllScreen from './all/AllScreen'
+import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
 import type { DateStr } from './model/types'
@@ -23,6 +24,8 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('today')
   // 今日画面で選んだ曜日は、タブを切り替えても覚えておく(アプリを開き直したら今日に戻る)
   const [picked, setPicked] = useState<DateStr | null>(null)
+  // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
+  const [memoFocus, setMemoFocus] = useState(0)
   const gridRef = useRef<HTMLDivElement>(null)
   const prevTab = useRef<Tab>(tab)
 
@@ -69,10 +72,11 @@ function Shell() {
   }, [tab])
 
   const pick = (t: Tab) => {
-    if (t === 'memo') return
-    // 同じタブをもう一度押すと、一番上までなめらかに戻る。印は動かない
-    if (t === tab) scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' })
-    else setTab(t)
+    // 同じタブをもう一度押すと、一番上までなめらかに戻る。印は動かない。メモは入力欄にカーソル
+    if (t === tab) {
+      scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' })
+      if (t === 'memo') setMemoFocus((n) => n + 1)
+    } else setTab(t)
   }
 
   return (
@@ -80,7 +84,13 @@ function Shell() {
       <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
       <Tabs current={tab} onPick={pick} />
-      {tab === 'today' ? <TodayScreen picked={picked} onPick={setPicked} /> : <AllScreen />}
+      {tab === 'today' ? (
+        <TodayScreen picked={picked} onPick={setPicked} />
+      ) : tab === 'all' ? (
+        <AllScreen />
+      ) : (
+        <MemoScreen focusSeq={memoFocus} />
+      )}
     </div>
   )
 }

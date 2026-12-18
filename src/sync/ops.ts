@@ -232,9 +232,29 @@ export async function addMemo(engine: SyncEngine, body: string, now = new Date()
   return memo
 }
 
-/** 消す: ドライブのゴミ箱へ送る */
-export async function deleteMemo(engine: SyncEngine, id: string) {
-  await engine.edit([{ key: `memo:${id}`, kind: 'memo', text: null }])
+/** 開いて直したメモを残す。本文が同じなら書かない(updated も変えない)。書いたら true */
+export async function saveMemo(engine: SyncEngine, id: string, body: string, now = new Date()): Promise<boolean> {
+  const text = engine.getDoc(`memo:${id}`)?.text
+  if (!text) return false
+  const memo = parseMemo(text)
+  if (memo.body === body) return false
+  const next: Memo = { ...memo, body, updated: formatDateTime(now) }
+  await engine.edit([{ key: `memo:${id}`, kind: 'memo', text: serializeMemo(next) }])
+  return true
+}
+
+/** 消す: ドライブのゴミ箱へ送る。元に戻すための中身を返す */
+export async function deleteMemo(engine: SyncEngine, id: string): Promise<string> {
+  const key = `memo:${id}`
+  const text = engine.getDoc(key)?.text
+  if (!text) throw new Error(`メモがありません: ${id}`)
+  await engine.edit([{ key, kind: 'memo', text: null }])
+  return text
+}
+
+/** 消したメモを元に戻す */
+export async function restoreMemo(engine: SyncEngine, id: string, text: string) {
+  await engine.edit([{ key: `memo:${id}`, kind: 'memo', text }])
 }
 
 const repeatDoneKey = (repeatId: string, date: DateStr) => `repeatDone:${repeatDoneFileName(repeatId, date).slice(0, -3)}`

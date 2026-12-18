@@ -1,15 +1,5 @@
 /* すべての画面。値は Figma「すべて画面 決定版」から(スマホ 390幅 / パソコン 1180幅)。行と見出しは list.css */
 
-/* 上は小さい灰色の all だけ */
-.all-header {
-  padding: calc(58px + env(safe-area-inset-top, 0px)) 20px 4px;
-}
-.all-title {
-  font: 400 11px/14px var(--font-mono);
-  letter-spacing: 0.33px;
-  color: var(--sub);
-}
-
 /* 時期のまとまり。間は24px、列の一番上だけ4px */
 .period {
   padding-top: 24px;
@@ -101,9 +91,6 @@
 }
 
 @media (min-width: 900px) {
-  .all-header {
-    padding: 44px 40px 22px;
-  }
   .col-right > .period:first-child {
     padding-top: 4px;
   }

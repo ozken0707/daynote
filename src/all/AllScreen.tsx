@@ -195,8 +195,8 @@ export default function AllScreen() {
   return (
     <div className="all">
       <main className="screen-main">
-        <header className="all-header">
-          <p className="all-title">all</p>
+        <header className="small-header">
+          <p className="small-title">all</p>
         </header>
         {introSeq > 0 && (
           <div className="cols all-list">
