@@ -1,4 +1,4 @@
-// テーマ一覧(設定の themes から)。左上は ‹ だけ(× は置かない。閉じるのは外を押す・下へ引く)。エリアごとに名前・未完了の件数・× を並べる。
+// テーマ一覧(設定の themes から)。エリアごとに名前・未完了の件数・× を並べる。
 // 名前を押すとその場で直せる。未完了のタスクか止めていない繰り返しが残っているテーマの × は、その行の下に残りを開く
 // (タスクは詳細シート、繰り返しは繰り返しの詳細を開く)。件数はタスクと繰り返しを足したもの。
 // 残りがないテーマは確認なしで消え、「元に戻す」を5秒出す。
@@ -18,13 +18,14 @@ import { cannotDeleteText, RENAME_ERROR, THEME_DELETED } from './text'
 type Props = {
   engine: SyncEngine
   onBack: () => void
+  onClose: () => void
   onOpenTask: (id: string) => void
   onOpenRepeat: (id: string) => void
 }
 
 const rowKey = (area: Area, name: string) => `${area}:${name}`
 
-export function ThemesPane({ engine, onBack, onOpenTask, onOpenRepeat }: Props) {
+export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }: Props) {
   const themes = themesOf(engine)
   const [editing, setEditing] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
@@ -86,6 +87,9 @@ export function ThemesPane({ engine, onBack, onOpenTask, onOpenRepeat }: Props) 
         <div className="st-title">
           <p>themes</p>
         </div>
+        <button className="st-close" aria-label="close" onClick={onClose}>
+          <Icon name="x" color="sub" />
+        </button>
       </div>
       <div className="tm-list" ref={listRef}>
         {AREAS.map((area, ai) => (

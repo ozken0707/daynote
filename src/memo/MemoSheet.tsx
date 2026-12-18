@@ -7,11 +7,10 @@ import { parseMemo } from '../model/files'
 import type { Memo } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { saveMemo } from '../sync/ops'
-import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { editedMemoBody, memoError, splitMemo } from './build'
 import { useDiscardGuard } from '../ui/discardGuard'
-import { DiscardConfirm, FieldError, SheetHead } from '../ui/SheetParts'
+import { DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import '../detail/detail.css'
 import './memo.css'
@@ -90,7 +89,7 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
 
   return (
     <div className="add detail">
-      <SheetHead kicker="memo" onSave={onSave} onClose={onClose} />
+      <SheetHead kicker="memo" onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
 
       <div className="add-title">
@@ -123,12 +122,7 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
         }}
       />
 
-      <div className="detail-status">
-        <button className="detail-state" onClick={onDelete}>
-          <Icon name="trash" color="sub" />
-          <span>delete</span>
-        </button>
-      </div>
+      <SheetFoot onSave={onSave} onDelete={onDelete} />
     </div>
   )
 }

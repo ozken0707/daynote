@@ -4,7 +4,9 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
 import './sheet.css'
-import './sheet-parts.css'
+
+/** これより小さい差はキーボードではない(アドレスバーの出入りなど) */
+const KEYBOARD_MIN_PX = 120
 
 type Props = {
   open: boolean
@@ -53,6 +55,27 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
       removeEventListener('keydown', onKey)
     }
   }, [mounted, onRequestClose])
+
+  // スマホのキーボードが出ている間は、その高さを --kb に入れる(下の段をキーボードのすぐ上に上げる)。
+  // 見えている範囲(visualViewport)の下端と、画面の下端の差をキーボードとみなす。小さい差(アドレスバー)は無視
+  useEffect(() => {
+    const vv = window.visualViewport
+    const el = ref.current
+    if (!mounted || !vv || !el) return
+    const update = () => {
+      const gap = innerHeight - vv.height - vv.offsetTop
+      const kb = gap > KEYBOARD_MIN_PX ? Math.round(gap) : 0
+      el.style.setProperty('--kb', `${kb}px`)
+      el.classList.toggle('kb', kb > 0)
+    }
+    update()
+    vv.addEventListener('resize', update)
+    vv.addEventListener('scroll', update)
+    return () => {
+      vv.removeEventListener('resize', update)
+      vv.removeEventListener('scroll', update)
+    }
+  }, [mounted])
 
   if (!mounted) return null
   return (

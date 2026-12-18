@@ -12,7 +12,7 @@ import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { applyRepeatForm, formFromRepeat, hasErrors, repeatErrors, sameForm } from './form'
 import { useDiscardGuard } from '../ui/discardGuard'
-import { DiscardConfirm, FieldError, SheetHead } from '../ui/SheetParts'
+import { DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './detail.css'
 
@@ -113,7 +113,7 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onA
 
   return (
     <div className="add detail">
-      <SheetHead kicker="repeat" onSave={onSave} onClose={onClose} />
+      <SheetHead kicker="repeat" onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
 
       <div className="add-title">
@@ -136,7 +136,7 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onA
         <MemoLine form={form} setForm={setForm} />
       </div>
 
-      <div className="detail-status">
+      <SheetFoot onSave={onSave} onDelete={() => act('delete')}>
         {hobbies && (
           <button
             className={`detail-state${repeat.paused ? ' on' : ''}`}
@@ -147,11 +147,7 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onA
             <span>pause</span>
           </button>
         )}
-        <button className="detail-state" onClick={() => act('delete')}>
-          <Icon name="trash" color="sub" />
-          <span>delete</span>
-        </button>
-      </div>
+      </SheetFoot>
     </div>
   )
 }

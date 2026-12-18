@@ -118,7 +118,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
     p === 'main' ? (
       <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} />
     ) : (
-      <ThemesPane engine={engine} onBack={() => go('main')} onOpenTask={setDetailId} onOpenRepeat={setRepeatId} />
+      <ThemesPane engine={engine} onBack={() => go('main')} onClose={onClose} onOpenTask={setDetailId} onOpenRepeat={setRepeatId} />
     )
 
   return (
@@ -166,14 +166,14 @@ function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: 
 
   return (
     <div className="st">
-      <div className="st-head sheet-top">
-        <button className="st-close sheet-x" aria-label="close" onClick={onClose}>
-          <Icon name="x" color="sub" />
-        </button>
+      <div className="st-head">
         <div className="st-title">
           <Icon name="settings" color="sub" />
           <p>settings</p>
         </div>
+        <button className="st-close" aria-label="close" onClick={onClose}>
+          <Icon name="x" color="sub" />
+        </button>
       </div>
       <section className="st-group">
         <p className="st-label">appearance</p>

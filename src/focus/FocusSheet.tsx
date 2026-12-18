@@ -14,7 +14,7 @@ import { Sheet } from '../ui/Sheet'
 import { dropIn, fadeOutGhost, motionOK } from '../ui/motion'
 import { dropIndex, fromRows, isHeading, isRowEnter, move, toRows } from './rows'
 import { useDiscardGuard } from '../ui/discardGuard'
-import { DiscardConfirm, SheetHead } from '../ui/SheetParts'
+import { DiscardConfirm, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './focus-sheet.css'
 
@@ -204,7 +204,7 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
 
   return (
     <div className="fs">
-      <SheetHead className="fs" kicker="focus" onSave={onSave} onClose={onClose} />
+      <SheetHead className="fs" kicker="focus" onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
       <p className="fs-note">今日の一番上に出る、目標・常に意識したいこと。完了はありません。</p>
 
@@ -262,6 +262,7 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
           </div>
         ))}
       </div>
+      <SheetFoot onSave={onSave} />
     </div>
   )
 }

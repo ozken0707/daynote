@@ -15,7 +15,7 @@ import { Sheet } from '../ui/Sheet'
 import { dropIn } from '../ui/motion'
 import { applyForm, childrenOf, formFromTask, hasErrors, sameForm, taskErrors } from './form'
 import { useDiscardGuard } from '../ui/discardGuard'
-import { DiscardConfirm, FieldError, SheetHead } from '../ui/SheetParts'
+import { DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './detail.css'
 
@@ -139,7 +139,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
 
   return (
     <div className="add detail">
-      <SheetHead kicker={isSub ? 'subtask' : 'task'} onSave={onSave} onClose={onClose} />
+      <SheetHead kicker={isSub ? 'subtask' : 'task'} onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
 
       <div className="add-title">
@@ -192,10 +192,10 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
         {!isSub && <Subtasks engine={engine} kids={kids} parent={task} form={form} onGo={onGo} />}
       </div>
 
-      <div className="detail-status">
+      <SheetFoot onSave={onSave}>
         <StatusButton status="done" current={task.status} onClick={() => onState('done')} />
         <StatusButton status="dropped" current={task.status} onClick={() => onState('dropped')} />
-      </div>
+      </SheetFoot>
     </div>
   )
 }

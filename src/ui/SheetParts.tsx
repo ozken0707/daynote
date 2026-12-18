@@ -1,18 +1,39 @@
 // 保存ボタンのシート(詳細・編集・メモ・focus)の共通の部品。形は Figma に無いので仮。
-// - 上の行: 左上に ×、その右に種類、右上に save(× はいつも左上、決める操作は右上)
+// - 上の行: 左に種類、右上に ×(Figma 決定版どおり)
+// - 一番下の段(画面の下に固定): 左端に delete、右端に save(黒い四角)。間に done・dropped・pause
 // - 必須の欄が足りないときは、その欄のすぐ下に赤い字で理由
 // - 変更があるのに閉じようとしたら「変更を捨てますか」
-import { useEffect } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import './sheet-parts.css'
 
-export function SheetHead({ kicker, onSave, onClose, className = 'add' }: { kicker: string; onSave: () => void; onClose: () => void; className?: string }) {
+export function SheetHead({ kicker, onClose, className = 'add' }: { kicker: string; onClose: () => void; className?: string }) {
   return (
-    <div className={`${className}-head sheet-head sheet-top`}>
-      <button className={`${className}-close sheet-x`} aria-label="close" onClick={onClose}>
+    <div className={`${className}-head`}>
+      <p className={`${className}-kicker`}>{kicker}</p>
+      <button className={`${className}-close`} aria-label="close" onClick={onClose}>
         <Icon name="x" color="sub" />
       </button>
-      <p className={`${className}-kicker sheet-kicker`}>{kicker}</p>
+    </div>
+  )
+}
+
+/**
+ * 一番下の段。中身が長くてもいつも見えるよう画面の下に固定する(キーボードが出ている間はそのすぐ上)。
+ * delete は左端に置いて save から離す。children(done・dropped・pause)は delete の右に並ぶ
+ */
+export function SheetFoot({ onSave, onDelete, children }: { onSave: () => void; onDelete?: () => void; children?: ReactNode }) {
+  return (
+    <div className="sheet-foot">
+      <div className="sheet-foot-left">
+        {onDelete && (
+          <button className="detail-state" onClick={onDelete}>
+            <Icon name="trash" color="sub" />
+            <span>delete</span>
+          </button>
+        )}
+        {children}
+      </div>
       <button className="sheet-save" onClick={onSave}>
         save
       </button>
