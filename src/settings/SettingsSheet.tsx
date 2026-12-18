@@ -26,8 +26,8 @@ import { FieldError } from '../ui/SheetParts'
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
 type Pane = 'main' | 'themes' | 'markdown'
 
-const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
-const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
+const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
+const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
 
 export function SettingsSheet({ open, engine, onClose }: Props) {
   const [pane, setPane] = useState<Pane>('main')

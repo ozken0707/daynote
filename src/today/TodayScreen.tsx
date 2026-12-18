@@ -72,8 +72,8 @@ function findRow(v: TodayView, key: string): { section: string; rows: TaskRow[];
   return null
 }
 
-const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
-const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
+const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
+const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
 
 type Props = {
   /** 選んだ曜日。タブを切り替えても覚えておくので外枠(App)が持つ。開き直したら null(今日) */

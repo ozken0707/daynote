@@ -35,8 +35,8 @@ import { useUndo } from '../ui/useUndo'
 import { buildAll, FOLD_DEFAULT_CLOSED, rowsOfGroup, type AllGroup, type AllView, type Foldable, type RepeatLine } from './build'
 import './all.css'
 
-const STATUS_TEXT = { done: '完了にしました', dropped: 'やめたにしました' } as const
-const REPEAT_TEXT = { pause: '休止にしました', delete: '繰り返しを消しました' } as const
+const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
+const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
 
 /** 行のいる所。完了したとき、その並び(hold)を止めて、光り方を決める */
 type Place = { group: AllGroup; hold: string; keys: string[] }

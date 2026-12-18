@@ -135,7 +135,7 @@ describe('数字の形', () => {
     expect(reachedGoal(0, 30, 0)).toBe(false)
   })
   it('元に戻すの帯は足した分を入れる', () => {
-    expect(addedText(45)).toBe('45分を足しました')
+    expect(addedText(45)).toBe('45分を記録しました')
   })
   it('打っている間の今週の合計は、一覧と同じ小数1桁', () => {
     expect(previewText(90, 45)).toBe('this week 1.5h → 2.3h')

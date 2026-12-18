@@ -19,8 +19,8 @@ export function reachedGoal(before: number, after: number, target: number) {
   return target > 0 && before < target && after >= target
 }
 
-/** 足したあとの「元に戻す」の帯の文: 45分を足しました */
-export const addedText = (min: number) => `${min}分を足しました`
+/** 足したあとの「元に戻す」の帯の文: 45分を記録しました */
+export const addedText = (min: number) => `${min}分を記録しました`
 
 /** 打っている間の今週の合計(一覧・今週の合計と同じ小数1桁): this week 1.5h → 2.3h */
 export const previewText = (weekMin: number, min: number) => `this week ${hours(weekMin)}h → ${hours(weekMin + min)}h`

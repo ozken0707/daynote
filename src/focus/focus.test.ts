@@ -142,7 +142,7 @@ describe('2台で直したとき(ファイル全体で後から直したほう�
     await e.sync()
     expect(e.getDoc('focus')!.text).toBe('もう1台で後から\n')
     expect(replaced).toEqual(['focus'])
-    expect(REPLACED_TEXT.focus).toBe('focus をもう1台の内容にしました')
+    expect(REPLACED_TEXT.focus).toBe('focus を別の端末の内容に合わせました')
   })
 
   it('こちらが後なら、こちらを残して知らせない', async () => {
@@ -177,7 +177,7 @@ describe('2台で直したとき(ファイル全体で後から直したほう�
     await e.sync()
     expect(themesOf(e).hobby).toEqual(['もう1台で'])
     expect(replaced).toEqual(['themes'])
-    expect(REPLACED_TEXT.themes).toBe('テーマをもう1台の内容にしました')
+    expect(REPLACED_TEXT.themes).toBe('テーマを別の端末の内容に合わせました')
   })
 
   it('知らせは今開いている画面の帯に出る(元に戻すは付けない)', () => {
@@ -186,7 +186,7 @@ describe('2台で直したとき(ファイル全体で後から直したほう�
     showNotice(REPLACED_TEXT.focus)
     off()
     showNotice('出ない')
-    expect(got).toEqual(['focus をもう1台の内容にしました'])
+    expect(got).toEqual(['focus を別の端末の内容に合わせました'])
   })
 })
 
