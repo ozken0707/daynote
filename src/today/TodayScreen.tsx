@@ -41,7 +41,7 @@ import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
-import { glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
+import { glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
 import { buildDay, focusSummary, selectedDay, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
@@ -262,7 +262,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
     <>
       {view.focus && <FocusSection lines={view.focus} onOpen={() => setFocusOpen(true)} />}
       {view.empty && (
-        <div className="section">
+        <div className="section" data-section="empty">
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
         </div>
       )}
@@ -335,6 +335,9 @@ export default function TodayScreen({ picked, onPick }: Props) {
   // ---- パソコン: 短い列を画面に止め、長い列と同時に終わるようにする(一覧は写しを読み終えてから出る) ----
   const { leftRef, rightRef } = useColumns(introSeq)
 
+  // ---- 日付を切り替えたとき: 位置が変わった見出しは、行と一緒に前の位置からすべらせる ----
+  useSectionSlide(rootRef, view.date)
+
   return (
     <div className="today" ref={rootRef}>
       <div className="mini" ref={miniRef} aria-hidden>
@@ -375,6 +378,37 @@ export default function TodayScreen({ picked, onPick }: Props) {
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
   )
+}
+
+/**
+ * 日付を切り替えて見出しの位置が変わったら、見出しと中の行をひとかたまりで前の位置からすべらせる。
+ * 新しく出た見出しは動かさずそのまま出す。日付が同じまま並びが変わったとき(行を足した・完了にした)は、行の側(MovingItems)で動かす
+ */
+function useSectionSlide(rootRef: React.RefObject<HTMLDivElement | null>, date: DateStr) {
+  const tops = useRef(new Map<string, number>())
+  const shownDate = useRef(date)
+  const slides = useRef(new WeakMap<HTMLElement, Animation>())
+  useLayoutEffect(() => {
+    const list = rootRef.current?.querySelector('.today-list')
+    if (!list) return
+    const switched = shownDate.current !== date
+    shownDate.current = date
+    const next = new Map<string, number>()
+    for (const el of list.querySelectorAll<HTMLElement>('.section[data-section]')) {
+      // offsetTop はすべっている途中の動きを含まない、本来の位置(見出しは同じ列にとどまるので、測る基準も同じ)
+      const top = el.offsetTop
+      const name = el.dataset.section!
+      next.set(name, top)
+      const before = tops.current.get(name)
+      if (!switched || before === undefined || before === top || !motionOK()) continue
+      slides.current.get(el)?.cancel()
+      slides.current.set(
+        el,
+        el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE }),
+      )
+    }
+    tops.current = next
+  })
 }
 
 /** その日の最後の1件かを見るための、完了にできる行すべて(趣味は除く) */
@@ -451,7 +485,7 @@ function FocusSection({ lines, onOpen }: { lines: FocusLine[]; onOpen: () => voi
   const { closed, toggle, bodyRef } = useFold(FOCUS_CLOSED_KEY)
 
   return (
-    <section className={`section focus${closed ? ' closed' : ''}`}>
+    <section className={`section focus${closed ? ' closed' : ''}`} data-section="focus">
       <button className="heading-row" aria-expanded={!closed} onClick={toggle}>
         <h2 className="heading">focus</h2>
         <Icon name="chevron-down" color="faint" className="chevron" />
@@ -488,7 +522,7 @@ const dayText = (v: number) => (v > 0 ? `+${hours(v)}h` : '—')
 function Hobbies({ rows, mode, date, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day'; date: string; onOpen: (key: string) => void }) {
   // 追加した趣味は少し上から落ちてきて止まり、消した趣味の下の行は詰まる
   return (
-    <section className="section">
+    <section className="section" data-section="hobbies">
       <h2 className="heading">hobbies</h2>
       <MovingItems className="hobby-items">
         <div className="hobby-cols">

@@ -8,7 +8,7 @@ import type { UndoItem } from './useUndo'
 
 const FADE_MS = 200
 
-export function UndoBar({ item, onDone }: { item: UndoItem | null; onDone: () => void }) {
+export function UndoBar({ item, onDone }: { item: UndoItem | null; onDone: (id: number) => void }) {
   const ref = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -22,12 +22,19 @@ export function UndoBar({ item, onDone }: { item: UndoItem | null; onDone: () =>
 
   useEffect(() => {
     if (!item) return
+    // 消すのはこの帯だけ。薄く消えている間に次の帯が出たら、そちらは残す
+    const done = () => onDone(item.id)
+    let fade: Animation | undefined
     const t = setTimeout(() => {
       const el = ref.current
-      if (!el || !motionOK()) return onDone()
-      el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: 'forwards' }).onfinish = onDone
+      if (!el || !motionOK()) return done()
+      fade = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_MS, fill: 'forwards' })
+      fade.onfinish = done
     }, UNDO_MS - FADE_MS)
-    return () => clearTimeout(t)
+    return () => {
+      clearTimeout(t)
+      if (fade) fade.onfinish = null
+    }
   }, [item, onDone])
 
   if (!item) return null
@@ -39,7 +46,7 @@ export function UndoBar({ item, onDone }: { item: UndoItem | null; onDone: () =>
           className="undo-button"
           onClick={() => {
             item.undo?.()
-            onDone()
+            onDone(item.id)
           }}
         >
           undo

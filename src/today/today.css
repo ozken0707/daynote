@@ -164,6 +164,8 @@
 
 /* hobbies */
 .hobby-items {
+  /* 行の位置(すべらせるときに測る)を、この並びの中で測る。見出しごと動いたときに行だけ遅れて動かないように */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;

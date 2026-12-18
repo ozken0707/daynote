@@ -45,7 +45,7 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
 /** 見出し(細く大きく、区切り線と件数なし)と行の並び */
 export function Section({ title, rowsKey, children }: { title: string; rowsKey: string; children: ReactNode }) {
   return (
-    <section className="section">
+    <section className="section" data-section={title}>
       <h2 className="heading">{title}</h2>
       {/* rowsKey が変わったら作り直す(すべらせない) */}
       <MovingItems key={rowsKey} className="items">

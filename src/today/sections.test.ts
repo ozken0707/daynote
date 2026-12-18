@@ -253,3 +253,31 @@ describe('見せる日', () => {
     expect(selectedDay('2026-12-21', '2026-12-18')).toBe('2026-12-21')
   })
 })
+
+describe('子タスク', () => {
+  it('日付(やる日・期限)のある子は、親の時期や日付にかかわらず自分の日付で出し、2行目に親の名前', () => {
+    const p1 = task({ title: '親 soon', priority: 'soon' })
+    const p2 = task({ title: '親 someday', priority: 'someday', status: 'todo' })
+    const p3 = task({ title: '親 やめた', status: 'dropped', closed: '2026-12-14T10:00:00+09:00' })
+    const v = view({
+      tasks: [
+        p1,
+        p2,
+        p3,
+        task({ title: '子 do', parent: p1.id, do: '2026-12-15' }),
+        task({ title: '子 due', parent: p2.id, priority: 'someday', due: '2026-12-15' }),
+        task({ title: '子 overdue', parent: p1.id, due: '2026-12-13' }),
+        task({ title: '子 carried', parent: p1.id, do: '2026-12-14' }),
+        task({ title: '子 親がやめた', parent: p3.id, do: '2026-12-15' }),
+        task({ title: '子 日付なし', parent: p1.id }),
+      ],
+    })
+    expect(names(v)).toEqual({ overdue: ['子 overdue'], deadline: ['子 due'], 'do today': ['子 do', '子 親がやめた'], 'carried over': ['子 carried'] })
+    expect(v.tasks.flatMap((s) => s.rows).find((r) => r.title === '子 do')?.sub).toBe('親 soon')
+  })
+  it('ほかの日を選んだときも、その日が日付の子を出す', () => {
+    const p = task({ title: '親', priority: 'soon' })
+    const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id, do: '2026-12-17' }), task({ title: '子2', parent: p.id, due: '2026-12-17' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    expect(Object.fromEntries(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)]))).toEqual({ deadline: ['子2'], do: ['子'] })
+  })
+})
