@@ -374,7 +374,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => undo.show(text)} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
   )

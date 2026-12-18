@@ -1,6 +1,7 @@
 // focus 編集シート(Figma「focus編集シート 決定版」、決まりは仕様書「focus 編集シート」)。全画面、パソコンは真ん中の縦長。
 // 行はいつも入力欄。追加の欄は一番上で、足した行も一番上に入る。右の × で消し、左のつまみをドラッグして並べ替える。
-// # で始まる行は小見出し。閉じたときにまとめて focus.md に書く(何も変えなければ書かない)。
+// # で始まる行は小見出し。save でまとめて focus.md に書いて閉じる(何も変えなければ書かない。全部消したら空の focus.md)。
+// × は変更を捨てる(変更があれば聞く)。必須の欄は無い。
 import { useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
 import { isCommitEnter } from '../add/form'
 import { makeId } from '../model/dates'
@@ -12,6 +13,8 @@ import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn, fadeOutGhost, motionOK } from '../ui/motion'
 import { dropIndex, fromRows, isHeading, isRowEnter, move, toRows } from './rows'
+import { useDiscardGuard } from '../ui/discardGuard'
+import { DiscardConfirm, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './focus-sheet.css'
 
@@ -22,7 +25,7 @@ type Props = {
 }
 
 export function FocusSheet({ open, engine, onClose }: Props) {
-  const save = useRef<() => void>(() => {})
+  const guard = useRef<(go: () => void) => void>((go) => go())
   // 開くたびに今の focus.md から作り直す
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
@@ -30,13 +33,11 @@ export function FocusSheet({ open, engine, onClose }: Props) {
     setWasOpen(open)
     if (open) setSession((n) => n + 1)
   }
-  const close = () => {
-    save.current()
-    onClose()
-  }
+  // × ・Esc は変更を捨てて閉じる(変更があれば聞く)
+  const close = () => guard.current(onClose)
   return (
     <Sheet open={open} onRequestClose={close} label="focus">
-      <FocusEditor key={session} initial={focusOf(engine)} engine={engine} saveRef={save} onClose={close} />
+      <FocusEditor key={session} initial={focusOf(engine)} engine={engine} guardRef={guard} onClose={close} onSaved={onClose} />
     </Sheet>
   )
 }
@@ -48,26 +49,37 @@ const newKey = () => `f${++seq}-${makeId(new Date())}`
 type EditorProps = {
   initial: FocusLine[]
   engine: SyncEngine
-  saveRef: React.RefObject<() => void>
+  guardRef: React.RefObject<(go: () => void) => void>
   onClose: () => void
+  onSaved: () => void
 }
 
-function FocusEditor({ initial, engine, saveRef, onClose }: EditorProps) {
-  const [rows, setRows] = useState<Row[]>(() => toRows(initial).map((text) => ({ key: newKey(), text })))
+function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProps) {
+  const [first] = useState(() => toRows(initial))
+  const [rows, setRows] = useState<Row[]>(() => first.map((text) => ({ key: newKey(), text })))
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const draftRef = useRef<HTMLInputElement>(null)
 
-  // 閉じるときにまとめて書く。足す欄に打ったままの字も一番上の行として残す
+  // 書く行。足す欄に打ったままの字も一番上の行として残す
+  const texts = () => {
+    const t = rows.map((r) => r.text)
+    if (draft.trim()) t.unshift(draft)
+    return t
+  }
+  const dirty = draft.trim() !== '' || rows.length !== first.length || rows.some((r, i) => r.text !== first[i])
+  const discard = useDiscardGuard(dirty)
   useLayoutEffect(() => {
-    saveRef.current = () => {
-      const texts = rows.map((r) => r.text)
-      if (draft.trim()) texts.unshift(draft)
-      saveFocus(engine, fromRows(texts))
-        .then((wrote) => (wrote ? engine.push() : undefined))
-        .catch((e) => console.error(e))
-    }
+    guardRef.current = discard.request
   })
+
+  // まとめて書いて閉じる(何も変えていなければ書かない)
+  const onSave = () => {
+    saveFocus(engine, fromRows(texts()))
+      .then((wrote) => (wrote ? engine.push() : undefined))
+      .catch((e) => console.error(e))
+    onSaved()
+  }
 
   // ---- 動き: 足した行は落ちて止まり、ほかの行はすべってよける(並べ替えで離した行は別) ----
   const tops = useRef(new Map<string, number>())
@@ -192,12 +204,8 @@ function FocusEditor({ initial, engine, saveRef, onClose }: EditorProps) {
 
   return (
     <div className="fs">
-      <div className="fs-head">
-        <p className="fs-kicker">focus</p>
-        <button className="fs-close" aria-label="close" onClick={onClose}>
-          <Icon name="x" color="sub" />
-        </button>
-      </div>
+      <SheetHead className="fs" kicker="focus" onSave={onSave} onClose={onClose} />
+      <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
       <p className="fs-note">今日の一番上に出る、目標・常に意識したいこと。完了はありません。</p>
 
       <div className="fs-add">

@@ -1,5 +1,6 @@
 // 詳細・編集シート(Figma「詳細・編集シート 決定版」)。1段目は task と subtask。
-// 閉じると保存する(保存ボタンは無い)。何も変えずに閉じたら何も書かない。
+// save で保存して閉じる(題名が無ければ閉じずに題名の下に理由)。× は変更を捨てる(変更があれば聞く)。何も変えずに保存したら書かない。
+// 下の done / dropped と子タスクの ↑ は、保存を待たず押した時点で効く。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AreaThemeLine, MemoLine } from '../add/fields'
 import { isCommitEnter, pickDue, pickPriority, toggle, type TaskForm } from '../add/form'
@@ -12,7 +13,9 @@ import { addSubtask, saveTask, setTaskStatus, tasksOf } from '../sync/ops'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn } from '../ui/motion'
-import { applyForm, childrenOf, formFromTask } from './form'
+import { applyForm, childrenOf, formFromTask, hasErrors, sameForm, taskErrors } from './form'
+import { useDiscardGuard } from '../ui/discardGuard'
+import { DiscardConfirm, FieldError, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './detail.css'
 
@@ -23,7 +26,7 @@ type Props = {
   today: DateStr
   onClose: () => void
   /**
-   * done / dropped を押したとき。直した中身を残し終えてから呼ぶ。
+   * done / dropped を押したとき。直した中身を一緒に残してから呼ぶ(題名が無ければ save と同じく題名の下に理由を出し、押した操作も効かせない)。
    * シートは閉じ、動きと書き込みは一覧の側でする
    */
   onStatus: (id: string, status: 'done' | 'dropped') => void
@@ -38,15 +41,12 @@ export function DetailSheet({ taskId, engine, today, onClose, onStatus }: Props)
     if (taskId) setShown(taskId)
   }
   const save = useRef<() => Promise<void>>(async () => {})
+  // 変更を捨ててよいか確かめてから進む(中のシートが、変更があるかを知っている)
+  const guard = useRef<(go: () => void) => void>((go) => go())
 
-  const close = () => {
-    save.current()
-    onClose()
-  }
-  const go = (id: string) => {
-    save.current()
-    setShown(id)
-  }
+  // × ・Esc は変更を捨てて閉じる。親・子へ移るときも同じ(変更があれば聞く)
+  const close = () => guard.current(onClose)
+  const go = (id: string) => guard.current(() => setShown(id))
 
   const task = shown ? tasksOf(engine).find((t) => t.id === shown) : undefined
 
@@ -59,7 +59,9 @@ export function DetailSheet({ taskId, engine, today, onClose, onStatus }: Props)
           engine={engine}
           today={today}
           saveRef={save}
+          guardRef={guard}
           onClose={close}
+          onSaved={onClose}
           onGo={go}
           onStatus={(s) => {
             const id = task.id
@@ -77,29 +79,53 @@ type DetailProps = {
   engine: SyncEngine
   today: DateStr
   saveRef: React.RefObject<() => Promise<void>>
+  guardRef: React.RefObject<(go: () => void) => void>
+  /** × を押したとき(変更があれば聞いてから閉じる) */
   onClose: () => void
+  /** 保存し終えて閉じる */
+  onSaved: () => void
   onGo: (id: string) => void
   onStatus: (s: 'done' | 'dropped') => void
 }
 
-function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: DetailProps) {
-  const [form, setForm] = useState<TaskForm>(() => formFromTask(task))
+function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, onGo, onStatus }: DetailProps) {
+  const [initial] = useState<TaskForm>(() => formFromTask(task))
+  const [form, setForm] = useState<TaskForm>(initial)
+  // save を押して足りない欄があったら、その欄の下に理由を出す(直すと消える)
+  const [tried, setTried] = useState(false)
+  const errors = taskErrors(form)
+  const dirty = !sameForm(form, initial)
+  const discard = useDiscardGuard(dirty)
   const [calendar, setCalendar] = useState<'do' | 'due' | null>(null)
   const isSub = !!task.parent
   const all = tasksOf(engine)
   const parent = isSub ? all.find((t) => t.id === task.parent) : undefined
   const kids = isSub ? [] : childrenOf(all, task.id)
 
-  // 閉じる・親や子へ移るときに、今の中身を残す(変えていなければ何も書かない)
+  // 今の中身を残す(題名が無い・変えていないときは書かない)。save と、done / dropped を押したときに使う
   useLayoutEffect(() => {
     saveRef.current = () =>
-      saveTask(engine, applyForm(task, form)).then(
-        (wrote) => {
-          if (wrote) engine.push().catch((e) => console.error(e))
-        },
-        (e) => console.error(e),
-      )
+      hasErrors(errors) || !dirty
+        ? Promise.resolve()
+        : saveTask(engine, applyForm(task, form)).then(
+            (wrote) => {
+              if (wrote) engine.push().catch((e) => console.error(e))
+            },
+            (e) => console.error(e),
+          )
+    guardRef.current = discard.request
   })
+
+  const onSave = () => {
+    if (hasErrors(errors)) return setTried(true)
+    saveRef.current()
+    onSaved()
+  }
+  // done / dropped も、必須の欄が欠けていたら save と同じく理由を出して効かせない(直した中身を黙って捨てない)
+  const onState = (s: 'done' | 'dropped') => {
+    if (hasErrors(errors)) return setTried(true)
+    onStatus(s)
+  }
 
   const dateRow = (which: 'do' | 'due') => (
     <DateChips
@@ -113,12 +139,8 @@ function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: D
 
   return (
     <div className="add detail">
-      <div className="add-head">
-        <p className="add-kicker">{isSub ? 'subtask' : 'task'}</p>
-        <button className="add-close" aria-label="close" onClick={onClose}>
-          <Icon name="x" color="sub" />
-        </button>
-      </div>
+      <SheetHead kicker={isSub ? 'subtask' : 'task'} onSave={onSave} onClose={onClose} />
+      <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
 
       <div className="add-title">
         <input
@@ -133,6 +155,7 @@ function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: D
           }}
         />
       </div>
+      <FieldError text={tried ? errors.title : undefined} />
 
       <div className="add-rows">
         {isSub && parent && (
@@ -170,8 +193,8 @@ function TaskDetail({ task, engine, today, saveRef, onClose, onGo, onStatus }: D
       </div>
 
       <div className="detail-status">
-        <StatusButton status="done" current={task.status} onClick={() => onStatus('done')} />
-        <StatusButton status="dropped" current={task.status} onClick={() => onStatus('dropped')} />
+        <StatusButton status="done" current={task.status} onClick={() => onState('done')} />
+        <StatusButton status="dropped" current={task.status} onClick={() => onState('dropped')} />
       </div>
     </div>
   )

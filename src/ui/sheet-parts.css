@@ -1,0 +1,91 @@
+/* 保存ボタンのシートの共通の部品(仮。Figma に無い) */
+
+/* 上の行: 左に ×、真ん中に種類、右に save */
+.sheet-head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+}
+.sheet-head > :first-child {
+  justify-self: start;
+  /* × の絵を左の端にそろえる(押せる所は44のまま) */
+  margin: 0 0 0 -13px;
+}
+.sheet-kicker {
+  text-align: center;
+}
+.sheet-head > .sheet-save {
+  justify-self: end;
+}
+/* save: 送るボタンと同じく角4pxの黒い四角。押せる所は高さ44まで広げる */
+.sheet-save {
+  position: relative;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 4px;
+  background: var(--ink);
+  font: 400 12px/16px var(--font-mono);
+  letter-spacing: 0.2px;
+  color: var(--onink);
+}
+.sheet-save::after {
+  content: '';
+  position: absolute;
+  inset: -8px -4px;
+}
+
+/* 必須の欄が足りないとき: 欄のすぐ下に赤い字 */
+.field-error {
+  margin-top: 4px;
+  font: 400 12px/17px var(--font-ja);
+  color: var(--error);
+}
+
+/* 変更を捨てますか: シートの上に小さな窓。後ろは少し暗くする */
+.discard-root {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 32px;
+}
+.discard-dim {
+  position: absolute;
+  inset: 0;
+  background: #00000040;
+}
+.discard {
+  position: relative;
+  width: 100%;
+  max-width: 320px;
+  padding: 18px 16px 10px 18px;
+  border-radius: 4px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  filter: drop-shadow(0 4px 12px #00000026);
+}
+.discard-text {
+  font: 400 14px/20px var(--font-ja);
+  color: var(--ink);
+}
+.discard-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 12px;
+}
+.discard-buttons button {
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 4px;
+  font: 400 12px/16px var(--font-mono);
+  letter-spacing: 0.2px;
+}
+.discard-cancel {
+  color: var(--sub);
+}
+.discard-ok {
+  color: var(--error);
+}

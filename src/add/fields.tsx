@@ -6,6 +6,8 @@ import type { SyncEngine } from '../sync/engine'
 import { addTheme, themesOf } from '../sync/ops'
 import { pickArea, pickSection, pickTheme, themeChips, toggle, toggleDay, type TaskForm } from './form'
 import { Chip, Line, ThemeChips } from './parts'
+import type { FormErrors } from '../detail/form'
+import { FieldError } from '../ui/SheetParts'
 import { grow } from './text'
 
 type FieldProps = { form: TaskForm; setForm: Dispatch<SetStateAction<TaskForm>> }
@@ -19,7 +21,8 @@ const SECTION_HINT: Record<Section, string> = {
 }
 
 /** repeat の行(見出し・曜日)と、hobbies の中の行(target・goal・tier) */
-export function RepeatFields({ form, setForm }: FieldProps) {
+/** errors: 詳細シートで save を押して足りなかった欄(曜日・目標時間)。その欄のすぐ下に出す */
+export function RepeatFields({ form, setForm, errors = {} }: FieldProps & { errors?: FormErrors }) {
   return (
     <>
       <Line icon="repeat" name="repeat">
@@ -37,6 +40,7 @@ export function RepeatFields({ form, setForm }: FieldProps) {
             ))}
           </div>
         )}
+        {form.section === 'weekly' && <FieldError text={errors.days} />}
       </Line>
       {form.section === 'hobbies' && (
         <div className="add-inner add-inner-rows">
@@ -54,6 +58,7 @@ export function RepeatFields({ form, setForm }: FieldProps) {
               <span className="add-target-unit">時間</span>
             </label>
           </div>
+          <FieldError text={errors.target} />
           <div className="add-line">
             <p className="add-inner-name">goal</p>
             <input

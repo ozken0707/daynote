@@ -22,7 +22,7 @@ import {
   tasksOf,
 } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { applyForm, applyRepeatForm, childrenOf, formFromRepeat, formFromTask, hoursText, repeatRevertReason } from './form'
+import { applyForm, applyRepeatForm, childrenOf, ERROR_TEXT, formFromRepeat, formFromTask, hasErrors, hoursText, repeatErrors, sameForm, taskErrors } from './form'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
 const LATER = new Date('2026-12-17T13:00:00+09:00')
@@ -241,15 +241,29 @@ describe('繰り返しの詳細の中身', () => {
     expect(noTarget).toMatchObject({ section: 'hobbies', target_min: 180, body: 'メモ' })
   })
 
-  it('見出しを前のままにしたときだけ、帯に出す理由を返す', () => {
+  it('保存の必須: repeat は題名と、weekly の曜日1つ以上・hobbies の週の目標時間。足りない欄ごとに理由', () => {
     const f = formFromRepeat(hobby)
-    expect(repeatRevertReason(f)).toBeNull()
-    expect(repeatRevertReason(pickSection(f, 'weekly'))).toBe('曜日がないので、見出しは前のままにしました')
-    expect(repeatRevertReason({ ...f, targetHours: '' })).toBe('目標時間がないので、見出しは前のままにしました')
-    expect(repeatRevertReason({ ...f, targetHours: '0' })).toBe('目標時間がないので、見出しは前のままにしました')
-    expect(repeatRevertReason(pickSection(f, 'everyday'))).toBeNull()
-    // 名前を空にしただけでは出さない(名前は前の名前に戻す)
-    expect(repeatRevertReason({ ...f, title: '' })).toBeNull()
+    expect(repeatErrors(f)).toEqual({})
+    expect(repeatErrors(pickSection(f, 'weekly'))).toEqual({ days: ERROR_TEXT.days })
+    expect(repeatErrors({ ...f, targetHours: '' })).toEqual({ target: ERROR_TEXT.target })
+    expect(repeatErrors({ ...f, targetHours: '0' })).toEqual({ target: ERROR_TEXT.target })
+    expect(repeatErrors({ ...pickSection(f, 'weekly'), title: ' ' })).toEqual({ title: ERROR_TEXT.title, days: ERROR_TEXT.days })
+    expect(hasErrors(repeatErrors(pickSection(f, 'everyday')))).toBe(false)
+    expect(hasErrors(repeatErrors(pickSection(f, 'other')))).toBe(false)
+  })
+
+  it('保存の必須: task・subtask は題名だけ', () => {
+    const f = formFromTask(base)
+    expect(taskErrors(f)).toEqual({})
+    expect(taskErrors({ ...f, title: '  ' })).toEqual({ title: ERROR_TEXT.title })
+    expect(taskErrors({ ...f, do: undefined, due: undefined, area: undefined })).toEqual({})
+  })
+
+  it('開いたときから変えたかで、× のときに聞くかを決める', () => {
+    const f = formFromTask(base)
+    expect(sameForm(f, formFromTask(base))).toBe(true)
+    expect(sameForm(f, { ...f, title: 'x' })).toBe(false)
+    expect(sameForm(f, { ...f, body: f.body + ' ' })).toBe(false)
   })
 
   it('名前を空にしたら前の名前に戻す。休止中の区分は残る', () => {

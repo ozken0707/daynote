@@ -1,5 +1,5 @@
-// メモを開いたシート。題名と本文を直せて、閉じると保存する(詳細シートと同じく、何も変えなければ書かない)。
-// 一番下の delete で消す。Figma に決定版がまだ無いので、詳細シートの形を借りている。
+// メモを開いたシート。題名と本文を直し、save で保存して閉じる(題名も本文も空なら閉じずに理由を出す)。
+// × は変更を捨てる(変更があれば聞く)。一番下の delete は押した時点で消す。Figma に決定版がまだ無いので、詳細シートの形を借りている。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isCommitEnter } from '../add/form'
 import { grow } from '../add/text'
@@ -9,7 +9,9 @@ import type { SyncEngine } from '../sync/engine'
 import { saveMemo } from '../sync/ops'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
-import { editedBody, KEPT_TEXT, splitMemo } from './build'
+import { editedMemoBody, memoError, splitMemo } from './build'
+import { useDiscardGuard } from '../ui/discardGuard'
+import { DiscardConfirm, FieldError, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import '../detail/detail.css'
 import './memo.css'
@@ -19,21 +21,17 @@ type Props = {
   memoId: string | null
   engine: SyncEngine
   onClose: () => void
-  /** delete を押したとき。シートは閉じ、消す動きと書き込みは一覧の側でする */
+  /** delete を押したとき。シートは閉じ、消す動きと書き込みは一覧の側でする(直した中身は捨てる) */
   onDelete: (id: string) => void
-  /** 下の帯に出す知らせ(元に戻すは付けない) */
-  onNotice: (text: string) => void
 }
 
-export function MemoSheet({ memoId, engine, onClose, onDelete, onNotice }: Props) {
+export function MemoSheet({ memoId, engine, onClose, onDelete }: Props) {
   // 閉じる間も中身を出しておく
   const [shown, setShown] = useState(memoId)
   if (memoId && memoId !== shown) setShown(memoId)
-  const save = useRef<() => void>(() => {})
-  const close = () => {
-    save.current()
-    onClose()
-  }
+  const guard = useRef<(go: () => void) => void>((go) => go())
+  // × ・Esc は変更を捨てて閉じる(変更があれば聞く)
+  const close = () => guard.current(onClose)
   const text = shown ? engine.getDoc(`memo:${shown}`)?.text : null
   const memo = text ? parseMemo(text) : null
 
@@ -44,12 +42,10 @@ export function MemoSheet({ memoId, engine, onClose, onDelete, onNotice }: Props
           key={memo.id}
           memo={memo}
           engine={engine}
-          saveRef={save}
+          guardRef={guard}
           onClose={close}
-          onNotice={onNotice}
+          onSaved={onClose}
           onDelete={() => {
-            // 消すときは直した中身を残さない
-            save.current = () => {}
             onClose()
             onDelete(memo.id)
           }}
@@ -62,38 +58,40 @@ export function MemoSheet({ memoId, engine, onClose, onDelete, onNotice }: Props
 type DetailProps = {
   memo: Memo
   engine: SyncEngine
-  saveRef: React.RefObject<() => void>
+  guardRef: React.RefObject<(go: () => void) => void>
   onClose: () => void
+  onSaved: () => void
   onDelete: () => void
-  onNotice: (text: string) => void
 }
 
-function MemoDetail({ memo, engine, saveRef, onClose, onDelete, onNotice }: DetailProps) {
-  const [form, setForm] = useState(() => splitMemo(memo.body))
+function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: DetailProps) {
+  const [initial] = useState(() => splitMemo(memo.body))
+  const [form, setForm] = useState(initial)
+  const [tried, setTried] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => grow(bodyRef.current), [])
-
-  // 閉じるときに今の中身を残す(変えていなければ書かない)
+  const error = memoError(form.title, form.rest)
+  const discard = useDiscardGuard(form.title !== initial.title || form.rest !== initial.rest)
   useLayoutEffect(() => {
-    saveRef.current = () => {
-      // 空にした所は前のまま残し、帯で知らせる
-      const { body, kept } = editedBody(memo.body, form.title, form.rest)
-      if (kept) onNotice(KEPT_TEXT)
-      if (body === null) return
+    guardRef.current = discard.request
+  })
+
+  // 題名か本文があれば残して閉じる(変えていなければ書かない)
+  const onSave = () => {
+    if (error) return setTried(true)
+    const body = editedMemoBody(memo.body, form.title, form.rest)
+    if (body !== null) {
       saveMemo(engine, memo.id, body)
         .then((wrote) => (wrote ? engine.push() : undefined))
         .catch((e) => console.error(e))
     }
-  })
+    onSaved()
+  }
 
   return (
     <div className="add detail">
-      <div className="add-head">
-        <p className="add-kicker">memo</p>
-        <button className="add-close" aria-label="close" onClick={onClose}>
-          <Icon name="x" color="sub" />
-        </button>
-      </div>
+      <SheetHead kicker="memo" onSave={onSave} onClose={onClose} />
+      <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
 
       <div className="add-title">
         <input
@@ -111,6 +109,7 @@ function MemoDetail({ memo, engine, saveRef, onClose, onDelete, onNotice }: Deta
           }}
         />
       </div>
+      <FieldError text={tried ? error : undefined} />
 
       <textarea
         ref={bodyRef}

@@ -66,7 +66,7 @@ export default function MemoScreen({ focusSeq }: Props) {
         <Icon name="plus" color="onink" />
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
-      <MemoSheet memoId={openId} engine={engine} onClose={closeMemo} onDelete={onDelete} onNotice={(text) => undo.show(text)} />
+      <MemoSheet memoId={openId} engine={engine} onClose={closeMemo} onDelete={onDelete} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('memo')} />
     </div>
   )
@@ -161,7 +161,8 @@ function MemoItem({ memo, onOpen }: { memo: Memo; onOpen: () => void }) {
       <span className="memo-dash" aria-hidden>
         —
       </span>
-      <p className="memo-title">{title}</p>
+      {/* 題名を空にして本文だけ残したメモは、題名の行を出さない */}
+      {title.trim() && <p className="memo-title">{title}</p>}
       {rest && <Markdown className="memo-body" text={rest} />}
     </article>
   )

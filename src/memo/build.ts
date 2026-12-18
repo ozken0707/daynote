@@ -63,22 +63,21 @@ export function packColumns(ids: string[], heights: ReadonlyMap<string, number>,
   return cols
 }
 
-/** 空にして閉じたときの帯の文(元に戻すは付けない) */
-export const KEPT_TEXT = '空なので前のままにしました'
-
 /**
- * 開いて直したメモの新しい本文。
- * - 何も変えていなければ body は null(書かない)
- * - 全部消したときは前のまま(body は null)、題名だけ消したときは題名を前のままにする。どちらも kept が true
- * - 本文の1行目を題名に繰り上げない
+ * 開いて直したメモの新しい本文。保存は題名か本文があるときだけ(memoError)。
+ * - 何も変えていなければ null(書かない)
+ * - 題名を空にして本文だけ残したときは、1行目を空にする(本文の1行目を題名に繰り上げない)
  */
-export function editedBody(original: string, title: string, rest: string): { body: string | null; kept: boolean } {
+export function editedMemoBody(original: string, title: string, rest: string): string | null {
   const before = splitMemo(original)
-  if (before.title === title && before.rest === rest) return { body: null, kept: false }
-  const noTitle = !title.trim()
-  const noRest = !rest.trim()
-  if (noTitle && noRest) return { body: null, kept: true }
-  const t = noTitle ? before.title : title.replace(/\r\n?/g, '')
-  const joined = (noRest ? t : `${t}\n${rest.replace(/\r\n?/g, '\n')}`).trimEnd()
-  return { body: joined === original ? null : joined, kept: noTitle }
+  if (before.title === title && before.rest === rest) return null
+  const t = title.replace(/\r\n?/g, '').trim() ? title.replace(/\r\n?/g, '') : ''
+  const r = rest.replace(/\r\n?/g, '\n')
+  const joined = (r.trim() ? `${t}\n${r}` : t).trimEnd()
+  return joined === original ? null : joined
+}
+
+/** メモの必須: 題名か本文のどちらか */
+export function memoError(title: string, rest: string): string | undefined {
+  return title.trim() || rest.trim() ? undefined : '題名か本文を入れてください'
 }

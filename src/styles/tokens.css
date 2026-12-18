@@ -11,6 +11,8 @@
   /* 黒い四角の上の青は、反対のモードの青 */
   --accent-on-ink: #7ea6dc;
   --warn: #b05a00;
+  /* シートの必須の欄が足りないときの字(仮。Figma に無い) */
+  --error: #c62828;
 
   --font-mono: 'DM Mono', ui-monospace, monospace;
   --font-ja: 'Zen Kaku Gothic New', system-ui, sans-serif;
@@ -33,6 +35,7 @@
   --accent: #7ea6dc;
   --accent-on-ink: #2f5f9e;
   --warn: #f0a23b;
+  --error: #ff6b6b;
 }
 
 *,

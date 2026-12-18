@@ -6,7 +6,7 @@ import { activeRepeatsOfTheme, addRepeat, deleteRepeat, addTask, addTheme, close
 import { MemoryStore } from '../sync/store'
 import { replaceThemeLine } from '../sync/themeLine'
 import { schemeOf } from './appearance'
-import { cannotDeleteText, lastSyncText, RENAME_KEPT, versionText } from './text'
+import { cannotDeleteText, lastSyncText, logoutKeptText, RENAME_ERROR, versionText } from './text'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
 
@@ -164,9 +164,12 @@ describe('設定シートの文', () => {
     expect(lastSyncText(new Date('2026-12-17T09:05:00').toISOString(), now)).toBe('last sync 12.17 09:05')
     expect(lastSyncText(undefined, now)).toBe('last sync —')
   })
-  it('名前を変えなかった理由と、消せない理由', () => {
-    expect(RENAME_KEPT.empty).toBe('空なので前のままにしました')
-    expect(RENAME_KEPT.taken).toBe('同じ名前のテーマがあるので前のままにしました')
+  it('名前を変えられない理由・ログアウトしなかった理由(どちらもその場の赤い字)と、消せない理由', () => {
+    expect(RENAME_ERROR.empty).toBe('テーマの名前を入れてください')
+    expect(RENAME_ERROR.taken).toBe('同じ名前のテーマがあります')
+    expect(RENAME_ERROR.ok).toBeUndefined()
+    expect(RENAME_ERROR.same).toBeUndefined()
+    expect(logoutKeptText(2)).toBe('送っていない変更が2件あるので、ログアウトしませんでした。つながってからもう一度押してください')
     expect(cannotDeleteText(2)).toBe('未完了が2件あるので消せません。完了か、やめたか、別のテーマに移すと消せます。')
   })
   it('見た目の auto は端末の設定に合わせ、light・dark はそのまま', () => {

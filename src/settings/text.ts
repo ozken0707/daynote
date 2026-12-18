@@ -11,10 +11,10 @@ export function lastSyncText(iso: string | undefined, now: Date): string {
   return `last sync ${at.getMonth() + 1}.${String(at.getDate()).padStart(2, '0')} ${hm}`
 }
 
-/** 名前を変えなかった理由(帯に5秒、元に戻すなし) */
-export const RENAME_KEPT: Partial<Record<ThemeNameResult, string>> = {
-  empty: '空なので前のままにしました',
-  taken: '同じ名前のテーマがあるので前のままにしました',
+/** 名前を変えられない理由(名前の欄の下に赤い字。欄は直すまで残す) */
+export const RENAME_ERROR: Partial<Record<ThemeNameResult, string>> = {
+  empty: 'テーマの名前を入れてください',
+  taken: '同じ名前のテーマがあります',
 }
 
 export const THEME_DELETED = 'テーマを消しました'

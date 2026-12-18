@@ -20,6 +20,7 @@ import { APPEARANCES, getAppearance, setAppearance, type Appearance } from './ap
 import { lastSyncText, logoutKeptText, versionText } from './text'
 import { ThemesPane } from './ThemesPane'
 import './settings.css'
+import { FieldError } from '../ui/SheetParts'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
 type Pane = 'main' | 'themes'
@@ -136,7 +137,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
         </div>
       </HalfSheet>
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => showNotice(text)} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
     </>
   )
 }
@@ -144,6 +145,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
 function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: () => void; onThemes: () => void }) {
   const [appearance, setLocal] = useState<Appearance>(getAppearance)
   const [busy, setBusy] = useState(false)
+  const [logoutError, setLogoutError] = useState<string | undefined>()
   const now = useNow()
   const themes = themesOf(engine)
   const count = AREAS.reduce((n, a) => n + themes[a].length, 0)
@@ -157,8 +159,9 @@ function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: 
     setBusy(true)
     const left = await logout()
     setBusy(false)
-    if (left) showNotice(logoutKeptText(left))
-    else onClose()
+    // 送れなかったら log out の行の下に理由を出す(下の帯には出さない)
+    setLogoutError(left ? logoutKeptText(left) : undefined)
+    if (!left) onClose()
   }
 
   return (
@@ -206,6 +209,7 @@ function MainPane({ engine, onClose, onThemes }: { engine: SyncEngine; onClose: 
             log out
           </button>
         </div>
+        <FieldError text={logoutError} />
       </section>
       <section className="st-group last">
         <p className="st-label">about</p>

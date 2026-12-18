@@ -12,7 +12,8 @@ import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
 import { fadeOutGhost, motionOK } from '../ui/motion'
 import { showNotice } from '../ui/notice'
-import { cannotDeleteText, RENAME_KEPT, THEME_DELETED } from './text'
+import { FieldError } from '../ui/SheetParts'
+import { cannotDeleteText, RENAME_ERROR, THEME_DELETED } from './text'
 
 type Props = {
   engine: SyncEngine
@@ -47,11 +48,20 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
     tops.current = next
   })
 
+  // 空・同じ名前のときは、欄を残したまま名前の下に理由を出す(直すか Esc でやめるまで)。決まったら true
+  const [renameError, setRenameError] = useState<string | undefined>()
   const commit = async (area: Area, from: string, name: string) => {
-    setEditing(null)
     const r = await renameTheme(engine, area, from, name)
+    const error = RENAME_ERROR[r]
+    setRenameError(error)
+    if (error) return false
+    setEditing(null)
     if (r === 'ok') push()
-    else if (RENAME_KEPT[r]) showNotice(RENAME_KEPT[r]!)
+    return true
+  }
+  const stopEditing = () => {
+    setEditing(null)
+    setRenameError(undefined)
   }
 
   const remove = async (area: Area, name: string) => {
@@ -99,7 +109,7 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
                 <div key={key} data-key={key} className={`tm-item${isOpen ? ' open' : ''}`}>
                   <div className="tm-row">
                     {editing === key ? (
-                      <NameInput name={name} onDone={(v) => commit(area, name, v)} onCancel={() => setEditing(null)} />
+                      <NameInput name={name} onDone={(v) => commit(area, name, v)} onCancel={stopEditing} onEdit={() => setRenameError(undefined)} />
                     ) : (
                       <button className="tm-name" onClick={() => setEditing(key)}>
                         {name}
@@ -110,6 +120,7 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
                       <Icon name="x-small" color="faint" />
                     </button>
                   </div>
+                  {editing === key && <FieldError text={renameError} />}
                   <Fold open={isOpen}>
                     <div className="tm-left">
                       <p className="tm-left-note">{cannotDeleteText(tasks.length, repeats.length)}</p>
@@ -135,15 +146,21 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
   )
 }
 
-/** 名前をその場で直す欄。Enter か外を押すと決まり、Esc で前のまま。日本語の変換を確定する Enter では決めない */
-function NameInput({ name, onDone, onCancel }: { name: string; onDone: (v: string) => void; onCancel: () => void }) {
+/**
+ * 名前をその場で直す欄。Enter か外を押すと決まり、Esc で前のまま。日本語の変換を確定する Enter では決めない。
+ * 空・同じ名前で決まらなかったときは、欄を残す(打ち直すと理由は消え、もう一度 Enter か外を押すと確かめ直す)
+ */
+type NameInputProps = { name: string; onDone: (v: string) => Promise<boolean>; onCancel: () => void; onEdit: () => void }
+function NameInput({ name, onDone, onCancel, onEdit }: NameInputProps) {
   const [value, setValue] = useState(name)
   const done = useRef(false)
   const finish = (v: string | null) => {
     if (done.current) return
     done.current = true
-    if (v === null) onCancel()
-    else onDone(v)
+    if (v === null) return onCancel()
+    onDone(v).then((ok) => {
+      if (!ok) done.current = false
+    })
   }
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (isCommitEnter(e)) {
@@ -162,7 +179,10 @@ function NameInput({ name, onDone, onCancel }: { name: string; onDone: (v: strin
       autoFocus
       aria-label="テーマの名前"
       enterKeyHint="done"
-      onChange={(e) => setValue(e.target.value)}
+      onChange={(e) => {
+        setValue(e.target.value)
+        onEdit()
+      }}
       onKeyDown={onKeyDown}
       onBlur={() => finish(value)}
       onFocus={(e) => e.currentTarget.select()}

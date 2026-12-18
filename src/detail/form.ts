@@ -17,7 +17,7 @@ export function formFromTask(t: Task): TaskForm {
   }
 }
 
-/** 直した項目だけを入れたタスク。名前が空なら前の名前に戻す。日時(updated)はここでは変えない */
+/** 直した項目だけを入れたタスク。保存は題名があるときだけ(taskErrors)。日時(updated)はここでは変えない */
 export function applyForm(t: Task, f: TaskForm): Task {
   const next: Task = {
     ...t,
@@ -72,20 +72,9 @@ export function formFromRepeat(r: Repeat): TaskForm {
 }
 
 /**
- * 決まりを満たさずに閉じて、見出しまわりを前のままにするときの理由(帯に5秒出す)。前のままにしないなら null
- */
-export function repeatRevertReason(f: TaskForm): string | null {
-  if (canSubmit({ ...f, mode: 'repeat', title: 'x' })) return null
-  if (f.section === 'weekly') return '曜日がないので、見出しは前のままにしました'
-  if (f.section === 'hobbies') return '目標時間がないので、見出しは前のままにしました'
-  return null
-}
-
-/**
- * 直した項目だけを入れた繰り返し。名前が空なら前の名前に戻す。
- * 見出しの決まりを満たさないとき(weekly で曜日なし・hobbies で目標なし)は、
- * 見出し・曜日・target・goal・tier は前のまま残す。見出しに合わない項目は書かない。
- * 休止(paused)は hobbies のときだけ残す
+ * 直した項目だけを入れた繰り返し。保存は必須の欄がそろっているときだけ(repeatErrors)。
+ * 念のため、名前が空・見出しの決まりを満たさないときは、その所を前のまま残す(保存では起きない)。
+ * 見出しに合わない項目は書かない。休止(paused)は hobbies のときだけ残す
  */
 export function applyRepeatForm(r: Repeat, f: TaskForm): Repeat {
   const next: Repeat = {
@@ -107,4 +96,36 @@ export function applyRepeatForm(r: Repeat, f: TaskForm): Repeat {
   }
   for (const k of Object.keys(next) as (keyof Repeat)[]) if (next[k] === undefined) delete next[k]
   return next
+}
+
+// ---- 保存するときの必須の欄(足りなければ保存せず、欄のすぐ下に赤い字で出す) ----
+
+export type FormErrors = { title?: string; days?: string; target?: string }
+
+export const ERROR_TEXT = {
+  title: '題名を入れてください',
+  days: '曜日を1つ以上選んでください',
+  target: '週の目標時間を入れてください',
+  memo: '題名か本文を入れてください',
+} as const
+
+/** task・subtask: 題名 */
+export function taskErrors(f: TaskForm): FormErrors {
+  return f.title.trim() ? {} : { title: ERROR_TEXT.title }
+}
+
+/** repeat: 題名と、繰り返しの決まり(weekly は曜日1つ以上、hobbies は週の目標時間) */
+export function repeatErrors(f: TaskForm): FormErrors {
+  const e: FormErrors = {}
+  if (!f.title.trim()) e.title = ERROR_TEXT.title
+  if (f.section === 'weekly' && f.days.length === 0) e.days = ERROR_TEXT.days
+  if (f.section === 'hobbies' && targetMinutes(f.targetHours) === null) e.target = ERROR_TEXT.target
+  return e
+}
+
+export const hasErrors = (e: FormErrors) => Object.keys(e).length > 0
+
+/** 開いたときから変えたか(変えていれば、× で閉じるときに捨ててよいか聞く) */
+export function sameForm(a: TaskForm, b: TaskForm) {
+  return JSON.stringify(a) === JSON.stringify(b)
 }
