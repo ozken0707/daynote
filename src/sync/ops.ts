@@ -306,3 +306,52 @@ export async function deleteRepeat(engine: SyncEngine, id: string): Promise<stri
 export async function restoreRepeat(engine: SyncEngine, id: string, text: string) {
   await engine.edit([{ key: `repeat:${id}`, kind: 'repeat', text }])
 }
+
+// ---- 趣味の時間 ----
+
+/** 足した1回。取り消すときはこれで探す */
+export type HobbyLog = { at: string; min: number }
+
+/** 1回に足せる分の上限(1日分) */
+export const MAX_HOBBY_MIN = 24 * 60
+
+/**
+ * 趣味の時間を足す。同じ日の分は「繰り返しのid_日付.md」の log に at と min で追記する(無ければ作る)。
+ * 足した1回を返す
+ */
+export async function addHobbyTime(
+  engine: SyncEngine,
+  repeat: Pick<Repeat, 'id' | 'title'>,
+  date: DateStr,
+  min: number,
+  now = new Date(),
+): Promise<HobbyLog> {
+  if (!Number.isInteger(min) || min <= 0 || min > MAX_HOBBY_MIN) throw new Error(`足せない分です: ${min}`)
+  const key = repeatDoneKey(repeat.id, date)
+  const text = engine.getDoc(key)?.text
+  const entry: HobbyLog = { at: formatDateTime(now), min }
+  const done: RepeatDone = text ? parseRepeatDone(text) : { repeat: repeat.id, title: repeat.title, date, body: '' }
+  // その時の名前を残す
+  const next: RepeatDone = { ...done, title: repeat.title, log: [...(done.log ?? []), entry] }
+  await engine.edit([{ key, kind: 'repeatDone', text: serializeRepeatDone(next) }])
+  return entry
+}
+
+/** 足した1回だけ消す。log が空になったらファイルを消す(ゴミ箱へ) */
+export async function removeHobbyTime(engine: SyncEngine, repeatId: string, date: DateStr, entry: HobbyLog) {
+  const key = repeatDoneKey(repeatId, date)
+  const text = engine.getDoc(key)?.text
+  if (!text) return
+  const done = parseRepeatDone(text)
+  const log = [...(done.log ?? [])]
+  const i = log.findIndex((l) => l.at === entry.at && l.min === entry.min)
+  if (i < 0) return
+  log.splice(i, 1)
+  await engine.edit([{ key, kind: 'repeatDone', text: log.length ? serializeRepeatDone({ ...done, log }) : null }])
+}
+
+/** その日に足した回(足した順) */
+export function hobbyLogsOn(engine: SyncEngine, repeatId: string, date: DateStr): HobbyLog[] {
+  const text = engine.getDoc(repeatDoneKey(repeatId, date))?.text
+  return text ? (parseRepeatDone(text).log ?? []) : []
+}

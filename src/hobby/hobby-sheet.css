@@ -1,0 +1,147 @@
+/* 趣味の時間のシートの中身。値は Figma「趣味の時間・設定・ログイン 決定版」から */
+.hs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.hs-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hs-name {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  white-space: nowrap;
+}
+.hs-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+.hs-sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.hs-close,
+.hs-undo,
+.hs-send {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.hs-week {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+.hs-now {
+  font: 300 26px/1.2 var(--font-mono);
+  letter-spacing: -0.6px;
+  color: var(--ink);
+}
+.hs-target {
+  font: 400 12px/16px var(--font-mono);
+  color: var(--sub);
+}
+.hs-gap {
+  flex: 1 0 0;
+}
+.hs-label,
+.hs-log-at,
+.hs-preview {
+  font: 400 10px/13px var(--font-ja);
+  color: var(--sub);
+}
+.hs-bar {
+  height: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.hs-fill {
+  height: 2px;
+  background: var(--ink);
+}
+.hs-heading {
+  font: 300 14px/18px var(--font-mono);
+  letter-spacing: -0.1px;
+  color: var(--sub);
+}
+.hs-logs {
+  display: flex;
+  flex-direction: column;
+}
+.hs-log {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.hs-log-min {
+  font: 400 12px/16px var(--font-mono);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.hs-log-at {
+  flex: 1 0 0;
+  min-width: 0;
+}
+/* 取り消しの × は 16px(閉じるの × は 18px) */
+.hs-undo-icon {
+  width: 16px !important;
+  height: 16px !important;
+}
+.hs-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hs-input {
+  flex: 1 0 0;
+  min-width: 0;
+  padding: 10px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 15px/21px var(--font-ja);
+  outline: none;
+}
+.hs-input::placeholder {
+  color: var(--faint);
+}
+.hs-min {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+.hs-send-box {
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: var(--ink);
+}
+.hs-send:disabled .hs-send-box {
+  background: var(--line);
+}
+.hs-edit {
+  align-self: flex-start;
+  min-height: 44px;
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+  text-align: left;
+}

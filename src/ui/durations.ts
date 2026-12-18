@@ -19,3 +19,6 @@ export const DROP_EASE = 'cubic-bezier(.2,.8,.3,1)'
 
 /** 消すとき(メモ・focus の行・テーマ・繰り返し): 0.2秒で薄くなる */
 export const FADE_OUT_MS = 200
+
+/** 趣味の時間を足したとき、一覧の行で数字が数え上がり棒が伸びる時間 */
+export const COUNT_MS = 600

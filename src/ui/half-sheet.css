@@ -1,0 +1,67 @@
+/* 半分のシート。値は Figma「趣味の時間・設定・ログイン 決定版」から */
+.half-root {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+/* 後ろを少し暗く(色の変数がないので黒の透明度。ライト30%、ダーク55%) */
+.half-dim {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 0.3);
+}
+@media (prefers-color-scheme: dark) {
+  .half-dim {
+    background: rgb(0 0 0 / 0.55);
+  }
+}
+/* スマホ: 下から。上の角だけ14px、上に線 */
+.half {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  max-height: calc(100% - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 20px max(28px, env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid var(--line);
+  border-radius: 14px 14px 0 0;
+  background: var(--bg);
+}
+/* つまみ(見た目は 34×4、引ける所は広く) */
+.half-grab {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  margin: 0 -20px;
+  padding: 10px 0 12px;
+  background: var(--bg);
+  touch-action: none;
+  cursor: grab;
+}
+.half-grab-bar {
+  width: 34px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+}
+/* パソコン: 真ん中の小窓(幅400、角14px、まわりに線)。つまみは出さない */
+@media (min-width: 900px) {
+  .half {
+    left: 50%;
+    top: 50%;
+    right: auto;
+    bottom: auto;
+    width: 400px;
+    translate: -50% -50%;
+    padding: 20px 20px 28px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+  .half-grab {
+    display: none;
+  }
+}

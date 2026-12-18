@@ -1,7 +1,6 @@
 // 今日の画面(Figma「今日画面 決定版」、動きは仕様書「今日画面の動きと色」)。
-// focus 編集・趣味の時間・設定のシートはまだ無いので、押しても何もしない。タブ・方眼・方眼が光る所は外枠の App が持つ。
-// 【仮】趣味の行は繰り返しの詳細を開く。趣味の時間のシートができたら、行を押すと時間のシートを開くように切り替え、
-// 詳細へは時間のシートの edit hobby から行く(仕様書「趣味の時間・設定・ログイン」)。下の Hobbies の onOpen も同じ。
+// focus 編集・設定のシートはまだ無いので、押しても何もしない。タブ・方眼・方眼が光る所は外枠の App が持つ。
+// 趣味の行を押すと時間のシート。繰り返しの詳細へは、時間のシートの edit hobby から行く。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
@@ -11,10 +10,12 @@ import { loginAndSync, useEngine } from '../app/sync'
 import { logicalDate, weekDates, weekdayOf } from '../model/dates'
 import type { DateStr, FocusLine } from '../model/types'
 import {
+  addHobbyTime,
   checkRepeat,
   closeTask,
   deleteRepeat,
   focusOf,
+  removeHobbyTime,
   reopenTask,
   repeatDonesOf,
   repeatsOf,
@@ -24,7 +25,10 @@ import {
   tasksOf,
   uncheckRepeat,
 } from '../sync/ops'
-import { SHEET_CLOSE_MS } from '../ui/durations'
+import { COUNT_MS, SHEET_CLOSE_MS } from '../ui/durations'
+import { CountUp } from '../hobby/CountUp'
+import { HobbySheet } from '../hobby/HobbySheet'
+import { addedText, reachedGoal } from '../hobby/time'
 import { Icon } from '../ui/Icon'
 import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
@@ -101,6 +105,9 @@ export default function TodayScreen({ picked, onPick }: Props) {
   const closeDetail = useCallback(() => setDetailId(null), [])
   const [repeatId, setRepeatId] = useState<string | null>(null)
   const closeRepeat = useCallback(() => setRepeatId(null), [])
+  // 趣味の時間のシート。行が一覧から消えたら(休止など)閉じる
+  const [hobbyKey, setHobbyKey] = useState<string | null>(null)
+  const closeHobby = useCallback(() => setHobbyKey(null), [])
   const undo = useUndo()
   const unlinger = (key: string) => setLingering((list) => list.filter((l) => l.item.row.key !== key))
 
@@ -180,6 +187,37 @@ export default function TodayScreen({ picked, onPick }: Props) {
     }, motionOK() ? SHEET_CLOSE_MS : 0)
   }
 
+  // ---- 趣味の時間を足す: シートが先に閉じ、一覧の行で数字が数え上がり棒が伸びる ----
+  // 足すのは見ている日(過ぎた日は付け忘れの分)。先の日を見ているときは今日
+  const hobbyDate = selected <= today ? selected : today
+  const hobbyRow = view.hobbies.find((h) => h.key === hobbyKey) ?? null
+  const onHobbyAdd = (row: HobbyRow, min: number) => {
+    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
+    setHobbyKey(null)
+    const id = row.key.slice('repeat:'.length)
+    setTimeout(
+      () => {
+        const added = addHobbyTime(engine, { id, title: row.title }, hobbyDate, min)
+        run(added)
+        // 今週の目標に届いたときだけ、数え上がったあとに棒の先から輪が広がる(完了と同じ扱い)
+        if (reachedGoal(row.weekMin, row.weekMin + min, row.targetMin)) {
+          window.setTimeout(() => {
+            const fill = document.querySelector<HTMLElement>(`[data-key="${row.key}"] .hobby-fill`)
+            if (!fill || !motionOK()) return
+            const r = fill.getBoundingClientRect()
+            glow('check', r.right, r.top + r.height / 2)
+          }, COUNT_MS)
+        }
+        undo.show(addedText(min), () => run(added.then((entry) => removeHobbyTime(engine, id, hobbyDate, entry))))
+      },
+      motionOK() ? SHEET_CLOSE_MS : 0,
+    )
+  }
+  const onHobbyEdit = (id: string) => {
+    setHobbyKey(null)
+    setRepeatId(id)
+  }
+
   const toggle: Toggle = (row, section, sectionRows, el) => {
     if (!row.checkable) return
     const willDone = !row.done
@@ -231,7 +269,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
     <>
       {view.everyday.length > 0 && sectionOfRows('everyday', view.everyday, true)}
       {view.weekly.length > 0 && sectionOfRows('weekly', view.weekly)}
-      {view.hobbies.length > 0 && <Hobbies rows={view.hobbies} mode={view.hobbyMode} onOpen={setRepeatId} />}
+      {view.hobbies.length > 0 && <Hobbies rows={view.hobbies} mode={view.hobbyMode} date={view.date} onOpen={setHobbyKey} />}
       {view.other.length > 0 && sectionOfRows('other', view.other)}
     </>
   )
@@ -327,6 +365,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
+      <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} onNotice={(text) => undo.show(text)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
@@ -435,8 +474,12 @@ function FocusSection({ lines }: { lines: FocusLine[] }) {
   )
 }
 
-/** onOpen は【仮】。趣味の時間のシートができたら、そのシートを開くものに切り替える */
-function Hobbies({ rows, mode, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day'; onOpen: (id: string) => void }) {
+/** 一覧の行の数字の形 */
+const weekText = (v: number) => hours(v)
+const dayText = (v: number) => (v > 0 ? `+${hours(v)}h` : '—')
+
+/** 趣味の行。押すと時間のシート(onOpen には行の key) */
+function Hobbies({ rows, mode, date, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day'; date: string; onOpen: (key: string) => void }) {
   // 追加した趣味は少し上から落ちてきて止まり、消した趣味の下の行は詰まる
   return (
     <section className="section">
@@ -451,16 +494,17 @@ function Hobbies({ rows, mode, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day
             key={h.key}
             className="hobby press"
             data-key={h.key}
-            {...pressable(() => onOpen(h.key.slice('repeat:'.length)))}
+            {...pressable(() => onOpen(h.key))}
           >
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
               <p className="hobby-tier">{h.tier}</p>
               {mode === 'day' ? (
-                <p className="hobby-now">{h.dayMin ? `+${hours(h.dayMin)}h` : '—'}</p>
+                // 日を変えたときは数え上げない(作り直す)
+                <CountUp key={date} className="hobby-now" value={h.dayMin ?? 0} format={dayText} />
               ) : (
                 <>
-                  <p className="hobby-now">{hours(h.weekMin)}</p>
+                  <CountUp className="hobby-now" value={h.weekMin} format={weekText} />
                   <p className="hobby-target">/{hours(h.targetMin)}h</p>
                 </>
               )}

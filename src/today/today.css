@@ -212,6 +212,8 @@
 .hobby-fill {
   height: 2px;
   background: var(--ink);
+  /* 趣味の時間を足したとき、数字と同じ速さで伸びる(COUNT_MS) */
+  transition: width 0.6s cubic-bezier(0.33, 1, 0.68, 1);
 }
 .hobby-goal {
   font: 400 11px/15px var(--font-ja);
