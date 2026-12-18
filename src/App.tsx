@@ -5,6 +5,7 @@ import AllScreen from './all/AllScreen'
 import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
+import { BusySpinner } from './app/BusySpinner'
 import { engine, useStatus } from './app/sync'
 import { Loading } from './app/Loading'
 import { StatusBand } from './app/StatusBand'
@@ -32,7 +33,7 @@ function Shell() {
   const [picked, setPicked] = useState<DateStr | null>(null)
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
-  const { band, loading, fixing } = useStatus()
+  const { band, loading, fixing, busy } = useStatus()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const gridRef = useRef<HTMLDivElement>(null)
@@ -102,6 +103,7 @@ function Shell() {
     <div className="screen">
       <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
       <StatusBand band={band} fixing={fixing} />
+      <BusySpinner busy={busy} />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
       {tab === 'today' ? (

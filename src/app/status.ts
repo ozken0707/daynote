@@ -78,7 +78,26 @@ export function fixLabel(band: Exclude<Band, { kind: 'offline' }>) {
 /** 直すボタンを押しても直らなかったとき(下の帯に5秒) */
 export const FIX_FAILED = { auth: 'ログインできませんでした。もう一度押してください', drive: 'まだ保存できません。少し待ってからもう一度押してください' } as const
 
-/** 読み込み中の画面を出すか。写しが1つもなく、ドライブから最初に読み終えるまでだけ */
-export function showLoading(s: { initDone: boolean; hasCopy: boolean; loggedIn: boolean; needLogin: boolean; firstSyncDone: boolean }) {
-  return s.initDone && !s.hasCopy && s.loggedIn && !s.needLogin && !s.firstSyncDone
+/**
+ * 読み込み中の画面を出すか。開いたとき(開き直したときも)は、ドライブと合わせ終わるまで出す。
+ * 終わったか(loadingDone)は loadingEndsAfterSync / offline のときに決める
+ */
+export function showLoading(s: { initDone: boolean; loggedIn: boolean; needLogin: boolean; loadingDone: boolean }) {
+  return s.initDone && s.loggedIn && !s.needLogin && !s.loadingDone
+}
+
+/**
+ * 開いたときの同期を1回終えたら、読み込み中の画面をやめるか。
+ * つながらなかったとき(電波なし)は、写しがあればやめて前の分を出す(「つながっていない」の帯に任せる)。写しが1つもなければ、つながるまで出したまま
+ */
+export function loadingEndsAfterSync(s: { failure?: SyncFailure; hasCopy: boolean }) {
+  return s.failure?.kind !== 'network' || s.hasCopy
+}
+
+/** 右上のくるくる: 裏で合わせている・書き込んでいるのが、これより長く続いたときだけ出す */
+export const BUSY_AFTER_MS = 1000
+
+/** くるくるを出してよいか(読み込み中の画面のときは出さない) */
+export function busyNow(s: { syncing: boolean; loading: boolean }) {
+  return s.syncing && !s.loading
 }

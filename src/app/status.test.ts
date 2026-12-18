@@ -4,7 +4,7 @@ import { classifyError, SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
 import { addTask } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { bandOf, DRIVE_RETRIES, failText, fixLabel, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
+import { bandOf, BUSY_AFTER_MS, busyNow, DRIVE_RETRIES, failText, fixLabel, loadingEndsAfterSync, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
 
 const base: StatusInput = { online: true, reconnecting: false, loggedIn: true, needLogin: false, pending: 0, driveFails: 0 }
 
@@ -79,18 +79,33 @@ describe('失敗の見分け', () => {
 })
 
 describe('読み込み中の画面', () => {
-  const s = { initDone: true, hasCopy: false, loggedIn: true, needLogin: false, firstSyncDone: false }
-  it('写しが1つもなく、最初に読み終えるまでだけ出す', () => {
+  const s = { initDone: true, loggedIn: true, needLogin: false, loadingDone: false }
+  it('開いたとき(開き直したときも)は、合わせ終わるまで出す', () => {
     expect(showLoading(s)).toBe(true)
-    expect(showLoading({ ...s, firstSyncDone: true })).toBe(false)
-  })
-  it('写しがあれば(電波がなくても)すぐ写しを出す', () => {
-    expect(showLoading({ ...s, hasCopy: true })).toBe(false)
+    expect(showLoading({ ...s, loadingDone: true })).toBe(false)
   })
   it('端末の写しを読み終えるまで・ログインしていないときは出さない', () => {
     expect(showLoading({ ...s, initDone: false })).toBe(false)
     expect(showLoading({ ...s, loggedIn: false })).toBe(false)
     expect(showLoading({ ...s, needLogin: true })).toBe(false)
+  })
+  it('合わせ終えたらやめる。つながらなかったときは、写しがあればやめて前の分を出し、写しが無ければ出したまま', () => {
+    expect(loadingEndsAfterSync({ hasCopy: true })).toBe(true)
+    expect(loadingEndsAfterSync({ hasCopy: false })).toBe(true)
+    expect(loadingEndsAfterSync({ failure: { kind: 'network' }, hasCopy: true })).toBe(true)
+    expect(loadingEndsAfterSync({ failure: { kind: 'network' }, hasCopy: false })).toBe(false)
+    // 保存できない・ログイン切れは、読み込みをやめて帯に任せる
+    expect(loadingEndsAfterSync({ failure: { kind: 'auth' }, hasCopy: false })).toBe(true)
+    expect(loadingEndsAfterSync({ failure: { kind: 'drive', reason: 'other', transient: true, message: 'x' }, hasCopy: false })).toBe(true)
+  })
+})
+
+describe('右上のくるくる', () => {
+  it('裏で合わせている・書き込んでいる間だけ。読み込み中の画面のときは出さない。1秒続いてから', () => {
+    expect(busyNow({ syncing: true, loading: false })).toBe(true)
+    expect(busyNow({ syncing: false, loading: false })).toBe(false)
+    expect(busyNow({ syncing: true, loading: true })).toBe(false)
+    expect(BUSY_AFTER_MS).toBe(1000)
   })
 })
 

@@ -3,7 +3,7 @@ import { useEffect, useReducer, useState } from 'react'
 import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
 import { driveRemote, getUserEmail } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
-import { bandOf, DRIVE_RETRIES, FIX_FAILED, nextDriveFails, showLoading } from './status'
+import { bandOf, busyNow, DRIVE_RETRIES, FIX_FAILED, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT } from '../sync/replaced'
@@ -23,8 +23,8 @@ engine.onReplaced((kind) => showNotice(REPLACED_TEXT[kind]))
 let needLogin = false
 /** 端末の写しを読み終えた */
 let initDone = false
-/** ドライブから最初に読み終えた(写しが無いときは、それまで読み込み中の画面) */
-let firstSyncDone = false
+/** 開いたときの読み込み中の画面を終えた(ドライブと合わせ終えた、または電波がなく写しを出した) */
+let loadingDone = false
 /** 起動したときに電波がなく、トークンを取りに行けなかった(つながったら取りに行く) */
 let deferredConnect = false
 let online = typeof navigator === 'undefined' ? true : navigator.onLine
@@ -46,6 +46,8 @@ function notify() {
 }
 function setNeedLogin(v: boolean) {
   needLogin = v
+  // ログインが要るとわかったら、写しがあれば読み込み中の画面をやめて写しを出す(前と同じ)
+  if (v && initDone && hasCopy()) finishLoading()
   notify()
 }
 
@@ -65,6 +67,7 @@ function afterSync() {
     log(`ドライブが受け付けないので、${next.delay / 1000}秒後にやり直します`)
     retryTimer = setTimeout(() => engine.sync(), next.delay)
   }
+  if (getLoginHint() && !needLogin) markFirstSync()
   notify()
 }
 
@@ -76,11 +79,17 @@ engine.subscribe(() => {
   wasSyncing = now
 })
 
-/** 写しが1つもないときの最初の読み込みを終えた(電波がなくて読めなかったときは、つながるまで読み込み中のまま) */
+/** 読み込み中の画面をやめて一覧を出す(開いたときの動きもここから) */
+function finishLoading() {
+  if (loadingDone) return
+  loadingDone = true
+  bumpIntro()
+}
+
+/** 同期を1回終えたら、読み込み中の画面をやめるか決める(電波がなく写しも無ければ、つながるまで出したまま) */
 function markFirstSync() {
-  if (firstSyncDone || engine.getState().failure?.kind === 'network') return
-  firstSyncDone = true
-  if (!hasCopy()) bumpIntro()
+  if (loadingDone || !initDone) return
+  if (loadingEndsAfterSync({ failure: engine.getState().failure, hasCopy: hasCopy() })) finishLoading()
 }
 
 function hasCopy() {
@@ -97,6 +106,8 @@ export async function connectAndSync(reason: string) {
   if (!navigator.onLine) {
     log(`${reason}: 電波がないので、写しのまま使います`)
     deferredConnect = true
+    // 写しがあれば読み込み中の画面をやめて前の分を出す(「つながっていない」の帯に任せる)
+    if (hasCopy()) finishLoading()
     notify()
     return
   }
@@ -108,6 +119,7 @@ export async function connectAndSync(reason: string) {
     log(`取り直せませんでした: ${(e as Error).message}`)
     if (looksOffline(e)) {
       deferredConnect = true
+      if (hasCopy()) finishLoading()
       notify()
       return
     }
@@ -125,7 +137,8 @@ export async function loginAndSync() {
     setLoginHint(await getUserEmail())
     setNeedLogin(false)
     await engine.sync()
-    firstSyncDone = true
+    // ログインして読み終えるたびに、開いたときの動きをもう一度出す
+    loadingDone = true
     bumpIntro()
   } catch (e) {
     log(`ログインできませんでした: ${(e as Error).message}`)
@@ -143,7 +156,7 @@ export async function logout(): Promise<number> {
   dropToken()
   forgetLoginHint()
   await engine.reset()
-  firstSyncDone = false
+  loadingDone = false
   log('ログアウトしました')
   setNeedLogin(true)
   return 0
@@ -155,9 +168,8 @@ function start() {
   started = true
   engine.init().then(() => {
     initDone = true
-    // 写しがあればすぐ出す。無ければドライブから読み終えるまで読み込み中の画面
-    if (hasCopy()) bumpIntro()
-    else notify()
+    // 写しがあっても、ドライブと合わせ終わるまで読み込み中の画面(電波がなければ connectAndSync ですぐ写しを出す)
+    notify()
     return connectAndSync('起動')
   })
   document.addEventListener('visibilitychange', () => {
@@ -192,8 +204,10 @@ export function useStatus() {
     failure: st.failure,
     driveFails,
   })
-  const loading = showLoading({ initDone, hasCopy: hasCopy(), loggedIn: !!getLoginHint(), needLogin, firstSyncDone })
-  return { band, loading, fixing }
+  const loading = showLoading({ initDone, loggedIn: !!getLoginHint(), needLogin, loadingDone })
+  // 裏で合わせている(戻ってきたとき)・書き込んでいる間。出すのは1秒続いてから(BusySpinner)
+  const busy = busyNow({ syncing: st.syncing, loading })
+  return { band, loading, fixing, busy }
 }
 
 /**

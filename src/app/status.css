@@ -145,3 +145,27 @@ body {
     opacity: 0.3;
   }
 }
+
+/* 右上の小さなくるくる(裏で合わせている・書き込み中が1秒以上続いたとき)。帯があれば帯の下。下のものは押せるまま */
+.busy {
+  position: fixed;
+  z-index: 20;
+  top: calc(var(--band-h, 0px) + env(safe-area-inset-top, 0px) + 10px);
+  right: calc(16px + env(safe-area-inset-right, 0px));
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+}
+.busy-icon {
+  animation: busy-spin 0.9s linear infinite;
+}
+@keyframes busy-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy-icon {
+    animation: none;
+  }
+}
