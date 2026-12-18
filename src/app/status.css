@@ -157,15 +157,25 @@ body {
   pointer-events: none;
 }
 .busy-icon {
-  animation: busy-spin 0.9s linear infinite;
+  animation: busy-spin 1s linear infinite;
 }
 @keyframes busy-spin {
   to {
     transform: rotate(360deg);
   }
 }
+/* 動きを減らす設定のときは回さず、薄く点滅させる */
 @media (prefers-reduced-motion: reduce) {
   .busy-icon {
-    animation: none;
+    animation: busy-blink 1.6s ease-in-out infinite;
+  }
+}
+@keyframes busy-blink {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.6;
   }
 }

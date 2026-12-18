@@ -1,9 +1,9 @@
 // アプリ全体で1つの同期と、起動・戻ってきたときのつなぎ方(仕様書「形と同期」)。
 import { useEffect, useReducer, useState } from 'react'
 import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
-import { driveRemote, getUserEmail } from '../drive'
+import { driveRemote, getUserEmail, onDriveAnswered } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
-import { bandOf, busyNow, DRIVE_RETRIES, FIX_FAILED, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
+import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT } from '../sync/replaced'
@@ -25,6 +25,13 @@ let needLogin = false
 let initDone = false
 /** 開いたときの読み込み中の画面を終えた(ドライブと合わせ終えた、または電波がなく写しを出した) */
 let loadingDone = false
+/** 開いたときに、ドライブから返事が来た */
+let connected = false
+/** 3秒待ってもつながらず、前の分を出した(合わせ終えるまで「つながっていない」の帯を出す) */
+let slowConnect = false
+onDriveAnswered(() => {
+  connected = true
+})
 /** 起動したときに電波がなく、トークンを取りに行けなかった(つながったら取りに行く) */
 let deferredConnect = false
 let online = typeof navigator === 'undefined' ? true : navigator.onLine
@@ -46,6 +53,7 @@ function notify() {
 }
 function setNeedLogin(v: boolean) {
   needLogin = v
+  if (v) slowConnect = false
   // ログインが要るとわかったら、写しがあれば読み込み中の画面をやめて写しを出す(前と同じ)
   if (v && initDone && hasCopy()) finishLoading()
   notify()
@@ -61,6 +69,7 @@ function afterSync() {
   const f = engine.getState().failure
   clearTimeout(retryTimer)
   if (f?.kind !== 'network') reconnecting = false
+  slowConnect = false
   const next = nextDriveFails(driveFails, f)
   driveFails = next.fails
   if (next.delay) {
@@ -112,6 +121,16 @@ export async function connectAndSync(reason: string) {
     return
   }
   log(`${reason}: 同期します`)
+  // 開いたとき: 3秒待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す(「つながっていない」の帯に任せる)
+  if (!loadingDone) {
+    connected = false
+    setTimeout(() => {
+      if (loadingDone || !giveUpLoading({ connected, hasCopy: hasCopy() })) return
+      log('3秒待ってもつながらないので、写しを出します')
+      slowConnect = true
+      finishLoading()
+    }, CONNECT_WAIT_MS)
+  }
   try {
     await ensureFresh(REFRESH_IF_LESS_THAN_MS)
     setNeedLogin(false)
@@ -196,7 +215,7 @@ export function useStatus() {
   useEngine()
   const st = engine.getState()
   const band = bandOf({
-    online,
+    online: online && !slowConnect,
     reconnecting,
     loggedIn: !!getLoginHint(),
     needLogin,

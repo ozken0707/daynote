@@ -94,6 +94,14 @@ export function loadingEndsAfterSync(s: { failure?: SyncFailure; hasCopy: boolea
   return s.failure?.kind !== 'network' || s.hasCopy
 }
 
+/** 開いたとき、これだけ待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す */
+export const CONNECT_WAIT_MS = 3000
+
+/** 3秒待ったときに読み込み中の画面をやめるか。つながっていなくて、写しがあるときだけ(写しが無ければ出すものがないので待つ) */
+export function giveUpLoading(s: { connected: boolean; hasCopy: boolean }) {
+  return !s.connected && s.hasCopy
+}
+
 /** 右上のくるくる: 裏で合わせている・書き込んでいるのが、これより長く続いたときだけ出す */
 export const BUSY_AFTER_MS = 1000
 

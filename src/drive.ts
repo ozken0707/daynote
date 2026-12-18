@@ -8,10 +8,18 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
 const FOLDER = 'application/vnd.google-apps.folder'
 const FIELDS = 'id,name,mimeType,modifiedTime'
 
+/** ドライブから返事が来たら呼ぶ(開いたときに「つながった」とみなす。sync.ts の3秒の決まり) */
+const answeredListeners = new Set<() => void>()
+export function onDriveAnswered(fn: () => void) {
+  answeredListeners.add(fn)
+  return () => answeredListeners.delete(fn)
+}
+
 async function call(url: string, init: RequestInit = {}): Promise<Response> {
   for (let attempt = 0; ; attempt++) {
     const token = currentToken()
     const res = await fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } })
+    answeredListeners.forEach((fn) => fn())
     if (res.status === 401) {
       markExpired()
       throw new TokenExpiredError()

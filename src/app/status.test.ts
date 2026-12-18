@@ -4,7 +4,7 @@ import { classifyError, SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
 import { addTask } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { bandOf, BUSY_AFTER_MS, busyNow, DRIVE_RETRIES, failText, fixLabel, loadingEndsAfterSync, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
+import { bandOf, BUSY_AFTER_MS, busyNow, CONNECT_WAIT_MS, giveUpLoading, DRIVE_RETRIES, failText, fixLabel, loadingEndsAfterSync, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
 
 const base: StatusInput = { online: true, reconnecting: false, loggedIn: true, needLogin: false, pending: 0, driveFails: 0 }
 
@@ -97,6 +97,20 @@ describe('読み込み中の画面', () => {
     // 保存できない・ログイン切れは、読み込みをやめて帯に任せる
     expect(loadingEndsAfterSync({ failure: { kind: 'auth' }, hasCopy: false })).toBe(true)
     expect(loadingEndsAfterSync({ failure: { kind: 'drive', reason: 'other', transient: true, message: 'x' }, hasCopy: false })).toBe(true)
+  })
+})
+
+describe('開いたときに、つながらないとき', () => {
+  it('3秒待ってもドライブから返事がなければ、写しがあるときだけ読み込み中の画面をやめる', () => {
+    expect(CONNECT_WAIT_MS).toBe(3000)
+    expect(giveUpLoading({ connected: false, hasCopy: true })).toBe(true)
+    // つながっていれば(読み込みに時間がかかっているだけなら)合わせ終わるまで待つ
+    expect(giveUpLoading({ connected: true, hasCopy: true })).toBe(false)
+    // 写しが無ければ出すものがないので、つながるまで出したまま
+    expect(giveUpLoading({ connected: false, hasCopy: false })).toBe(false)
+  })
+  it('前の分を出したあとは、合わせ終えるまで「つながっていない」の帯', () => {
+    expect(bandOf({ ...base, online: false })).toEqual({ kind: 'offline', pending: 0 })
   })
 })
 
