@@ -1,5 +1,5 @@
 // 保存ボタンのシート(詳細・編集・メモ・focus)の共通の部品。形は Figma に無いので仮。
-// - 上の行: 左に ×、真ん中に種類、右に save(押し間違えないよう × と save を両端に分ける)
+// - 上の行: 左上に ×、その右に種類、右上に save(× はいつも左上、決める操作は右上)
 // - 必須の欄が足りないときは、その欄のすぐ下に赤い字で理由
 // - 変更があるのに閉じようとしたら「変更を捨てますか」
 import { useEffect } from 'react'
@@ -8,8 +8,8 @@ import './sheet-parts.css'
 
 export function SheetHead({ kicker, onSave, onClose, className = 'add' }: { kicker: string; onSave: () => void; onClose: () => void; className?: string }) {
   return (
-    <div className={`${className}-head sheet-head`}>
-      <button className={`${className}-close`} aria-label="close" onClick={onClose}>
+    <div className={`${className}-head sheet-head sheet-top`}>
+      <button className={`${className}-close sheet-x`} aria-label="close" onClick={onClose}>
         <Icon name="x" color="sub" />
       </button>
       <p className={`${className}-kicker sheet-kicker`}>{kicker}</p>

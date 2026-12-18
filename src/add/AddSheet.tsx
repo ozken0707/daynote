@@ -84,11 +84,12 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
 
   return (
     <div className="add">
-      <div className="add-head">
-        <p className="add-kicker">new {form.mode}</p>
-        <button className="add-close" aria-label="close" onClick={onClose}>
+      {/* × は左上。決める操作(↑)は下にあるので右上には何も置かない */}
+      <div className="add-head sheet-top">
+        <button className="add-close sheet-x" aria-label="close" onClick={onClose}>
           <Icon name="x" color="sub" />
         </button>
+        <p className="add-kicker">new {form.mode}</p>
       </div>
 
       <div className="add-modes" role="tablist">

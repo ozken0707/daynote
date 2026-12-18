@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
 import './half-sheet.css'
+import './sheet-parts.css'
 
 /** つまみをこれより下へ引いたら閉じる(px)。速く払ったときも閉じる */
 const DRAG_CLOSE_PX = 80

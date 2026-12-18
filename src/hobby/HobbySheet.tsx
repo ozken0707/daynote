@@ -56,14 +56,15 @@ function Body({ row, engine, date, today, onClose, onAdd, onEdit }: Omit<Props, 
 
   return (
     <div className="hs">
-      <div className="hs-head">
+      {/* × は左上。決める操作(↑)は下にあるので右上には何も置かない */}
+      <div className="hs-head sheet-top">
+        <button className="hs-close sheet-x" aria-label="close" onClick={onClose}>
+          <Icon name="x" color="sub" />
+        </button>
         <div className="hs-name">
           <p className="hs-title">{row.title}</p>
           {sub && <p className="hs-sub">{sub}</p>}
         </div>
-        <button className="hs-close" aria-label="close" onClick={onClose}>
-          <Icon name="x" color="sub" />
-        </button>
       </div>
       <div className="hs-week">
         <p className="hs-now">{hours(row.weekMin)}</p>
