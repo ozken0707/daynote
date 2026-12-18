@@ -13,15 +13,13 @@ import { SettingsSheet } from './settings/SettingsSheet'
 import type { DateStr } from './model/types'
 import { TABS, type Tab } from './list/tabOrder'
 import './list/list.css'
-import { attachFxCanvas, motionOK, MOVE_EASE, setGridOffset } from './today/motion'
+import { attachFxCanvas, motionOK, setGridOffset } from './today/motion'
+import { captureGhost, slideTabs, type Ghost } from './app/tabSlide'
 import TodayScreen from './today/TodayScreen'
 // 安全域はほかの決まりより後に読む
 import './app/safe-area.css'
 
 const PC_QUERY = '(min-width: 900px)'
-/** タブを切り替えたとき方眼が流れる長さ(方眼4つ分)と時間 */
-const FLOW_PX = 96
-const FLOW_MS = 420
 
 export default function App() {
   return location.hash === '#sync' ? <SyncTest /> : <Shell />
@@ -37,6 +35,14 @@ function Shell() {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const gridRef = useRef<HTMLDivElement>(null)
+  // 方眼のずれの足し分。タブを切り替えて一番上に戻っても、方眼は止まったまま(ずれを引き継ぐ)
+  const gridBase = useRef(0)
+  const pageRef = useRef<HTMLDivElement>(null)
+  // 切り替える直前の中身の写し(すべって抜けさせる)と、動いている途中のすべり
+  const ghostRef = useRef<Ghost | null>(null)
+  const slidesRef = useRef<Animation[]>([])
+  // 押したときのスクロール位置(切り替えたあとは中身が短くなって位置が変わっていることがある)
+  const scrollAtPick = useRef(0)
   const prevTab = useRef<Tab>(tab)
 
   // 方眼はスクロールで少し遅れてずれる(今日・すべてで同じ)
@@ -51,7 +57,7 @@ function Shell() {
         setGridOffset(0)
         return
       }
-      const gy = -((Math.max(0, scrollY) * 0.18) % 24)
+      const gy = -((Math.max(0, scrollY) * 0.18 + gridBase.current) % 24)
       grid.style.transform = `translateY(${gy}px)`
       setGridOffset(gy)
     }
@@ -65,20 +71,21 @@ function Shell() {
     return () => removeEventListener('scroll', onScroll)
   }, [])
 
-  // タブの切り替え: 中身は入れ替わり、方眼だけつながったまま流れる。スマホは横、パソコンは縦。
-  // 向きはタブの並び(今日→すべて→メモ)に合わせる
+  // タブの切り替え: 方眼は止めたまま、中身だけが全幅ですべる。スマホは横、パソコンは縦。
+  // 向きはタブの並び(今日→すべて→メモ)。先のタブへは今の中身が左へ(パソコンは上へ)抜け、新しい中身が右(下)から入る
   useLayoutEffect(() => {
     const from = prevTab.current
     prevTab.current = tab
     if (from === tab) return
-    // 新しい画面は一番上から
+    const ghost = ghostRef.current
+    ghostRef.current = null
+    // 新しい画面は一番上から。方眼はずれを引き継いで動かさない
+    gridBase.current = (gridBase.current + Math.max(0, scrollAtPick.current) * 0.18) % 24
     scrollTo({ top: 0 })
-    const grid = gridRef.current
-    if (!grid || !motionOK()) return
+    const page = pageRef.current
+    if (!page || !motionOK()) return
     const dir = Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))
-    const d = dir * FLOW_PX
-    const start = matchMedia(PC_QUERY).matches ? `0 ${d}px` : `${d}px 0`
-    grid.animate([{ translate: start }, { translate: '0 0' }], { duration: FLOW_MS, easing: MOVE_EASE })
+    slidesRef.current = slideTabs(page, ghost, dir, matchMedia(PC_QUERY).matches)
   }, [tab])
 
   const pick = (t: Tab) => {
@@ -86,7 +93,14 @@ function Shell() {
     if (t === tab) {
       scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' })
       if (t === 'memo') setMemoFocus((n) => n + 1)
-    } else setTab(t)
+    } else {
+      // 途中で別のタブを押したら、前のすべりは終わらせてから今の中身の写しを取る
+      slidesRef.current.forEach((a) => a.finish())
+      slidesRef.current = []
+      ghostRef.current = motionOK() ? captureGhost(pageRef.current) : null
+      scrollAtPick.current = scrollY
+      setTab(t)
+    }
   }
 
   if (loading) {
@@ -106,13 +120,15 @@ function Shell() {
       <BusySpinner busy={busy} />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
-      {tab === 'today' ? (
-        <TodayScreen picked={picked} onPick={setPicked} />
-      ) : tab === 'all' ? (
-        <AllScreen />
-      ) : (
-        <MemoScreen focusSeq={memoFocus} />
-      )}
+      <div className="page" ref={pageRef}>
+        {tab === 'today' ? (
+          <TodayScreen picked={picked} onPick={setPicked} />
+        ) : tab === 'all' ? (
+          <AllScreen />
+        ) : (
+          <MemoScreen focusSeq={memoFocus} />
+        )}
+      </div>
       <SettingsSheet open={settingsOpen} engine={engine} onClose={closeSettings} />
     </div>
   )

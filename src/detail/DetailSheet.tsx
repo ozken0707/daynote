@@ -10,6 +10,7 @@ import type { DateStr, Status, Task } from '../model/types'
 import { PRIORITIES } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { addSubtask, saveTask, setTaskStatus, tasksOf } from '../sync/ops'
+import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn } from '../ui/motion'
@@ -204,8 +205,14 @@ function StatusButton({ status, current, onClick }: { status: 'done' | 'dropped'
   const on = current === status
   return (
     <button className={`detail-state${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}>
-      <Icon name={status === 'done' ? 'square' : 'ban'} color={on ? 'onink' : 'sub'} />
-      <span>{status}</span>
+      <ChipFace
+        face={(onFill) => (
+          <>
+            <Icon name={status === 'done' ? 'square' : 'ban'} color={onFill ? 'onink' : 'sub'} />
+            <span>{status}</span>
+          </>
+        )}
+      />
     </button>
   )
 }

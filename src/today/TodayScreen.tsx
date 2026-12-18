@@ -41,7 +41,8 @@ import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
-import { glow, motionOK, MOVE_EASE, MOVE_MS, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
+import { RollText } from './RollText'
+import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
 import { buildDay, focusSummary, selectedDay, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
@@ -342,10 +343,11 @@ export default function TodayScreen({ picked, onPick }: Props) {
     <div className="today" ref={rootRef}>
       <div className="mini" ref={miniRef} aria-hidden>
         <div>
+          {/* 細い帯の日付も、選んだ日に合わせる(入れ替えの動きは付けない) */}
           <b>
-            {today.slice(5, 7)}.{today.slice(8)}
+            {selected.slice(5, 7)}.{selected.slice(8)}
           </b>
-          <span>{weekdayOf(today)}</span>
+          <span>{weekdayOf(selected)}</span>
         </div>
       </div>
       <main className="screen-main">
@@ -404,7 +406,8 @@ function useSectionSlide(rootRef: React.RefObject<HTMLDivElement | null>, date: 
       slides.current.get(el)?.cancel()
       slides.current.set(
         el,
-        el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE }),
+        // 帯の黒い印・大きな日付と同じ時間と速さの変化で、同時に始めて同時に終える
+        el.animate([{ transform: `translateY(${before - top}px)` }, { transform: 'none' }], { duration: DAY_SWITCH_MS, easing: MOVE_EASE }),
       )
     }
     tops.current = next
@@ -425,7 +428,7 @@ type HeaderProps = {
 }
 
 function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
-  const [, m, d] = today.split('-')
+  const [, m, d] = selected.split('-')
   const selRef = useRef<HTMLSpanElement>(null)
   const placed = useRef(false)
 
@@ -435,7 +438,7 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
       const box = selRef.current
       const day = weekRef.current?.querySelector<HTMLElement>('.day.selected')
       if (!box || !day) return
-      box.style.transition = animate && motionOK() ? `transform 360ms ${MOVE_EASE}` : 'none'
+      box.style.transition = animate && motionOK() ? `transform ${DAY_SWITCH_MS}ms ${MOVE_EASE}` : 'none'
       box.style.width = `${day.offsetWidth}px`
       box.style.transform = `translateX(${day.offsetLeft}px)`
     }
@@ -448,12 +451,10 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
 
   return (
     <header className="today-header">
-      {/* 曜日を選んでも、大きな日付は今日のまま */}
+      {/* 曜日を選ぶと、大きな日付と曜日も選んだ日に変わる。変わった字だけが上下で入れ替わり、帯の印と同時に動く */}
       <div className="date-row" ref={dateRef}>
-        <p className="big-date">
-          {m}.{d}
-        </p>
-        <p className="weekday-name">{WEEKDAY_FULL[weekdayOf(today)]}</p>
+        <RollText className="big-date" text={`${m}.${d}`} order={selected} />
+        <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" />
       </div>
       <div className="week-strip" ref={weekRef}>
         <span className="wsel" ref={selRef} aria-hidden />

@@ -21,8 +21,6 @@
   --font-mono: 'DM Mono', ui-monospace, monospace;
   --font-ja: 'Zen Kaku Gothic New', system-ui, sans-serif;
   --grid-size: 24px;
-  /* 押している間だけ薄くする濃さ(仮) */
-  --press-opacity: 0.6;
   color-scheme: light;
 }
 
@@ -74,13 +72,22 @@ button {
 }
 
 /*
- * 押している間だけ少し薄くする。動きではなく反応なので、視差効果を減らす設定でも残す(時間をかけずに切り替える)。
- * 四角のチェック(.check)は輪が出るので除く。ボタンでない押せる所には .press を付ける。
- * キーボードのフォーカスの枠(:focus-visible)は消さない。
+ * 押したときの反応: 薄くしない。字・アイコンだけのボタンは、押している間だけ灰色(sub)の字とアイコンを濃く(ink)し、離したら0.15秒で戻す。
+ * 押している間だけ --sub を ink に置き換えるので、中の灰色の字もアイコン(色は var(--sub))も一緒に濃くなる。
+ * チップと黒い四角のボタン(save・+・送る ↑ など)は押しても色を変えない。ボタンでない押せる所には .press を付ける。
+ * 動きではなく反応なので、視差効果を減らす設定でも残す。キーボードのフォーカスの枠(:focus-visible)は消さない。
  */
-button:not(.check):not(:disabled):active,
-.press:active {
-  opacity: var(--press-opacity);
+@property --sub {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #737373;
+}
+:where(button, .press):not(.add-chip, .detail-state, .st-seg-item, .sheet-save, .add-button) {
+  transition: --sub 0.15s;
+}
+:where(button, .press):not(.add-chip, .detail-state, .st-seg-item, .sheet-save, .add-button):not(:disabled):active {
+  --sub: var(--ink);
+  transition: none;
 }
 
 /* 方眼(24px)。どの画面にも敷く */

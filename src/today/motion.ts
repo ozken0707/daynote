@@ -10,6 +10,8 @@ export const PEN_MS = 460
 /** ペンの線を引き終わってから一番下へ移るまで */
 export const SINK_AFTER_PEN_MS = 600
 export const MOVE_MS = 380
+/** 日を変えたとき: 帯の黒い印・大きな日付・一覧の見出しが同時に動く時間(同じ MOVE_EASE で同時に終える) */
+export const DAY_SWITCH_MS = 360
 export const MOVE_EASE = 'cubic-bezier(.3,.7,.2,1)'
 export { FOLD_MS } from '../ui/durations'
 

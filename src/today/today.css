@@ -264,3 +264,31 @@
 .focus-body {
   cursor: pointer;
 }
+
+/* 大きな日付・曜日の字(RollText.tsx)。入れ替えている間だけ、字の箱の外を切る(下の線のそろえ方は変えない) */
+.roll-cell {
+  position: relative;
+  display: inline-block;
+}
+.roll-cell.rolling {
+  /* 上下だけ切る(曜日は単語ごとなので、前の単語が長くても横は切らない) */
+  clip-path: inset(0 -100vw);
+}
+.roll-ch {
+  display: inline-block;
+}
+.roll-old-cell {
+  width: 0;
+}
+.roll-old {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+/* スマホの曜日は右にそろっているので、抜けていく前の単語も右にそろえる */
+@media (max-width: 899px) {
+  .weekday-name .roll-old {
+    left: auto;
+    right: 0;
+  }
+}

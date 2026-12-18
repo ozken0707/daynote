@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { addDays } from '../model/dates'
 import type { Area, DateStr } from '../model/types'
 import { Fold } from '../ui/Fold'
+import { ChipFace } from '../ui/ChipFace'
 import { Icon, type IconName } from '../ui/Icon'
 import { md } from './text'
 import { canGoPrevMonth, isCalendarDate, isCommitEnter, isSelectableDay, monthGrid, shiftMonth, type ThemeChip } from './form'
@@ -23,8 +24,14 @@ export function Line({ icon, name, children }: { icon: IconName; name: string; c
 export function Chip({ on, onClick, label, date }: { on: boolean; onClick: () => void; label: string; date?: string }) {
   return (
     <button className={`add-chip${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}>
-      <span className="add-chip-label">{label}</span>
-      {date && <span className="add-chip-date">{date}</span>}
+      <ChipFace
+        face={() => (
+          <>
+            <span className="add-chip-label">{label}</span>
+            {date && <span className="add-chip-date">{date}</span>}
+          </>
+        )}
+      />
     </button>
   )
 }
@@ -52,8 +59,14 @@ export function DateChips({ today, value, onPick, calendarOpen, onToggleCalendar
           aria-expanded={calendarOpen}
           onClick={onToggleCalendar}
         >
-          <Icon name="calendar" color={onCalendar ? 'onink' : 'ink'} />
-          <span className="add-chip-label">{onCalendar && value ? md(value) : 'calendar'}</span>
+          <ChipFace
+            face={(onFill) => (
+              <>
+                <Icon name="calendar" color={onFill ? 'onink' : 'ink'} />
+                <span className="add-chip-label">{onCalendar && value ? md(value) : 'calendar'}</span>
+              </>
+            )}
+          />
         </button>
       </div>
       <Fold open={calendarOpen}>
@@ -157,8 +170,14 @@ export function TimeChip({ value, onChange }: { value?: string; onChange: (t: st
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
-          <span className="add-time-name">time</span>
-          <span className="add-time-value">{value ?? '--:--'}</span>
+          <ChipFace
+            face={() => (
+              <>
+                <span className="add-time-name">time</span>
+                <span className="add-time-value">{value ?? '--:--'}</span>
+              </>
+            )}
+          />
         </button>
       </div>
       <Fold open={open}>

@@ -335,3 +335,16 @@
     animation: none !important;
   }
 }
+
+/* タブを切り替えたとき: すべっている中身が横(パソコンは縦)にはみ出しても、スクロールできるようにしない */
+.screen {
+  overflow: clip;
+}
+/* 切り替える前の中身の写し(app/tabSlide.ts)。方眼の上、タブ・帯の下に重ね、押せない。見えていた画面の分だけ切り出す(下に続く行が新しい中身に重ならない) */
+.tab-ghost {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+}

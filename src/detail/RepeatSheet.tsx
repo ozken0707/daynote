@@ -8,6 +8,7 @@ import { isCommitEnter, type TaskForm } from '../add/form'
 import type { Repeat } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { repeatsOf, saveRepeat } from '../sync/ops'
+import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { applyRepeatForm, formFromRepeat, hasErrors, repeatErrors, sameForm } from './form'
@@ -143,8 +144,14 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onA
             aria-pressed={!!repeat.paused}
             onClick={() => act(repeat.paused ? 'resume' : 'pause')}
           >
-            <Icon name="pause" color={repeat.paused ? 'onink' : 'sub'} />
-            <span>pause</span>
+            <ChipFace
+              face={(onFill) => (
+                <>
+                  <Icon name="pause" color={onFill ? 'onink' : 'sub'} />
+                  <span>pause</span>
+                </>
+              )}
+            />
           </button>
         )}
       </SheetFoot>

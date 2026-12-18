@@ -1,0 +1,27 @@
+/*
+ * チップの塗り(ChipFace.tsx)。チップ(.add-chip・.detail-state)は枠を box-shadow で描き、塗りの層が枠の上まで覆う。
+ * 選ぶと inset(0 100% 0 0) → inset(0) で左から右へ、外すと逆に右から左へ戻る。0.35秒。
+ */
+.chip-fill {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  padding: inherit;
+  border-radius: inherit;
+  background: var(--ink);
+  color: var(--onink);
+  pointer-events: none;
+  clip-path: inset(0 100% 0 0);
+  transition: clip-path 0.35s cubic-bezier(0.25, 0.8, 0.3, 1);
+}
+.on > .chip-fill {
+  clip-path: inset(0);
+}
+/* 視差効果を減らす設定のときは流さず、すぐ切り替える */
+@media (prefers-reduced-motion: reduce) {
+  .chip-fill {
+    transition: none;
+  }
+}
