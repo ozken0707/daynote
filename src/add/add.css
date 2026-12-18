@@ -30,6 +30,7 @@
 
 /* task | repeat */
 .add-modes {
+  position: relative;
   display: flex;
   gap: 2px;
 }
@@ -37,11 +38,19 @@
   height: 32px;
   padding: 0 10px;
   color: var(--faint);
-  border-bottom: 1px solid transparent;
 }
 .add-mode.on {
   color: var(--ink);
-  border-bottom-color: var(--ink);
+}
+/* 選んでいる方の下線。AddSheet.tsx の useModeLine が位置と幅を決め、切り替えると横にすべる */
+.add-mode-line {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 0;
+  height: 1px;
+  background: var(--ink);
+  pointer-events: none;
 }
 
 /* 題名 */
@@ -117,6 +126,8 @@
 .add-target {
   align-self: flex-start;
   height: 36px;
+  /* 左右の余白はチップと同じ(枠の内側 12px) */
+  padding: 0 12px;
   display: flex;
   align-items: center;
   gap: 6px;

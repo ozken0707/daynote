@@ -281,3 +281,61 @@ describe('子タスク', () => {
     expect(Object.fromEntries(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)]))).toEqual({ deadline: ['子2'], do: ['子'] })
   })
 })
+
+describe('見出しの中の並び', () => {
+  const later = (m: string) => `2026-12-${m}T00:00:00+09:00`
+  it('essential・overdue・deadline は締切が近い順(時刻つきは時刻順)、締切なしは最後', () => {
+    const v = view({
+      tasks: [
+        task({ title: 'なし', priority: 'essential' }),
+        task({ title: '20', priority: 'essential', due: '2026-12-20' }),
+        task({ title: '17', priority: 'essential', due: '2026-12-17' }),
+        task({ title: '15', priority: 'essential', due: '2026-12-15' }),
+        task({ title: '15 09:00', priority: 'essential', due: '2026-12-15', due_time: '09:00' }),
+        task({ title: 'dead 18:00', due: '2026-12-15', due_time: '18:00' }),
+        task({ title: 'dead 13:00', due: '2026-12-15', due_time: '13:00' }),
+        task({ title: 'over 10', due: '2026-12-10' }),
+        task({ title: 'over 05', due: '2026-12-05' }),
+      ],
+    })
+    expect(names(v).essential).toEqual(['15 09:00', '15', '17', '20', 'なし'])
+    expect(names(v).deadline).toEqual(['dead 13:00', 'dead 18:00'])
+    expect(names(v).overdue).toEqual(['over 05', 'over 10'])
+  })
+  it('do today・carried over はやる日が古い順、同じなら作った順', () => {
+    const v = view({
+      tasks: [
+        task({ title: '14 新', do: '2026-12-14', created: later('10') }),
+        task({ title: '12', do: '2026-12-12' }),
+        task({ title: '14 古', do: '2026-12-14', created: later('02') }),
+        task({ title: '今日 新', do: '2026-12-15', created: later('09') }),
+        task({ title: '今日 古', do: '2026-12-15', created: later('03'), due: '2026-12-30' }),
+      ],
+    })
+    expect(names(v)['carried over']).toEqual(['12', '14 古', '14 新'])
+    expect(names(v)['do today']).toEqual(['今日 古', '今日 新'])
+  })
+  it('完了したものは見出しの一番下', () => {
+    const v = view({
+      tasks: [
+        task({ title: '済', priority: 'essential', due: '2026-12-15', status: 'done', closed: '2026-12-15T10:00:00+09:00' }),
+        task({ title: '未', priority: 'essential', due: '2026-12-20' }),
+      ],
+    })
+    expect(names(v).essential).toEqual(['未', '済'])
+  })
+  it('繰り返しは作った順、hobbies は main → sub → training の順でその中は作った順', () => {
+    const v = view({
+      repeats: [
+        repeat({ title: 'e新', created: later('10') }),
+        repeat({ title: 'e古', created: later('02') }),
+        repeat({ title: 'tr', section: 'hobbies', tier: 'training', created: later('01') }),
+        repeat({ title: 'sub', section: 'hobbies', tier: 'sub', created: later('01') }),
+        repeat({ title: 'main新', section: 'hobbies', tier: 'main', created: later('09') }),
+        repeat({ title: 'main古', section: 'hobbies', created: later('03') }),
+      ],
+    })
+    expect(v.everyday.map((r) => r.title)).toEqual(['e古', 'e新'])
+    expect(v.hobbies.map((r) => r.title)).toEqual(['main古', 'main新', 'sub', 'tr'])
+  })
+})

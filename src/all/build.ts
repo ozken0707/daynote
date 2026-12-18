@@ -1,7 +1,7 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
 import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/dates'
 import { AREAS, PRIORITIES, type DateStr, type Priority, type Repeat, type Task } from '../model/types'
-import { hours, md, sortKey, type RowDate, type TaskRow } from '../today/sections'
+import { allSortKey, hours, md, repeatOrderKey, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -89,12 +89,12 @@ export function buildAll(input: AllInput): AllView {
         .filter((t) => (t.area ?? 'no area') === g)
         .map((t) => {
           const kids = (kidsOf.get(t.id) ?? [])
-            .map((k) => ({ row: rowOf(k, now, undefined), s: sortKey(k, k.status !== 'todo') }))
+            .map((k) => ({ row: rowOf(k, now, undefined), s: allSortKey(k, k.status !== 'todo') }))
             .sort(bySort)
             .map((x) => x.row)
           // 親が出ていない子は、補足に親の名前を出す(今日画面と同じ)
           const parent = t.parent ? byId.get(t.parent) : undefined
-          return { item: { row: rowOf(t, now, parent ? parent.title : subOf(t)), kids }, s: sortKey(t, t.status !== 'todo') }
+          return { item: { row: rowOf(t, now, parent ? parent.title : subOf(t)), kids }, s: allSortKey(t, t.status !== 'todo') }
         })
         .sort(bySort)
         .map((x) => x.item)
@@ -127,10 +127,10 @@ export function repeatSub(r: Repeat): string {
   }
 }
 
-/** 区分の順(everyday → weekly → hobbies → other)、その中は作った順。休止中も同じ位置に出す */
+/** 区分の順(everyday → weekly → hobbies → other)、その中は今日画面と同じ順(hobbies は main → sub → training、ほかは作った順)。休止中も同じ位置に出す */
 export function repeatLines(repeats: Repeat[]): RepeatLine[] {
   return [...repeats]
-    .sort((a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
+    .sort((a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || repeatOrderKey(a).localeCompare(repeatOrderKey(b)))
     .map((r) => ({
       key: `repeat:${r.id}`,
       id: r.id,

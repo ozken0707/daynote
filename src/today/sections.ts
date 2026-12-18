@@ -131,8 +131,6 @@ function closedToday(t: Task, today: DateStr) {
   return t.status === 'done' && !!t.closed && logicalDate(parseDateTime(t.closed)) === today
 }
 
-const TIER_ORDER: Record<Tier, number> = { main: 0, sub: 1, training: 2 }
-
 export function buildToday(input: TodayInput): TodayView {
   return buildDay(input, logicalDate(input.now))
 }
@@ -143,10 +141,40 @@ function sortRows(list: Bucket[]) {
   return list.sort((a, b) => a.sort.localeCompare(b.sort)).map((x) => x.row)
 }
 
-/** 見出しの中の並び: 期限かやる日の早い順、終わったものは下(終えた順) */
-export function sortKey(t: Task, done: boolean) {
-  const day = deadlineDate(t) ?? t.do ?? '9999-99-99'
-  return done ? `1${t.closed}` : `0${day}${t.due_time ?? '99:99'}${t.id}`
+// ---- 見出しの中の並び(変えるときはここだけ)。終わったものはどの見出しでも一番下(終えた順) ----
+
+const NO_DAY = '9999-99-99'
+/** 締切の近い順。同じ日は時刻つきを時刻順に先へ、締切なしは最後 */
+const deadlineKey = (t: Task) => `${deadlineDate(t) ?? NO_DAY}${t.due_time ?? '99:99'}`
+/** やる日の古い順。やる日なしは最後 */
+const doKey = (t: Task) => t.do ?? NO_DAY
+/** 作った順 */
+const createdKey = (t: { created: string; id: string }) => `${t.created}${t.id}`
+
+/** 締切で並べる見出し(essential・overdue・deadline)。ほかの日の deadline も */
+const BY_DEADLINE: readonly string[] = ['essential', 'overdue', 'deadline']
+
+/**
+ * 今日画面の見出しの中の並び。essential・overdue・deadline は締切が近い順、do today・carried over(ほかの日の do)はやる日が古い順。
+ * 同じなら作った順
+ */
+export function sortKey(t: Task, done: boolean, section: TaskSection | DaySection) {
+  if (done) return `1${t.closed}`
+  return `0${BY_DEADLINE.includes(section) ? deadlineKey(t) : doKey(t)}${createdKey(t)}`
+}
+
+/** すべて画面のエリアの中の並び: 締切 → やる日 → 作った順 */
+export function allSortKey(t: Task, done: boolean) {
+  if (done) return `1${t.closed}`
+  return `0${deadlineKey(t)}${doKey(t)}${createdKey(t)}`
+}
+
+/** 繰り返しの区分(main → sub → training)の並び */
+export const TIER_ORDER: Record<Tier, number> = { main: 0, sub: 1, training: 2 }
+
+/** 繰り返しの並び(今日・すべてで同じ): hobbies は区分の順、その中と、ほかの見出しは作った順 */
+export function repeatOrderKey(r: Repeat) {
+  return `${r.section === 'hobbies' ? TIER_ORDER[r.tier ?? 'main'] : 0}${createdKey(r)}`
 }
 
 /** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */
@@ -176,7 +204,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
       const s = sectionOf(t, c)
       if (!s) continue
-      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done) })
+      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done, s) })
     }
     tasks = TASK_SECTIONS.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
   } else {
@@ -188,7 +216,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       const s: DaySection | undefined = deadlineDate(t) === date ? 'deadline' : t.do === date ? 'do' : undefined
       if (!s) continue
       const done = t.status === 'done'
-      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done) })
+      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done, s) })
     }
     tasks = DAY_SECTIONS.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
   }
@@ -209,9 +237,9 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
           done: doneOn.has(r.id),
           checkable,
         },
-        id: r.id,
+        order: repeatOrderKey(r),
       }))
-      .sort((a, b) => Number(a.row.done) - Number(b.row.done) || a.id.localeCompare(b.id))
+      .sort((a, b) => Number(a.row.done) - Number(b.row.done) || a.order.localeCompare(b.order))
       .map((x) => x.row)
 
   const ofSection = (s: Repeat['section']) => input.repeats.filter((r) => r.section === s)
@@ -236,7 +264,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       goal: r.goal,
       weekMin: minutes(r, thisWeek, weekEnd),
       dayMin: hobbyMode === 'day' ? minutes(r, date, date) : undefined,
-      sortKey: `${TIER_ORDER[r.tier ?? 'main']}${r.id}`,
+      sortKey: repeatOrderKey(r),
     }))
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
     .map(({ sortKey: _s, ...h }) => h)

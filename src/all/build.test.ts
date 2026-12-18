@@ -34,14 +34,14 @@ describe('時期とエリアで分ける', () => {
     expect(v.periods.map((p) => p.name)).toEqual(['essential', 'soon'])
   })
 
-  it('エリアの中は期限かやる日の早い順、日付のないものは下', () => {
+  it('エリアの中は締切 → やる日 → 作った順。締切のあるものが先', () => {
     const v = all([
       task({ title: 'none' }),
       task({ title: 'due19', due: '2026-12-19', do: '2026-12-18' }),
       task({ title: 'do17', do: '2026-12-17' }),
       task({ title: 'over', due: '2026-12-13' }),
     ])
-    expect(shape(v).soon['no area']).toEqual(['over', 'do17', 'due19', 'none'])
+    expect(shape(v).soon['no area']).toEqual(['over', 'due19', 'do17', 'none'])
   })
 
   it('子は親の下に出す。子の時期・エリアが違っても親と同じ所', () => {
@@ -147,5 +147,18 @@ describe('repeats', () => {
       ['a', true],
       ['b', false],
     ])
+  })
+})
+
+describe('repeats の並び', () => {
+  it('今日画面と同じ: 区分の順、hobbies は main → sub → training、その中は作った順', () => {
+    const list = repeatLines([
+      repeat({ title: 'tr', section: 'hobbies', tier: 'training' }),
+      repeat({ title: 'o', section: 'other' }),
+      repeat({ title: 'sub', section: 'hobbies', tier: 'sub' }),
+      repeat({ title: 'main', section: 'hobbies' }),
+      repeat({ title: 'e', section: 'everyday' }),
+    ])
+    expect(list.map((r) => r.title)).toEqual(['e', 'main', 'sub', 'tr', 'o'])
   })
 })
