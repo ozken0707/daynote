@@ -9,8 +9,9 @@ import {
   parseThemes,
   repeatDoneFileName,
 } from '../model/files'
+import { parseRepeatOrder, REPEAT_ORDER_FILE } from '../model/repeatOrder'
 
-export type DocKind = 'task' | 'repeat' | 'repeatDone' | 'memo' | 'focus' | 'themes'
+export type DocKind = 'task' | 'repeat' | 'repeatDone' | 'memo' | 'focus' | 'themes' | 'repeatOrder'
 
 /** 目次の1行: ドライブのどのファイルか */
 export type RemoteRef = {
@@ -42,6 +43,7 @@ const DONE_FILE = /^(.+)_(\d{4}-\d{2}-\d{2})\.md$/
 export function keyFromPath(path: string): { key: string; kind: DocKind } | null {
   if (path === 'focus.md') return { key: 'focus', kind: 'focus' }
   if (path === 'themes.yaml') return { key: 'themes', kind: 'themes' }
+  if (path === REPEAT_ORDER_FILE) return { key: 'repeatOrder', kind: 'repeatOrder' }
   const parts = path.split('/')
   const name = parts[parts.length - 1]
   if (!name.endsWith('.md')) return null
@@ -76,6 +78,8 @@ export function pathFor(kind: DocKind, text: string): string {
       return 'focus.md'
     case 'themes':
       return 'themes.yaml'
+    case 'repeatOrder':
+      return REPEAT_ORDER_FILE
   }
 }
 
@@ -88,6 +92,7 @@ export function check(kind: DocKind, text: string): void {
     memo: parseMemo,
     focus: parseFocus,
     themes: parseThemes,
+    repeatOrder: parseRepeatOrder,
   }
   parsers[kind](text)
 }

@@ -114,6 +114,36 @@ describe('繰り返し', () => {
     expect(v.weekly.map((r) => [r.title, r.sub])).toEqual([['w-tue', 'life']])
     expect(v.other.map((r) => r.title)).toEqual(['o'])
   })
+  it('2行目はテーマ(無ければエリア)。everyday も同じ。どちらも無ければ1行', () => {
+    const v = view({
+      repeats: [
+        repeat({ title: 'e0' }),
+        repeat({ title: 'e1', area: 'life' }),
+        repeat({ title: 'e2', area: 'life', theme: '朝' }),
+        repeat({ title: 'o', section: 'other', area: 'university' }),
+      ],
+    })
+    expect(v.everyday.map((r) => r.sub)).toEqual([undefined, 'life', '朝'])
+    expect(v.other.map((r) => r.sub)).toEqual(['university'])
+  })
+  it('並びは repeat-order.yaml の順(完了は下)。hobbies は区分の中だけ', () => {
+    const a = repeat({ title: 'a' })
+    const b = repeat({ title: 'b' })
+    const c = repeat({ title: 'c' })
+    const m1 = repeat({ title: 'm1', section: 'hobbies', target_min: 60 })
+    const m2 = repeat({ title: 'm2', section: 'hobbies', target_min: 60 })
+    const s1 = repeat({ title: 's1', section: 'hobbies', tier: 'sub', target_min: 60 })
+    const v = buildToday({
+      now: NOW,
+      tasks: [],
+      repeats: [a, b, c, m1, m2, s1],
+      repeatDones: [{ repeat: c.id, title: 'c', date: '2026-12-15', body: '' }],
+      focus: [],
+      repeatOrder: { everyday: [c.id, b.id], weekly: [], hobbies: [s1.id, m2.id, m1.id], other: [] },
+    })
+    expect(v.everyday.map((r) => r.title)).toEqual(['b', 'a', 'c'])
+    expect(v.hobbies.map((h) => h.title)).toEqual(['m2', 'm1', 's1'])
+  })
   it('月曜0時台は日曜の分として見る', () => {
     const v = view({ now: at('2026-12-21T01:00:00+09:00'), repeats: [repeat({ title: 'sun', section: 'weekly', days: ['sun'] })] })
     expect(v.weekly.map((r) => r.title)).toEqual(['sun'])

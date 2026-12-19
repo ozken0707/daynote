@@ -19,6 +19,7 @@ import {
   closeTask,
   deleteRepeat,
   reopenTask,
+  repeatOrderOf,
   repeatsOf,
   restoreRepeat,
   setRepeatPaused,
@@ -32,7 +33,7 @@ import { Icon } from '../ui/Icon'
 import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { buildAll, FOLD_DEFAULT_CLOSED, rowsOfGroup, type AllGroup, type AllView, type Foldable, type RepeatLine } from './build'
+import { buildAll, FOLD_DEFAULT_CLOSED, rowsOfGroup, type AllGroup, type AllView, type Foldable, type RepeatGroup } from './build'
 import './all.css'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
@@ -59,7 +60,7 @@ export default function AllScreen() {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
-  const view = buildAll({ now, tasks: tasksOf(engine), repeats: repeatsOf(engine) })
+  const view = buildAll({ now, tasks: tasksOf(engine), repeats: repeatsOf(engine), repeatOrder: repeatOrderOf(engine) })
   const { hold, release, order } = useHold()
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
@@ -206,7 +207,7 @@ export default function AllScreen() {
             </div>
             <div className="col col-right" ref={rightRef}>
               {period('someday')}
-              {view.repeats.length > 0 && <Repeats lines={view.repeats} onOpen={setRepeatId} />}
+              {view.repeats.length > 0 && <Repeats groups={view.repeats} onOpen={setRepeatId} />}
             </div>
           </div>
         )}
@@ -260,27 +261,32 @@ function Period({ name, summary, children }: { name: Priority; summary: string; 
 }
 
 /** 一番下の繰り返しの一覧。開いた状態で始まり、たためる。休止中は paused と薄く出す */
-function Repeats({ lines, onOpen }: { lines: RepeatLine[]; onOpen: (id: string) => void }) {
+function Repeats({ groups, onOpen }: { groups: RepeatGroup[]; onOpen: (id: string) => void }) {
   const fold = useFold(foldKey('repeats'), FOLD_DEFAULT_CLOSED.repeats)
   return (
     <section className={`period${fold.closed ? ' closed' : ''}`}>
       <PeriodHeading name="repeats" closed={fold.closed} onToggle={fold.toggle} />
       <div className="period-body" ref={fold.bodyRef}>
         {fold.closed ? (
-          <p className="period-summary">{lines.map((l) => l.title).join(' · ')}</p>
+          <p className="period-summary">{groups.flatMap((g) => g.lines.map((l) => l.title)).join(' · ')}</p>
         ) : (
-          <MovingItems className="repeat-items">
-            {lines.map((l) => (
-              <div key={l.key} className={`repeat-line press${l.paused ? ' paused' : ''}`} data-key={l.key} {...pressable(() => onOpen(l.id))}>
-                <Icon name="repeat" color="faint" />
-                <div className="repeat-text">
-                  <p className="repeat-title">{l.title}</p>
-                  <p className="repeat-sub">{l.sub}</p>
-                </div>
-                {l.paused && <p className="repeat-state">paused</p>}
-              </div>
-            ))}
-          </MovingItems>
+          groups.map((g) => (
+            <section key={g.name} className="section">
+              <h2 className="heading">{g.name}</h2>
+              <MovingItems className="repeat-items">
+                {g.lines.map((l) => (
+                  <div key={l.key} className={`repeat-line press${l.paused ? ' paused' : ''}`} data-key={l.key} {...pressable(() => onOpen(l.id))}>
+                    <Icon name="repeat" color="faint" />
+                    <div className="repeat-text">
+                      <p className="repeat-title">{l.title}</p>
+                      {l.sub && <p className="repeat-sub">{l.sub}</p>}
+                    </div>
+                    {l.paused && <p className="repeat-state">paused</p>}
+                  </div>
+                ))}
+              </MovingItems>
+            </section>
+          ))
         )}
       </div>
     </section>

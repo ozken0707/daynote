@@ -16,6 +16,10 @@ import type { DocStore } from './store'
 const ROOT_NAME = 'daynote'
 const TOP_FOLDERS = ['tasks', 'done', 'repeats', 'memos', 'inbox']
 
+/** ファイル全体で後から直したほうを残すファイル(置き換わったら帯で知らせる) */
+export type ReplacedKind = 'focus' | 'themes' | 'repeatOrder'
+const isReplacedKind = (k: DocKind): k is ReplacedKind => k === 'focus' || k === 'themes' || k === 'repeatOrder'
+
 export type Unreadable = { path: string; error: string }
 
 /**
@@ -81,7 +85,7 @@ export class SyncEngine {
   private state: SyncState = { syncing: false, unreadable: [] }
   private listeners = new Set<() => void>()
   private rename: ThemeRename | null = null
-  private replacedListeners = new Set<(kind: 'focus' | 'themes') => void>()
+  private replacedListeners = new Set<(kind: ReplacedKind, mine: string) => void>()
   private queue: Promise<unknown> = Promise.resolve()
   private now: () => Date
   private log: (msg: string) => void
@@ -116,10 +120,11 @@ export class SyncEngine {
   }
 
   /**
-   * こちらで直した focus.md・themes.yaml が、もう1台の後からの直しに負けて置き換わったときに呼ぶ
+   * こちらで直した focus.md・themes.yaml・repeat-order.yaml が、もう1台の後からの直しに負けて置き換わったときに呼ぶ。
+   * mine は置き換わる前の手元の中身
    * (仕様書「ファイル全体で後から直したほうを残す」。行の単位では合わせない)
    */
-  onReplaced(fn: (kind: 'focus' | 'themes') => void) {
+  onReplaced(fn: (kind: ReplacedKind, mine: string) => void) {
     this.replacedListeners.add(fn)
     return () => this.replacedListeners.delete(fn)
   }
@@ -406,7 +411,7 @@ export class SyncEngine {
     const changed: Doc[] = []
     const removed: string[] = []
     const toTrash: { id: string; path: string }[] = []
-    const replaced: ('focus' | 'themes')[] = []
+    const replaced: { kind: ReplacedKind; mine: string }[] = []
     let reads = 0
     for (const { key, ref } of pathOnly) {
       const local = this.docs.get(key)
@@ -438,7 +443,7 @@ export class SyncEngine {
         doc.base = remoteText
         doc.dirty = merged !== remoteText
         this.log(`ぶつかったので合わせました: ${ref.path}`)
-        if ((kind === 'focus' || kind === 'themes') && mine !== null && mine !== remoteText && merged === remoteText) replaced.push(kind)
+        if (isReplacedKind(kind) && mine !== null && mine !== remoteText && merged === remoteText) replaced.push({ kind, mine })
       }
       doc.remote = ref
       for (const x of extra) {
@@ -478,7 +483,7 @@ export class SyncEngine {
     for (const k of removed) this.docs.delete(k)
     this.state = { ...this.state, unreadable }
     this.emit()
-    for (const k of replaced) for (const fn of this.replacedListeners) fn(k)
+    for (const r of replaced) for (const fn of this.replacedListeners) fn(r.kind, r.mine)
 
     // 端末に残す・重複をゴミ箱へ(画面はもう入れ替え済み)
     await this.store.put(changed)

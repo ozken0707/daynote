@@ -3,7 +3,7 @@ import { parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeFocus, ser
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
-import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, tasksOf, themesOf, uncheckRepeat } from './ops'
+import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, repeatOrderOf, saveRepeatOrder, tasksOf, themesOf, uncheckRepeat } from './ops'
 import { MemoryStore } from './store'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -441,5 +441,49 @@ describe('読めないファイル', () => {
     expect(e.getState().unreadable.map((u) => u.path)).toEqual([`tasks/${t.id}.md`])
     expect(drive.find(`tasks/${t.id}.md`)!.text).toContain('doing')
     expect(e.pendingCount()).toBe(1)
+  })
+})
+
+describe('繰り返しの並び', () => {
+  it('並べ替えると repeat-order.yaml に書き、2台でぶつかったらファイル全体で後から直したほう', async () => {
+    const drive = new FakeDrive()
+    let clock = NOW
+    const pc = (await device(drive, () => clock)).e
+    await pc.sync()
+    expect(await saveRepeatOrder(pc, 'everyday', [])).toBe(false)
+    await addRepeat(pc, { title: 'a', section: 'everyday' }, NOW, 'ra')
+    await addRepeat(pc, { title: 'b', section: 'everyday' }, NOW, 'rb')
+    expect(await saveRepeatOrder(pc, 'everyday', ['rb', 'ra'])).toBe(true)
+    await pc.push()
+    expect(drive.find('repeat-order.yaml')!.text).toBe('everyday:\n  - rb\n  - ra\n')
+    expect(repeatOrderOf(pc).everyday).toEqual(['rb', 'ra'])
+    // 繰り返しのファイルには並びを書かない
+    expect(drive.find('repeats/ra.md')!.text).not.toMatch(/order/)
+
+    clock = new Date('2026-12-18T12:00:00+09:00')
+    await saveRepeatOrder(pc, 'everyday', ['ra', 'rb'])
+    drive.touch('repeat-order.yaml', 'everyday:\n  - rb\n  - ra\n')
+    await pc.sync()
+    expect(drive.find('repeat-order.yaml')!.text).toBe('everyday:\n  - ra\n  - rb\n')
+  })
+})
+
+describe('繰り返しの並びが置き換わったとき', () => {
+  it('もう1台の後からの直しに負けたら、手元の前の中身を添えて知らせる', async () => {
+    const drive = new FakeDrive()
+    // ドライブの時計より前に直したことにする
+    const pc = (await device(drive, () => new Date('2026-12-10T12:00:00+09:00'))).e
+    await pc.sync()
+    await addRepeat(pc, { title: 'a', section: 'everyday' }, NOW, 'ra')
+    await addRepeat(pc, { title: 'b', section: 'everyday' }, NOW, 'rb')
+    await saveRepeatOrder(pc, 'everyday', ['ra', 'rb'])
+    await pc.push()
+    const got: [string, string][] = []
+    pc.onReplaced((kind, mine) => got.push([kind, mine]))
+    await saveRepeatOrder(pc, 'everyday', ['rb', 'ra'])
+    drive.touch('repeat-order.yaml', 'everyday:\n  - ra\n  - rb\n') // 手元の直しより後
+    await pc.sync()
+    expect(got).toEqual([['repeatOrder', 'everyday:\n  - rb\n  - ra\n']])
+    expect(repeatOrderOf(pc).everyday).toEqual(['ra', 'rb'])
   })
 })

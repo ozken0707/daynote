@@ -85,11 +85,11 @@
   background: var(--bg);
 }
 /* つまんだ行は少し浮く(薄い影) */
-.fs-row.dragging {
+.fs-row.lifting {
   z-index: 2;
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.1);
 }
-:root[data-scheme='dark'] .fs-row.dragging {
+:root[data-scheme='dark'] .fs-row.lifting {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
 }
 /* つまみ(32×22)と × (40×22)。押せる範囲は行の高さまで広げる */
@@ -107,7 +107,7 @@
   touch-action: none;
   cursor: grab;
 }
-.fs-row.dragging .fs-grip {
+.fs-row.lifting .fs-grip {
   cursor: grabbing;
 }
 .fs-remove {

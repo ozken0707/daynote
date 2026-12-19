@@ -12,7 +12,8 @@ import { MOVE_EASE, MOVE_MS } from '../today/motion'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn, fadeOutGhost, motionOK } from '../ui/motion'
-import { dropIndex, fromRows, isHeading, isRowEnter, move, toRows } from './rows'
+import { fromRows, isHeading, isRowEnter, move, toRows } from './rows'
+import { beginLift, placeLift, settleLift, type Lift } from '../list/lift'
 import { useDiscardGuard } from '../ui/discardGuard'
 import { DiscardConfirm, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
@@ -93,18 +94,7 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
     // 並べ替えで離したとき: ほかの行はもうよけた位置にいるので、つまんだ行だけ今の場所から収める
     const s = settle.current
     settle.current = null
-    if (s) {
-      for (const el of els) {
-        el.style.transition = 'none'
-        el.style.transform = ''
-        el.classList.remove('dragging')
-      }
-      const el = els.find((e) => e.dataset.key === s.key)
-      if (el && motionOK()) {
-        const delta = s.fromTop - el.getBoundingClientRect().top
-        el.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE })
-      }
-    }
+    if (s) settleLift(els, s.key, s.fromTop)
     const next = new Map<string, number>()
     for (const el of els) {
       const key = el.dataset.key!
@@ -141,7 +131,7 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
   }
 
   // ---- つまみで並べ替え: つまんだ行は少し浮き、ほかの行がよける。離すとその場に収まる ----
-  const drag = useRef<{ key: string; from: number; to: number; y0: number; els: HTMLElement[]; tops: number[]; heights: number[] } | null>(null)
+  const drag = useRef<{ key: string; y0: number; lift: Lift } | null>(null)
 
   const onGripDown = (e: RPointerEvent<HTMLButtonElement>, index: number) => {
     if (e.button !== 0) return
@@ -154,52 +144,28 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
       /* 追えなくても動かせる */
     }
     const els = [...list.querySelectorAll<HTMLElement>('.fs-row')]
-    drag.current = {
-      key: rows[index].key,
-      from: index,
-      to: index,
-      y0: e.clientY,
-      els,
-      tops: els.map((el) => el.offsetTop),
-      heights: els.map((el) => el.offsetHeight),
-    }
-    els.forEach((el, i) => {
-      el.style.transition = i === index ? 'none' : `transform ${MOVE_MS}ms ${MOVE_EASE}`
-    })
-    els[index].classList.add('dragging')
+    drag.current = { key: rows[index].key, y0: e.clientY, lift: beginLift(els, index) }
   }
 
   const onGripMove = (e: RPointerEvent) => {
     const d = drag.current
-    if (!d) return
-    const n = d.els.length
-    // 一覧の外までは動かさない
-    const min = d.tops[0] - d.tops[d.from]
-    const max = d.tops[n - 1] + d.heights[n - 1] - (d.tops[d.from] + d.heights[d.from])
-    const dy = Math.max(min, Math.min(max, e.clientY - d.y0))
-    d.els[d.from].style.transform = `translateY(${dy}px)`
-    d.to = dropIndex(d.tops, d.heights, d.from, dy)
-    const h = d.heights[d.from]
-    d.els.forEach((el, i) => {
-      if (i === d.from) return
-      const shift = d.from < d.to && i > d.from && i <= d.to ? -h : d.to < d.from && i >= d.to && i < d.from ? h : 0
-      el.style.transform = shift ? `translateY(${shift}px)` : ''
-    })
+    if (d) placeLift(d.lift, e.clientY - d.y0)
   }
 
   const onGripUp = () => {
     const d = drag.current
     drag.current = null
     if (!d) return
-    const el = d.els[d.from]
-    if (d.to === d.from) {
+    const { els, from, to } = d.lift
+    const el = els[from]
+    if (to === from) {
       // 元の場所へ戻す
       settle.current = { key: d.key, fromTop: el.getBoundingClientRect().top }
       setRows((rs) => [...rs])
       return
     }
     settle.current = { key: d.key, fromTop: el.getBoundingClientRect().top }
-    setRows((rs) => move(rs, d.from, d.to))
+    setRows((rs) => move(rs, from, to))
   }
 
   return (

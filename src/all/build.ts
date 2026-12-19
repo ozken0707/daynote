@@ -1,7 +1,8 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
 import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/dates'
-import { AREAS, PRIORITIES, type DateStr, type Priority, type Repeat, type Task } from '../model/types'
-import { allSortKey, hours, md, repeatOrderKey, type RowDate, type TaskRow } from '../today/sections'
+import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
+import { AREAS, PRIORITIES, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
+import { allSortKey, hours, md, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -18,14 +19,17 @@ export type AllPeriod = {
   /** たたんだときの1行。未完了の行の名前を · でつなぐ(子は入れない) */
   summary: string
 }
-export type RepeatLine = { key: string; id: string; title: string; sub: string; paused: boolean }
+export type RepeatLine = { key: string; id: string; title: string; sub?: string; paused: boolean }
+/** repeats の中の小見出し(everyday / weekly / hobbies / other)ごとのまとまり */
+export type RepeatGroup = { name: Section; lines: RepeatLine[] }
 export type AllView = {
   /** 中身がある時期だけ */
   periods: AllPeriod[]
-  repeats: RepeatLine[]
+  /** 中身がある小見出しだけ */
+  repeats: RepeatGroup[]
 }
 
-export type AllInput = { now: Date; tasks: Task[]; repeats: Repeat[] }
+export type AllInput = { now: Date; tasks: Task[]; repeats: Repeat[]; repeatOrder?: RepeatOrder }
 
 /** 出すもの: 未完了と、その日(朝4時の決まり)に完了・やめたにしたもの。翌日には出さない */
 function visible(t: Task, today: DateStr) {
@@ -108,36 +112,37 @@ export function buildAll(input: AllInput): AllView {
     return { name, groups, summary }
   }).filter((p) => p.groups.length)
 
-  return { periods, repeats: repeatLines(input.repeats) }
+  return { periods, repeats: repeatGroups(input.repeats, input.repeatOrder) }
 }
 
-const SECTION_ORDER: Record<Repeat['section'], number> = { everyday: 0, weekly: 1, hobbies: 2, other: 3 }
-
-/** 繰り返しの補足: everyday / weekly · tue / 週 2.0h · sub · hobbies / テーマ · other */
-export function repeatSub(r: Repeat): string {
-  switch (r.section) {
-    case 'everyday':
-      return 'everyday'
-    case 'weekly':
-      return ['weekly', ...(r.days ?? [])].join(' · ')
-    case 'hobbies':
-      return [`週 ${hours(r.target_min ?? 0)}h`, r.tier, 'hobbies'].filter(Boolean).join(' · ')
-    case 'other':
-      return [r.theme ?? r.area, 'other'].filter(Boolean).join(' · ')
-  }
+/**
+ * 繰り返しの2行目: テーマ(無ければエリア) · その区分の補足。区分の名前は小見出しにあるので書かない。
+ * 補足は weekly なら曜日、hobbies なら週の目標(2.5h/week)と区分。hobbies はエリアを書かない(テーマだけ)。何も無ければ1行
+ */
+export function repeatSub(r: Repeat): string | undefined {
+  const parts =
+    r.section === 'hobbies'
+      ? [r.theme, `${hours(r.target_min ?? 0)}h/week`, r.tier].filter(Boolean)
+      : [r.theme ?? r.area, ...(r.section === 'weekly' ? (r.days ?? []) : [])].filter(Boolean)
+  return parts.length ? parts.join(' · ') : undefined
 }
 
-/** 区分の順(everyday → weekly → hobbies → other)、その中は今日画面と同じ順(hobbies は main → sub → training、ほかは作った順)。休止中も同じ位置に出す */
-export function repeatLines(repeats: Repeat[]): RepeatLine[] {
-  return [...repeats]
-    .sort((a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || repeatOrderKey(a).localeCompare(repeatOrderKey(b)))
-    .map((r) => ({
-      key: `repeat:${r.id}`,
-      id: r.id,
-      title: r.title,
-      sub: repeatSub(r),
-      paused: r.section === 'hobbies' && !!r.paused,
-    }))
+/** 小見出しの順(everyday → weekly → hobbies → other)、その中は repeat-order.yaml の順(今日画面と同じ)。休止中も同じ位置に出す */
+export function repeatGroups(repeats: Repeat[], order?: RepeatOrder): RepeatGroup[] {
+  const byOrder = compareRepeats(order)
+  return SECTIONS.map((name) => ({
+    name,
+    lines: repeats
+      .filter((r) => r.section === name)
+      .sort(byOrder)
+      .map((r) => ({
+        key: `repeat:${r.id}`,
+        id: r.id,
+        title: r.title,
+        sub: repeatSub(r),
+        paused: r.section === 'hobbies' && !!r.paused,
+      })),
+  })).filter((g) => g.lines.length)
 }
 
 /** 時期・エリアの中の行を全部(子もふくめて)並べる */

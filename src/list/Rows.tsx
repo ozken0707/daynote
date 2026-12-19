@@ -5,6 +5,7 @@ import { motionOK, MOVE_EASE, MOVE_MS } from '../today/motion'
 import { Icon } from '../ui/Icon'
 import { dropIn, takeDrop } from '../ui/motion'
 import { pressable } from './pressable'
+import { takeSettle, type ReorderBind } from './reorder'
 
 /**
  * 並びが変わったら、行を前の位置から今の位置へすべらせる。
@@ -16,12 +17,15 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
+    // 長押しで並べ替えて離した直後は、ほかの行はもうよけた位置にいるので、すべらせずに位置だけ覚える
+    const settled = takeSettle(el)
     const next = new Map<string, number>()
     for (const c of el.children) {
       const item = c as HTMLElement
       const key = item.dataset.move ?? item.dataset.key
       if (!key) continue
       next.set(key, item.offsetTop)
+      if (settled) continue
       const before = prev.current.get(key)
       // 追加した行は少し上から落ちてきて止まる
       const drop = before === undefined ? takeDrop(key) : null
@@ -55,12 +59,13 @@ export function Section({ title, rowsKey, children }: { title: string; rowsKey: 
   )
 }
 
-type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void }
+type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind }
 
-/** タスクの行(2行の形)。左の四角を押すと完了、名前を押すと詳細 */
-export function Row({ row, everyday, onToggle, onOpen }: RowProps) {
+/** タスクの行(2行の形)。左の四角を押すと完了、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる */
+export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
   return (
-    <div className={`row${row.done ? ' done' : ''}`} data-key={row.key}>
+    <div className={`row${row.done ? ' done' : ''}${reorder ? ' reorderable' : ''}`} data-key={row.key} {...reorder?.row}>
+      {reorder && <ReorderGrip {...reorder.grip} />}
       <button
         className="check"
         aria-pressed={row.done}
@@ -83,5 +88,14 @@ export function Row({ row, everyday, onToggle, onOpen }: RowProps) {
         </div>
       )}
     </div>
+  )
+}
+
+/** パソコンで行の左の余白に出るつまみ(カーソルを置いたときだけ見える。指の端末では出さない) */
+export function ReorderGrip(props: ReorderBind['grip']) {
+  return (
+    <button className="reorder-grip" aria-label="並べ替え(↑↓キーでも動かせる)" tabIndex={0} {...props}>
+      <Icon name="grip" color="faint" />
+    </button>
   )
 }

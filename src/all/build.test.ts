@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, Task } from '../model/types'
-import { allRowDate, buildAll, repeatLines, repeatSub, rowsOfGroup, type AllView } from './build'
+import { allRowDate, buildAll, repeatGroups, repeatSub, rowsOfGroup, type AllView } from './build'
+
+const titles = (gs: ReturnType<typeof repeatGroups>) => Object.fromEntries(gs.map((g) => [g.name, g.lines.map((l) => l.title)]))
 
 const at = (s: string) => new Date(s)
 const NOW = at('2026-12-15T12:00:00+09:00') // tue
@@ -125,25 +127,31 @@ describe('行の右の2段(期限とやる日)', () => {
 })
 
 describe('repeats', () => {
-  it('everyday → weekly → hobbies → other の順、その中は作った順', () => {
-    const list = repeatLines([
+  it('everyday → weekly → hobbies → other の小見出しに分け、空の小見出しは出さない。その中は作った順', () => {
+    const gs = repeatGroups([
       repeat({ title: 'o', section: 'other' }),
       repeat({ title: 'h', section: 'hobbies', target_min: 120 }),
       repeat({ title: 'e2' }),
-      repeat({ title: 'w', section: 'weekly', days: ['tue'] }),
+      repeat({ title: 'e3' }),
     ])
-    expect(list.map((l) => l.title)).toEqual(['e2', 'w', 'h', 'o'])
+    expect(titles(gs)).toEqual({ everyday: ['e2', 'e3'], hobbies: ['h'], other: ['o'] })
+    expect(gs.map((g) => g.name)).toEqual(['everyday', 'hobbies', 'other'])
   })
-  it('補足: 区分と曜日・目標時間・テーマ', () => {
-    expect(repeatSub(repeat({}))).toBe('everyday')
-    expect(repeatSub(repeat({ section: 'weekly', days: ['mon', 'thu'] }))).toBe('weekly · mon · thu')
-    expect(repeatSub(repeat({ section: 'hobbies', target_min: 180, tier: 'sub' }))).toBe('週 3.0h · sub · hobbies')
-    expect(repeatSub(repeat({ section: 'other', theme: '余裕があれば' }))).toBe('余裕があれば · other')
-    expect(repeatSub(repeat({ section: 'other' }))).toBe('other')
+  it('2行目: テーマ(無ければエリア) · 補足。区分の名前は書かない。何も無ければ1行', () => {
+    expect(repeatSub(repeat({}))).toBeUndefined()
+    expect(repeatSub(repeat({ area: 'life' }))).toBe('life')
+    expect(repeatSub(repeat({ area: 'life', theme: '朝' }))).toBe('朝')
+    expect(repeatSub(repeat({ section: 'weekly', days: ['mon', 'thu'], area: 'university' }))).toBe('university · mon · thu')
+    expect(repeatSub(repeat({ section: 'weekly', days: ['mon'] }))).toBe('mon')
+    // hobbies はエリアを書かず、週の目標は 2.5h/week
+    expect(repeatSub(repeat({ section: 'hobbies', target_min: 180, tier: 'sub', area: 'hobby', theme: 'ギター' }))).toBe('ギター · 3.0h/week · sub')
+    expect(repeatSub(repeat({ section: 'hobbies', target_min: 150, tier: 'main', area: 'hobby' }))).toBe('2.5h/week · main')
+    expect(repeatSub(repeat({ section: 'other', theme: '余裕があれば' }))).toBe('余裕があれば')
+    expect(repeatSub(repeat({ section: 'other' }))).toBeUndefined()
   })
   it('休止中の趣味は paused として同じ位置に出す', () => {
-    const list = repeatLines([repeat({ title: 'a', section: 'hobbies', paused: true, target_min: 60 }), repeat({ title: 'b', section: 'hobbies', target_min: 60 })])
-    expect(list.map((l) => [l.title, l.paused])).toEqual([
+    const gs = repeatGroups([repeat({ title: 'a', section: 'hobbies', paused: true, target_min: 60 }), repeat({ title: 'b', section: 'hobbies', target_min: 60 })])
+    expect(gs[0].lines.map((l) => [l.title, l.paused])).toEqual([
       ['a', true],
       ['b', false],
     ])
@@ -151,14 +159,22 @@ describe('repeats', () => {
 })
 
 describe('repeats の並び', () => {
-  it('今日画面と同じ: 区分の順、hobbies は main → sub → training、その中は作った順', () => {
-    const list = repeatLines([
+  it('ファイルが無ければ今日画面と同じ: hobbies は main → sub → training、その中は作った順', () => {
+    const gs = repeatGroups([
       repeat({ title: 'tr', section: 'hobbies', tier: 'training' }),
       repeat({ title: 'o', section: 'other' }),
       repeat({ title: 'sub', section: 'hobbies', tier: 'sub' }),
       repeat({ title: 'main', section: 'hobbies' }),
       repeat({ title: 'e', section: 'everyday' }),
     ])
-    expect(list.map((r) => r.title)).toEqual(['e', 'main', 'sub', 'tr', 'o'])
+    expect(titles(gs)).toEqual({ everyday: ['e'], hobbies: ['main', 'sub', 'tr'], other: ['o'] })
+  })
+  it('repeat-order.yaml の順。ファイルに無いものは後ろに作った順', () => {
+    const a = repeat({ title: 'a' })
+    const b = repeat({ title: 'b' })
+    const c = repeat({ title: 'c' })
+    const d = repeat({ title: 'd' })
+    const gs = repeatGroups([a, b, c, d], { everyday: [c.id, a.id], weekly: [], hobbies: [], other: [] })
+    expect(titles(gs)).toEqual({ everyday: ['c', 'a', 'b', 'd'] })
   })
 })

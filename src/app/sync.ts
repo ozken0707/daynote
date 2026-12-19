@@ -6,7 +6,8 @@ import { classifyError, SyncEngine } from '../sync/engine'
 import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
-import { REPLACED_TEXT } from '../sync/replaced'
+import { REPLACED_TEXT, shownOrderChanged, type ShownRepeat } from '../sync/replaced'
+import { repeatsOf } from '../sync/ops'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
 const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
@@ -18,7 +19,19 @@ setAuthLogger(log)
 
 export const engine = new SyncEngine(new IdbStore(), driveRemote, { log })
 
-engine.onReplaced((kind) => showNotice(REPLACED_TEXT[kind]))
+engine.onReplaced((kind, mine) => {
+  // 並び順は、今見ている画面(今日・すべて)の繰り返しの並びが実際に変わったときだけ知らせる
+  if (kind === 'repeatOrder' && !shownOrderChanged(shownRepeats(), repeatsOf(engine), mine, engine.getDoc('repeatOrder')?.text ?? '')) return
+  showNotice(REPLACED_TEXT[kind])
+})
+
+/** 今の画面に出ている繰り返しの行(出ている画面だけが .page の中にある) */
+function shownRepeats(): ShownRepeat[] {
+  return [...document.querySelectorAll<HTMLElement>('.page [data-key^="repeat:"]')].map((el) => ({
+    id: el.dataset.key!.slice('repeat:'.length),
+    group: el.dataset.group,
+  }))
+}
 
 let needLogin = false
 /** 端末の写しを読み終えた */

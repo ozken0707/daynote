@@ -1,4 +1,5 @@
 // 今日の画面で、何をどの見出しに出すか(仕様書「画面」「今日画面の…」)。決まりはこのファイルだけにまとめる。
+import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { inlineText, parseInline } from '../memo/mdParse'
 import {
   addDays,
@@ -90,6 +91,8 @@ export type TodayInput = {
   repeats: Repeat[]
   repeatDones: RepeatDone[]
   focus: FocusLine[]
+  /** repeat-order.yaml の並び。無ければ作った順 */
+  repeatOrder?: RepeatOrder
 }
 
 /** 12/5 の形 */
@@ -169,13 +172,6 @@ export function allSortKey(t: Task, done: boolean) {
   return `0${deadlineKey(t)}${doKey(t)}${createdKey(t)}`
 }
 
-/** 繰り返しの区分(main → sub → training)の並び */
-export const TIER_ORDER: Record<Tier, number> = { main: 0, sub: 1, training: 2 }
-
-/** 繰り返しの並び(今日・すべてで同じ): hobbies は区分の順、その中と、ほかの見出しは作った順 */
-export function repeatOrderKey(r: Repeat) {
-  return `${r.section === 'hobbies' ? TIER_ORDER[r.tier ?? 'main'] : 0}${createdKey(r)}`
-}
 
 /** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */
 export function buildDay(input: TodayInput, date: DateStr): TodayView {
@@ -225,27 +221,25 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const doneOn = new Set(input.repeatDones.filter((d) => d.date === date).map((d) => d.repeat))
   const checkable = date <= today
   const wd = weekdayOf(date)
-  const repeatRows = (list: Repeat[], withSub: boolean): TaskRow[] =>
-    list
+  const byOrder = compareRepeats(input.repeatOrder)
+  // 並びは repeat-order.yaml の順(完了したものは一番下)。2行目はテーマ(無ければエリア)、どちらも無ければ1行
+  const repeatRows = (list: Repeat[]): TaskRow[] =>
+    [...list]
+      .sort((a, b) => Number(doneOn.has(a.id)) - Number(doneOn.has(b.id)) || byOrder(a, b))
       .map((r) => ({
-        row: {
-          key: `repeat:${r.id}`,
-          kind: 'repeat' as const,
-          id: r.id,
-          title: r.title,
-          sub: withSub ? (r.theme ?? r.area) : undefined,
-          done: doneOn.has(r.id),
-          checkable,
-        },
-        order: repeatOrderKey(r),
+        key: `repeat:${r.id}`,
+        kind: 'repeat' as const,
+        id: r.id,
+        title: r.title,
+        sub: r.theme ?? r.area,
+        done: doneOn.has(r.id),
+        checkable,
       }))
-      .sort((a, b) => Number(a.row.done) - Number(b.row.done) || a.order.localeCompare(b.order))
-      .map((x) => x.row)
 
   const ofSection = (s: Repeat['section']) => input.repeats.filter((r) => r.section === s)
-  const everyday = repeatRows(ofSection('everyday'), false)
-  const weekly = repeatRows(ofSection('weekly').filter((r) => r.days?.includes(wd)), true)
-  const other = repeatRows(ofSection('other'), true)
+  const everyday = repeatRows(ofSection('everyday'))
+  const weekly = repeatRows(ofSection('weekly').filter((r) => r.days?.includes(wd)))
+  const other = repeatRows(ofSection('other'))
 
   const hobbyMode = date < today ? 'day' : 'week'
   const thisWeek = weekStart(today)
@@ -256,6 +250,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       .reduce((sum, d) => sum + (d.log ?? []).reduce((s, l) => s + l.min, 0), 0)
   const hobbies: HobbyRow[] = ofSection('hobbies')
     .filter((r) => !r.paused)
+    .sort(byOrder)
     .map((r) => ({
       key: `repeat:${r.id}`,
       title: r.title,
@@ -264,10 +259,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       goal: r.goal,
       weekMin: minutes(r, thisWeek, weekEnd),
       dayMin: hobbyMode === 'day' ? minutes(r, date, date) : undefined,
-      sortKey: repeatOrderKey(r),
     }))
-    .sort((a, b) => a.sortKey.localeCompare(b.sortKey))
-    .map(({ sortKey: _s, ...h }) => h)
 
   const empty = !tasks.length && !everyday.length && !weekly.length && !hobbies.length && !other.length
   return {

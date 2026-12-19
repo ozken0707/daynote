@@ -12,30 +12,8 @@ export const fromRows = (rows: string[]) => parseFocus(rows.join('\n')).filter((
 /** # で始まる行は小見出し */
 export const isHeading = (raw: string) => raw.startsWith('#')
 
-/** from 番目を to 番目へ動かした並び */
-export function move<T>(list: T[], from: number, to: number): T[] {
-  const out = [...list]
-  const [x] = out.splice(from, 1)
-  out.splice(to, 0, x)
-  return out
-}
-
-/**
- * つまんだ行をどこへ入れるか。tops・heights はつまむ前の各行の位置と高さ、
- * dy はつまんだ行をどれだけ動かしたか。つまんだ行の真ん中が、ほかの行の真ん中に届いたら入れ替わる
- */
-export function dropIndex(tops: number[], heights: number[], from: number, dy: number): number {
-  const center = tops[from] + heights[from] / 2 + dy
-  let to = from
-  for (let i = 0; i < tops.length; i++) {
-    if (i === from) continue
-    const mid = tops[i] + heights[i] / 2
-    // 一番端まで引いたときに端へ入れるよう、真ん中ちょうども越えたとみなす
-    if (i < from && center <= mid) to = Math.min(to, i)
-    if (i > from && center >= mid) to = Math.max(to, i)
-  }
-  return to
-}
+// 並べ替えの計算は今日画面の繰り返しと同じ部品(src/list/lift.ts)
+export { dropIndex, move } from '../list/lift'
 
 /**
  * 行の中の Enter: 改行せずに打ち終える。日本語の変換を確定する Enter(isComposing・keyCode 229)は打ち終えない。

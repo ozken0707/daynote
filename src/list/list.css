@@ -348,3 +348,54 @@
   overflow: hidden;
   pointer-events: none;
 }
+
+/* ---- 繰り返しの並べ替え(今日画面) ---- */
+/* 長押ししても字を選んだりメニューを出したりしない */
+.reorderable {
+  position: relative;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+/* つまんだ行は少し浮く(focus の並べ替えと同じ薄い影) */
+.reorderable.lifting {
+  z-index: 2;
+  background: var(--bg);
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.1);
+}
+:root[data-scheme='dark'] .reorderable.lifting {
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+}
+/* パソコンのつまみ: 行の左の余白(四角のさらに左)。カーソルを置いたときだけ見える。指の端末では出さない */
+.reorder-grip {
+  display: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .reorder-grip {
+    position: absolute;
+    left: -30px;
+    top: 50%;
+    width: 24px;
+    height: 32px;
+    margin-top: -16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    cursor: grab;
+    touch-action: none;
+    transition: opacity 0.15s;
+  }
+  .reorderable:hover > .reorder-grip,
+  .reorder-grip:focus-visible,
+  .reorderable.lifting > .reorder-grip {
+    opacity: 1;
+  }
+  .reorderable.lifting > .reorder-grip {
+    cursor: grabbing;
+  }
+  /* 趣味の行は名前の行の高さに合わせる */
+  .hobby > .reorder-grip {
+    top: 10px;
+  }
+}

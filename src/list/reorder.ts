@@ -1,0 +1,253 @@
+// 今日画面の繰り返し(everyday・weekly・hobbies・other)を長押しで並べ替える。動きは focus の並べ替えと同じ:
+// つまんだ行が少し浮き、ほかの行がよけ、離すとその場に収まる。
+// - 長押し(0.45秒)で持ち上がる。その前に 8px 動いたらスクロールとみなしてやめる。その前に離したら、ふだんのタップ(詳細を開く)
+// - 四角(完了)は長押しの対象にしない
+// - 持ち上がったら、震わせられる端末(Android)は短く震わせる
+// - 動かせるのは同じまとまり(data-group が同じ行: 未完了どうし・完了どうし、hobbies は同じ区分)の中だけ
+// - パソコンは行の左の余白に出る grip をつかめばすぐ動かせる(↑↓キーでも動かせる)。マウスの長押しでも動かせる
+import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
+import { beginLift, clearLift, move, placeLift, returnLift, settleLift, type Lift } from './lift'
+
+export const HOLD_MS = 450
+const SLOP_PX = 8
+const BUZZ_MS = 10
+/** 画面の上下の端からこの幅に入ったら、自動でスクロールする */
+const EDGE_PX = 64
+const EDGE_SPEED = 14
+
+/** 並べ替えたあと、並びが新しい順になって描き直されたときに、つまんだ行だけを今の場所から収める(MovingItems が使う) */
+type Settle = { key: string; fromTop: number; expect: string[]; timer: number }
+const settles = new WeakMap<HTMLElement, Settle>()
+
+const itemsOf = (box: HTMLElement) => [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !!c.dataset.key)
+
+const clearItems = (box: HTMLElement) => clearLift(itemsOf(box))
+
+/**
+ * MovingItems の描き直しで呼ぶ。並びが離したときの順になっていれば、ほかの行はもうよけた位置にいるので動かさず、
+ * つまんだ行だけを今の見た目の場所から収める。true なら、この回はすべらせない
+ */
+export function takeSettle(box: HTMLElement): boolean {
+  const s = settles.get(box)
+  if (!s) return false
+  const keys = itemsOf(box).map((el) => el.dataset.key!)
+  const inOrder = keys.filter((k) => s.expect.includes(k))
+  if (inOrder.join('\n') !== s.expect.join('\n')) return false
+  settles.delete(box)
+  clearTimeout(s.timer)
+  settleLift(itemsOf(box), s.key, s.fromTop)
+  return true
+}
+
+type Drag = {
+  box: HTMLElement
+  key: string
+  pointerId: number
+  /** まとまりの行(画面の順) */
+  els: HTMLElement[]
+  from: number
+  /** 持ち上げてから */
+  lift: Lift | null
+  x0: number
+  y0: number
+  y: number
+  scroll0: number
+  timer: number
+  raf: number
+  onDrop: (keys: string[]) => void
+}
+
+/** 離したあとの1回のクリック(詳細を開く)を止める */
+function swallowNextClick() {
+  const stop = (e: Event) => {
+    e.stopPropagation()
+    e.preventDefault()
+  }
+  window.addEventListener('click', stop, { capture: true, once: true })
+  window.setTimeout(() => window.removeEventListener('click', stop, { capture: true }), 400)
+}
+
+export type ReorderRow = {
+  'data-group': string
+  onPointerDown: (e: RPointerEvent<HTMLElement>) => void
+  onContextMenu: (e: React.MouseEvent) => void
+}
+export type ReorderGrip = {
+  onPointerDown: (e: RPointerEvent<HTMLElement>) => void
+  onKeyDown: (e: RKeyboardEvent<HTMLElement>) => void
+}
+export type ReorderBind = { row: ReorderRow; grip: ReorderGrip }
+
+/**
+ * 並べ替えの部品。bind(group, key, onDrop) を行に付ける。onDrop にはまとまりの新しい並び(key)を渡す
+ */
+export function useReorder() {
+  const drag = useRef<Drag | null>(null)
+  const lift = useRef<(d: Drag) => void>(() => {})
+
+  useEffect(() => {
+    const finish = () => {
+      const d = drag.current
+      drag.current = null
+      if (!d) return
+      clearTimeout(d.timer)
+      cancelAnimationFrame(d.raf)
+      const l = d.lift
+      if (!l) return
+      swallowNextClick()
+      if (l.to === l.from) {
+        returnLift(l)
+        return
+      }
+      const fromTop = l.els[l.from].getBoundingClientRect().top
+      const keys = move(
+        l.els.map((e) => e.dataset.key!),
+        l.from,
+        l.to,
+      )
+      // 描き直しが来なければ(書けなかったなど)、そのまま元に戻す
+      const timer = window.setTimeout(() => {
+        settles.delete(d.box)
+        clearItems(d.box)
+      }, 2000)
+      settles.set(d.box, { key: d.key, fromTop, expect: keys, timer })
+      d.onDrop(keys)
+    }
+
+    const place = () => {
+      const d = drag.current
+      if (d?.lift) placeLift(d.lift, d.y - d.y0 + (scrollY - d.scroll0))
+    }
+
+    // 画面の上下の端に近づいたら自動でスクロールする
+    const edge = () => {
+      const d = drag.current
+      if (!d?.lift) return
+      const top = d.y - EDGE_PX
+      const bottom = d.y - (innerHeight - EDGE_PX)
+      const by = top < 0 ? Math.max(-EDGE_SPEED, top / 4) : bottom > 0 ? Math.min(EDGE_SPEED, bottom / 4) : 0
+      if (by) {
+        scrollBy(0, by)
+        place()
+      }
+      d.raf = requestAnimationFrame(edge)
+    }
+
+    const onMove = (e: PointerEvent) => {
+      const d = drag.current
+      if (!d || e.pointerId !== d.pointerId) return
+      if (!d.lift) {
+        // 持ち上がる前に動いたらスクロールとみなしてやめる
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > SLOP_PX) {
+          clearTimeout(d.timer)
+          drag.current = null
+        }
+        return
+      }
+      e.preventDefault()
+      d.y = e.clientY
+      place()
+    }
+    const onUp = (e: PointerEvent) => {
+      if (drag.current && e.pointerId === drag.current.pointerId) finish()
+    }
+    // 持ち上げている間は、指でのスクロールを止める
+    const onTouchMove = (e: TouchEvent) => {
+      if (drag.current?.lift && e.cancelable) e.preventDefault()
+    }
+    const onScroll = () => place()
+    addEventListener('pointermove', onMove, { passive: false })
+    addEventListener('pointerup', onUp)
+    addEventListener('pointercancel', onUp)
+    addEventListener('scroll', onScroll, { passive: true })
+    document.addEventListener('touchmove', onTouchMove, { passive: false })
+    lift.current = (d: Drag) => {
+      d.lift = beginLift(d.els, d.from)
+      d.scroll0 = scrollY
+      // 震わせられる端末だけ(iPhone は何もしない)。一度も画面に触れていないページでは Chrome が止めるので呼ばない
+      if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(BUZZ_MS)
+      d.raf = requestAnimationFrame(edge)
+    }
+    return () => {
+      removeEventListener('pointermove', onMove)
+      removeEventListener('pointerup', onUp)
+      removeEventListener('pointercancel', onUp)
+      removeEventListener('scroll', onScroll)
+      document.removeEventListener('touchmove', onTouchMove)
+      const d = drag.current
+      if (d) {
+        clearTimeout(d.timer)
+        cancelAnimationFrame(d.raf)
+        clearItems(d.box)
+      }
+      drag.current = null
+    }
+  }, [])
+
+  /** 押した行の見出しの中で、同じまとまりの行を集めて追い始める */
+  const start = (e: RPointerEvent<HTMLElement>, key: string, onDrop: (keys: string[]) => void, now: boolean) => {
+    if (drag.current || (e.pointerType === 'mouse' && e.button !== 0)) return
+    const row = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-key]')
+    const box = row?.parentElement
+    if (!row || !box) return
+    const group = row.dataset.group
+    const els = itemsOf(box).filter((el) => el.dataset.group === group)
+    const from = els.indexOf(row)
+    if (from < 0 || els.length < 2) return
+    const d: Drag = {
+      box,
+      key,
+      pointerId: e.pointerId,
+      els,
+      from,
+      lift: null,
+      x0: e.clientX,
+      y0: e.clientY,
+      y: e.clientY,
+      scroll0: scrollY,
+      timer: 0,
+      raf: 0,
+      onDrop,
+    }
+    drag.current = d
+    if (now) lift.current(d)
+    else d.timer = window.setTimeout(() => drag.current === d && lift.current(d), HOLD_MS)
+  }
+
+  return (group: string, key: string, onDrop: (keys: string[]) => void): ReorderBind => ({
+    row: {
+      'data-group': group,
+      onPointerDown: (e) => {
+        // 四角(完了)と grip は長押しの対象にしない
+        if ((e.target as HTMLElement).closest('.check, .reorder-grip')) return
+        start(e, key, onDrop, false)
+      },
+      // Android の長押しのメニューを出さない
+      onContextMenu: (e) => {
+        if (drag.current) e.preventDefault()
+      },
+    },
+    grip: {
+      onPointerDown: (e) => {
+        e.preventDefault()
+        start(e, key, onDrop, true)
+      },
+      onKeyDown: (e) => {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+        const row = e.currentTarget.closest<HTMLElement>('[data-key]')
+        const box = row?.parentElement
+        if (!row || !box) return
+        const keys = itemsOf(box)
+          .filter((el) => el.dataset.group === row.dataset.group)
+          .map((el) => el.dataset.key!)
+        const i = keys.indexOf(key)
+        const to = e.key === 'ArrowUp' ? i - 1 : i + 1
+        if (to < 0 || to >= keys.length) return
+        e.preventDefault()
+        onDrop(move(keys, i, to))
+        // 行が動いたあとも grip にとどまる
+        requestAnimationFrame(() => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] .reorder-grip`)?.focus())
+      },
+    },
+  })
+}

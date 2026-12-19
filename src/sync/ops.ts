@@ -1,4 +1,5 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
+import { emptyRepeatOrder, parseRepeatOrder, reorderSection, serializeRepeatOrder, type RepeatOrder } from '../model/repeatOrder'
 import { formatDateTime, makeId } from '../model/dates'
 import {
   emptyThemes,
@@ -16,7 +17,7 @@ import {
   serializeTask,
   serializeThemes,
 } from '../model/files'
-import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Status, Task, Themes } from '../model/types'
+import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Section, Status, Task, Themes } from '../model/types'
 import { WEEKDAYS } from '../model/types'
 import type { Change, SyncEngine } from './engine'
 
@@ -108,6 +109,22 @@ export async function addRepeat(engine: SyncEngine, f: NewRepeat, now = new Date
   for (const k of Object.keys(rep) as (keyof Repeat)[]) if (rep[k] === undefined) delete rep[k]
   await engine.edit([{ key: `repeat:${rep.id}`, kind: 'repeat', text: serializeRepeat(rep) }])
   return rep
+}
+
+/** 繰り返しの並び(repeat-order.yaml)。無ければ空 */
+export function repeatOrderOf(engine: SyncEngine): RepeatOrder {
+  const d = engine.getDoc('repeatOrder')
+  return d?.text ? parseRepeatOrder(d.text) : emptyRepeatOrder()
+}
+
+/** 今日画面で長押しして並べ替えた見出しの並びを書く。shown は画面に出ている行の新しい並び(id)。中身が同じなら書かない */
+export async function saveRepeatOrder(engine: SyncEngine, section: Section, shown: string[]) {
+  const before = repeatOrderOf(engine)
+  const next = reorderSection(before, repeatsOf(engine), section, shown)
+  const text = serializeRepeatOrder(next)
+  if (text === (engine.getDoc('repeatOrder')?.text ?? '')) return false
+  await engine.edit([{ key: 'repeatOrder', kind: 'repeatOrder', text }])
+  return true
 }
 
 export function themesOf(engine: SyncEngine): Themes {

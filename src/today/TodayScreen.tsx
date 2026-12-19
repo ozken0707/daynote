@@ -8,13 +8,15 @@ import { DetailSheet } from '../detail/DetailSheet'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { loginAndSync, useEngine } from '../app/sync'
 import { logicalDate, weekDates, weekdayOf } from '../model/dates'
-import type { DateStr, FocusLine } from '../model/types'
+import { SECTIONS, type DateStr, type FocusLine, type Section as RepeatSection } from '../model/types'
 import {
   addHobbyTime,
   checkRepeat,
   closeTask,
   deleteRepeat,
   focusOf,
+  repeatOrderOf,
+  saveRepeatOrder,
   removeHobbyTime,
   reopenTask,
   repeatDonesOf,
@@ -35,7 +37,8 @@ import { Icon } from '../ui/Icon'
 import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { MovingItems, Row, Section } from '../list/Rows'
+import { MovingItems, ReorderGrip, Row, Section } from '../list/Rows'
+import { useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
@@ -96,12 +99,25 @@ export default function TodayScreen({ picked, onPick }: Props) {
         repeats: repeatsOf(engine),
         repeatDones: repeatDonesOf(engine),
         focus: focusOf(engine),
+        repeatOrder: repeatOrderOf(engine),
       },
       selected,
     ),
     lingering.filter((l) => l.date === selected).map((l) => l.item),
   )
   const { hold, release, order } = useHold()
+  const reorder = useReorder()
+  /** 繰り返しの見出し(everyday・weekly・hobbies・other)だけ、長押しで並べ替えられる。並びは repeat-order.yaml に書く */
+  const reorderOf = (section: RepeatSection, group: string, key: string) =>
+    reorder(group, key, (keys) => {
+      saveRepeatOrder(
+        engine,
+        section,
+        keys.map((k) => k.slice('repeat:'.length)),
+      )
+        .then((wrote) => (wrote ? engine.push() : undefined))
+        .catch((e) => console.error(e))
+    })
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
   const [detailId, setDetailId] = useState<string | null>(null)
@@ -252,6 +268,8 @@ export default function TodayScreen({ picked, onPick }: Props) {
           key={r.key}
           row={r}
           everyday={everyday}
+          // 未完了どうし・完了どうしの中だけで動かす
+          reorder={r.kind === 'repeat' && isSection(name) ? reorderOf(name, r.done ? 'done' : 'todo', r.key) : undefined}
           onToggle={(el) => toggle(r, name, rows, el)}
           onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
         />
@@ -274,7 +292,13 @@ export default function TodayScreen({ picked, onPick }: Props) {
     <>
       {view.everyday.length > 0 && sectionOfRows('everyday', view.everyday, true)}
       {view.weekly.length > 0 && sectionOfRows('weekly', view.weekly)}
-      {view.hobbies.length > 0 && <Hobbies rows={view.hobbies} mode={view.hobbyMode} date={view.date} onOpen={setHobbyKey} />}
+      {view.hobbies.length > 0 && <Hobbies
+          rows={view.hobbies}
+          mode={view.hobbyMode}
+          date={view.date}
+          onOpen={setHobbyKey}
+          reorderOf={(h) => reorderOf('hobbies', h.tier ?? 'main', h.key)}
+        />}
       {view.other.length > 0 && sectionOfRows('other', view.other)}
     </>
   )
@@ -520,7 +544,20 @@ const weekText = (v: number) => hours(v)
 const dayText = (v: number) => (v > 0 ? `+${hours(v)}h` : '—')
 
 /** 趣味の行。押すと時間のシート(onOpen には行の key) */
-function Hobbies({ rows, mode, date, onOpen }: { rows: HobbyRow[]; mode: 'week' | 'day'; date: string; onOpen: (key: string) => void }) {
+function Hobbies({
+  rows,
+  mode,
+  date,
+  onOpen,
+  reorderOf,
+}: {
+  rows: HobbyRow[]
+  mode: 'week' | 'day'
+  date: string
+  onOpen: (key: string) => void
+  /** 同じ区分(main・sub・training)の中だけで動かす */
+  reorderOf: (h: HobbyRow) => ReorderBind
+}) {
   // 追加した趣味は少し上から落ちてきて止まり、消した趣味の下の行は詰まる
   return (
     <section className="section" data-section="hobbies">
@@ -530,13 +567,17 @@ function Hobbies({ rows, mode, date, onOpen }: { rows: HobbyRow[]; mode: 'week' 
           <p>hobby · category</p>
           <p>{mode === 'day' ? 'added that day' : 'this week / target'}</p>
         </div>
-        {rows.map((h) => (
+        {rows.map((h) => {
+          const r = reorderOf(h)
+          return (
           <div
             key={h.key}
-            className="hobby press"
+            className="hobby press reorderable"
             data-key={h.key}
             {...pressable(() => onOpen(h.key))}
+            {...r.row}
           >
+            <ReorderGrip {...r.grip} />
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
               <p className="hobby-tier">{h.tier}</p>
@@ -557,8 +598,11 @@ function Hobbies({ rows, mode, date, onOpen }: { rows: HobbyRow[]; mode: 'week' 
             )}
             {h.goal && <p className="hobby-goal">{h.goal}</p>}
           </div>
-        ))}
+          )
+        })}
       </MovingItems>
     </section>
   )
 }
+
+const isSection = (name: string): name is RepeatSection => (SECTIONS as readonly string[]).includes(name)
