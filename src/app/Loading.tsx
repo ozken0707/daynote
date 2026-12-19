@@ -26,10 +26,15 @@ export function Loading({ cover, landing, onLanded, turning, onTurned, onLogin }
   const flapRef = useRef<HTMLDivElement>(null)
   const shadeRef = useRef<HTMLDivElement>(null)
 
-  // 読み込みが終わった: 字ごとに、跳ねている途中なら着地まで待ってから止める(待つのは最大0.9秒ほど)
+  // 読み込みが終わった・表紙の上でログインを待つ: 字ごとに、跳ねている途中なら着地まで待ってから止める(待つのは最大0.9秒ほど)。
+  // ログインを待つ間は何も読み込んでいないので動かさない。ログインして読み込みが始まったら、また跳ねさせる
+  const resting = !!onLogin
   useEffect(() => {
-    if (!landing) return
     const els = [...(nameRef.current?.querySelectorAll<HTMLElement>('[data-i]') ?? [])]
+    if (!landing && !resting) {
+      if (!turning) els.forEach((el) => el.classList.remove('landed'))
+      return
+    }
     let longest = 0
     const timers = els.map((el) => {
       const anim = el.getAnimations()[0]
@@ -37,12 +42,12 @@ export function Loading({ cover, landing, onLanded, turning, onTurned, onLogin }
       longest = Math.max(longest, wait)
       return window.setTimeout(() => el.classList.add('landed'), wait)
     })
-    const done = window.setTimeout(() => onLanded?.(), longest)
+    const done = landing ? window.setTimeout(() => onLanded?.(), longest) : undefined
     return () => {
       timers.forEach(clearTimeout)
       clearTimeout(done)
     }
-  }, [landing, onLanded])
+  }, [landing, resting, turning, onLanded])
 
   // 表紙を右下の角からめくる: 表紙を対角に切り、折り返した角の三角を影つきで重ねる。下の今日画面には薄い影
   useEffect(() => {
