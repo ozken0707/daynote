@@ -92,7 +92,6 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 16px;
 }
 /* 真ん中にそろえるのは字だけ。点は字の右に外して付ける(下は字の下の線にそろえる)。
    e の字の右端から点まで 0.15em(アプリアイコンと同じ割合) */
@@ -113,39 +112,106 @@ body {
   border-radius: 50%;
   background: var(--accent);
 }
-.loading-dots {
-  display: flex;
-  gap: 6px;
+/* 1字ずつぷにっと跳ねる(H2a): 下を軸に、つぶれる → 伸びて上がる → 着地でつぶれる → 戻る。
+   1周1.9秒、字ごとに0.08秒ずらし、最後に青い「.」(8番目)も跳ねる。強さ --k は 0.6 */
+.loading-name {
+  --k: 0.6;
 }
-.loading-dots i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--sub);
-  animation: loading-blink 1s infinite;
+.loading-ch {
+  display: inline-block;
 }
-.loading-dots i:nth-child(2) {
-  animation-delay: 0.15s;
+.loading-ch,
+.loading-dot {
+  transform-origin: 50% 100%;
+  animation: loading-puni 1.9s infinite;
+  animation-delay: calc(var(--i) * 80ms);
 }
-.loading-dots i:nth-child(3) {
-  animation-delay: 0.3s;
+/* 読み込みが終わったら、着地した字から止める(もう跳ねない) */
+.loading-ch.landed,
+.loading-dot.landed {
+  animation: none;
 }
-@keyframes loading-blink {
-  50% {
-    opacity: 0.2;
+@keyframes loading-puni {
+  0% {
+    transform: none;
+    animation-timing-function: ease-out;
+  }
+  8% {
+    transform: scale(calc(1 + var(--k) * 0.16), calc(1 - var(--k) * 0.18));
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+  20% {
+    transform: translateY(calc(var(--k) * -6px)) scale(calc(1 - var(--k) * 0.1), calc(1 + var(--k) * 0.14));
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
+  }
+  31% {
+    transform: scale(calc(1 + var(--k) * 0.14), calc(1 - var(--k) * 0.14));
+    animation-timing-function: ease-out;
+  }
+  39% {
+    transform: scale(calc(1 - var(--k) * 0.05), calc(1 + var(--k) * 0.05));
+  }
+  47%,
+  100% {
+    transform: none;
   }
 }
-/* 動きを減らす設定では止めて、Figma の濃さのまま */
+/* 動きを減らす設定では跳ねない */
 @media (prefers-reduced-motion: reduce) {
-  .loading-dots i {
+  .loading-ch,
+  .loading-dot {
     animation: none;
   }
-  .loading-dots i:nth-child(2) {
-    opacity: 0.6;
+}
+
+/* その日最初に開いたときの表紙(T3): 方眼なしの紙で、タブの列も含めて画面全体を覆う。左に綴じの線。
+   ダークでは --bg と同じ暗い紙の色 */
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+.opening.turning {
+  pointer-events: none;
+}
+.opening-cover {
+  z-index: 1;
+  background: var(--bg);
+}
+.opening-cover::before {
+  content: '';
+  position: absolute;
+  left: 14px;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+@media (min-width: 900px) {
+  .opening-cover::before {
+    left: 20px;
   }
-  .loading-dots i:nth-child(3) {
-    opacity: 0.3;
-  }
+}
+/* めくる間、下の今日画面にのる薄い影(--ink 0.18 → 0) */
+.opening-shade {
+  position: fixed;
+  inset: 0;
+  background: var(--ink);
+  opacity: 0;
+}
+/* 折り返した角(表紙の裏)。影つきで重ねる */
+.opening-flapw {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  filter: drop-shadow(0 0 5px color-mix(in srgb, var(--ink) 22%, transparent));
+}
+.opening-flap {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  clip-path: polygon(0 0, 0 0, 0 0);
 }
 
 /* 右上の小さなくるくる(裏で合わせている・書き込み中が1秒以上続いたとき)。帯があれば帯の下。下のものは押せるまま */

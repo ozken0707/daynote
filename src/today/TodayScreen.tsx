@@ -45,6 +45,7 @@ import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { RollText } from './RollText'
+import { takeCoverIntro } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
 import { buildDay, focusSummary, selectedDay, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
 import './today.css'
@@ -345,6 +346,8 @@ export default function TodayScreen({ picked, onPick }: Props) {
     // タブを切り替えて戻ってきたときは並べ直さない(読み込みのあとの1回だけ)
     if (!introSeq || introSeq <= playedIntro || !motionOK() || !rootRef.current) return
     playedIntro = introSeq
+    // 表紙をめくって出したときは並ぶ動きを出さない(今日画面は表紙の下に最初から並べておく)
+    if (takeCoverIntro()) return
     const els = rootRef.current.querySelectorAll<HTMLElement>('.date-row, .week-strip, .today-list .section')
     const step = Math.min(80, 600 / Math.max(1, els.length))
     els.forEach((el, i) =>

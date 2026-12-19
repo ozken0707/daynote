@@ -8,6 +8,7 @@ import { Tabs } from './list/Tabs'
 import { BusySpinner } from './app/BusySpinner'
 import { engine, useStatus } from './app/sync'
 import { Loading } from './app/Loading'
+import { useOpening } from './app/useOpening'
 import { StatusBand } from './app/StatusBand'
 import { SettingsSheet } from './settings/SettingsSheet'
 import type { DateStr } from './model/types'
@@ -32,6 +33,7 @@ function Shell() {
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
   const { band, loading, fixing, busy } = useStatus()
+  const opening = useOpening(loading)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const gridRef = useRef<HTMLDivElement>(null)
@@ -103,12 +105,13 @@ function Shell() {
     }
   }
 
-  if (loading) {
+  // 2回目以降: 方眼の上の読み込み画面。字が着地してから今日画面(並ぶ動き)へ
+  if (opening.plain || (loading && !opening.cover)) {
     return (
       <div className="screen">
         <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
         <StatusBand band={band} fixing={fixing} />
-        <Loading />
+        <Loading landing={opening.landing} onLanded={opening.onLanded} />
       </div>
     )
   }
@@ -130,6 +133,10 @@ function Shell() {
         )}
       </div>
       <SettingsSheet open={settingsOpen} engine={engine} onClose={closeSettings} />
+      {/* その日最初に開いたとき: 今日画面の上に表紙を重ね、読み込みが終わったら右下の角からめくる */}
+      {opening.cover && (
+        <Loading cover landing={opening.landing} onLanded={opening.onLanded} turning={opening.turning} onTurned={opening.onTurned} />
+      )}
     </div>
   )
 }
