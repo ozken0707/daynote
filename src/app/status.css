@@ -94,7 +94,8 @@ body {
   justify-content: center;
   gap: 16px;
 }
-/* 真ん中にそろえるのは字だけ。点は字の右に外して付ける(字との間1px、下は字の下の線にそろえる) */
+/* 真ん中にそろえるのは字だけ。点は字の右に外して付ける(下は字の下の線にそろえる)。
+   e の字の右端から点まで 0.15em(アプリアイコンと同じ割合) */
 .loading-name {
   position: relative;
   font: 400 28px/36px var(--font-mono);
@@ -104,7 +105,8 @@ body {
 }
 .loading-dot {
   position: absolute;
-  left: calc(100% + 1px);
+  /* 1px は字間(-1px)の打ち消し。e の右の余白が 0.065em あるので、0.085em 足して字の右端から 0.15em */
+  left: calc(100% + 1px + 0.085em);
   top: 22.18px;
   width: 6.5px;
   height: 6.5px;
