@@ -151,8 +151,8 @@ type Entry<S extends string> = { t: Task; done: boolean; section?: S; ctx: Ctx }
 
 /**
  * 見出しごとに並べる。親が出ているときは、残っている子を全部(日付が無い子も)親の下に字下げして出す。
- * まとまりは、親と子のうち一番上の見出しに当てはまるものの見出しに置く。
- * まとまりの並びは中で一番先に来るものの位置(親が終わっていれば一番下)、子どうしは同じ見出しの並び
+ * まとまりは、まだ終えていないもの(親と残っている子)のうち一番上の見出しに当てはまるものの見出しに置き、
+ * 並びもその中で一番先に来るものの位置。全部終えていれば見出しの一番下。子どうしは同じ見出しの並び
  */
 function placeTasks<S extends TaskSection | DaySection>(
   order: readonly S[],
@@ -179,13 +179,16 @@ function placeTasks<S extends TaskSection | DaySection>(
       buckets.get(e.section)!.push({ rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, e.section) })
       continue
     }
-    const section = order[Math.min(idx(e.section), ...kids.map((k) => idx(k.section)))]
+    // 見出しと位置は、まだ終えていないもの(親と残っている子)だけで決める。全部終えていれば見出しの一番下
+    const group = [e, ...kids]
+    const open = group.filter((x) => !x.done)
+    const counted = open.some((x) => x.section) ? open : group
+    const section = order[Math.min(...counted.map((x) => idx(x.section)))]
     const kidRows = kids
       .map((k) => ({ row: { ...rowOf(k.t, k.done, k.ctx), sub: undefined, child: true }, sort: sortKey(k.t, k.done, section) }))
       .sort((a, b) => a.sort.localeCompare(b.sort))
       .map((x) => x.row)
-    const open = [e, ...kids].filter((x) => !x.done).map((x) => sortKey(x.t, false, section))
-    const sort = e.done || !open.length ? sortKey(e.t, true, section) : open.sort()[0]
+    const sort = open.length ? open.map((x) => sortKey(x.t, false, section)).sort()[0] : sortKey(e.t, true, section)
     buckets.get(section)!.push({ rows: [rowOf(e.t, e.done, e.ctx), ...kidRows], sort })
   }
   return order.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)

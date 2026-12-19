@@ -411,6 +411,37 @@ describe('親が出ているときの子', () => {
     const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id }), task({ title: '子d', due: '2026-12-17', parent: p.id })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
     expect(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)])).toEqual([['deadline', ['親', '子d', '子']]])
   })
+  it('完了した子は、まとまりの位置にも見出しにも数えない(完了した子が一番早い締切を持つとき)', () => {
+    const p = task({ title: '親', priority: 'essential', due: '2026-12-18' })
+    const v = view({
+      tasks: [
+        task({ title: 'A', priority: 'essential', due: '2026-12-17' }),
+        task({ title: 'B', priority: 'essential', due: '2026-12-16' }),
+        p,
+        task({ title: '終えた子', priority: 'essential', due: '2026-12-10', status: 'done', closed: '2026-12-15T09:00:00+09:00', parent: p.id }),
+        task({ title: '残る子', priority: 'essential', parent: p.id }),
+      ],
+    })
+    expect(names(v)).toEqual({ essential: ['B', 'A', '親', '残る子', '終えた子'] })
+  })
+  it('完了した子が overdue でも、まとまりは残っているものの見出しに置く', () => {
+    const p = task({ title: '親', do: '2026-12-15' })
+    const v = view({
+      tasks: [p, task({ title: '終えた子', due: '2026-12-10', status: 'done', closed: '2026-12-15T09:00:00+09:00', parent: p.id })],
+    })
+    expect(names(v)).toEqual({ 'do today': ['親', '終えた子'] })
+  })
+  it('親が完了で子が残っているときは、残っている子でまとまりの位置を決める', () => {
+    const p = task({ title: '親', priority: 'essential', due: '2026-12-25', status: 'done', closed: '2026-12-15T09:00:00+09:00' })
+    const v = view({
+      tasks: [
+        task({ title: 'A', priority: 'essential', due: '2026-12-17' }),
+        p,
+        task({ title: '残る子', priority: 'essential', due: '2026-12-16', parent: p.id }),
+      ],
+    })
+    expect(names(v)).toEqual({ essential: ['親', '残る子', 'A'] })
+  })
   it('親を終えたまとまりは見出しの一番下', () => {
     const p = task({ title: '親', do: '2026-12-15', status: 'done', closed: '2026-12-15T09:00:00+09:00' })
     const v = view({ tasks: [p, task({ title: '子', status: 'done', closed: '2026-12-15T09:00:00+09:00', parent: p.id }), task({ title: 'ほか', do: '2026-12-15' })] })
