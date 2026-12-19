@@ -192,6 +192,12 @@ body {
     left: 20px;
   }
 }
+/* 表紙が出たあとでログインが要るとわかったとき: 字の下にログインのボタン(仮の部品のまま) */
+.opening-login {
+  margin: 24px 0 0;
+  background: var(--bg);
+  color: var(--ink);
+}
 /* めくる間、下の今日画面にのる薄い影(--ink 0.18 → 0) */
 .opening-shade {
   position: fixed;

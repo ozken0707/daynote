@@ -22,26 +22,17 @@ export function isFirstOpenToday(lastCover: string | null, now: Date): boolean {
   return lastCover !== logicalDate(now)
 }
 
-// 表紙を出せるのは、開いた回の最初の読み込みと、ログインし終えたあとの読み込みだけ
+// 表紙を出せるのは、開いた回の最初の読み込みと、ログインし終えたあとの読み込みだけ。
+// 表紙を出した印は、めくり終わったときに残す(ログインを待つ間は残さない)
 let decided: boolean | null = null
 let firstLoadEnded = false
 let afterLogin = false
-/** 表紙を出した印を残す前の値(ログインが要るとわかったら戻す) */
-let markBefore: string | null = null
 
 function readMark(): string | null {
   try {
     return localStorage.getItem(COVER_KEY)
   } catch {
     return null
-  }
-}
-function writeMark(v: string | null) {
-  try {
-    if (v === null) localStorage.removeItem(COVER_KEY)
-    else localStorage.setItem(COVER_KEY, v)
-  } catch {
-    /* 残せなくても動きは変えない */
   }
 }
 
@@ -56,42 +47,41 @@ export function allowCoverAfterLogin() {
   afterLogin = true
 }
 
-/** ログインし終えたあとの読み込みで表紙を出すか(出すならログインのあとも読み込み画面を出す) */
+/** ログインし終えたあとの読み込みで表紙を出すか(表紙でログインを待っていたときも true) */
 export function coverDue(now = new Date()): boolean {
   return motionOK() && isFirstOpenToday(readMark(), now)
 }
 
-/** 読み込みの始めに1回だけ決める(決めたら表紙を出した日を残す) */
+/** 読み込みの始めに1回だけ決める */
 export function decideCover(now = new Date()): boolean {
   if (decided !== null) return decided
   if (firstLoadEnded && !afterLogin) return (decided = false)
   afterLogin = false
   if (!motionOK()) return (decided = false)
-  const last = readMark()
-  decided = isFirstOpenToday(last, now)
-  if (decided) {
-    markBefore = last
-    const today: DateStr = logicalDate(now)
-    writeMark(today)
-  }
-  return decided
+  return (decided = isFirstOpenToday(readMark(), now))
 }
 
-/** ログインが要るとわかった: 表紙はやめ、その日の表紙を出した印も残さない(ログインのあとで出す) */
-export function cancelCover() {
-  writeMark(markBefore)
-  coverIntro = false
+/** 表紙をめくり終えた: その日の表紙を出した印を残す */
+export function commitCover(now = new Date()) {
+  const today: DateStr = logicalDate(now)
+  try {
+    localStorage.setItem(COVER_KEY, today)
+  } catch {
+    /* 残せなくても動きは変えない */
+  }
 }
 
 let coverIntro = false
-/** 表紙をめくったあとは今日画面の並ぶ動きを出さない。表紙を出した回は true を1回だけ返す */
+/** 表紙を出す回は、今日画面の並ぶ動きを出さない(めくり終えるまで。ログインを待つ間に読み込み直しても出さない) */
 export function markCoverIntro() {
   coverIntro = true
 }
-export function takeCoverIntro(): boolean {
-  const v = coverIntro
+export function coverIntroActive(): boolean {
+  return coverIntro
+}
+/** めくり終えたら、あとの並ぶ動き(ログインし直しなど)は止めない */
+export function clearCoverIntro() {
   coverIntro = false
-  return v
 }
 
 /**

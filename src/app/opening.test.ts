@@ -57,32 +57,31 @@ describe('ログインが要るときの表紙', () => {
   })
   const load = () => import('./opening')
 
-  it('開いた回の最初の読み込みだけ出し、その日の印を残す。2回目の読み込みでは出さない', async () => {
+  it('開いた回の最初の読み込みだけ出す。印はめくり終えたときに残す', async () => {
     const o = await load()
     expect(o.decideCover(NOON)).toBe(true)
+    expect(store.has(o.COVER_KEY)).toBe(false)
+    o.commitCover(NOON)
     expect(store.get(o.COVER_KEY)).toBe('2026-12-19')
     o.endLoad()
     store.clear()
     expect(o.decideCover(NOON)).toBe(false)
   })
-  it('ログインが要るとわかったら印を戻し、ログインのあとの読み込みで出す(同じ回の2回目でも)', async () => {
+  it('表紙でログインを待つ間は印を残さないので、ログインのあとも表紙を出す', async () => {
     store.set('daynote.coverDate', '2026-12-18')
     const o = await load()
     expect(o.decideCover(NOON)).toBe(true)
-    o.endLoad()
-    o.cancelCover()
-    expect(store.get(o.COVER_KEY)).toBe('2026-12-18')
     expect(o.coverDue(NOON)).toBe(true)
+    o.commitCover(NOON)
+    expect(o.coverDue(NOON)).toBe(false)
+  })
+  it('最初からログインが要った日は、ログインのあとの読み込みで出す(同じ回の2回目でも)', async () => {
+    const o = await load()
+    o.endLoad()
+    expect(o.decideCover(NOON)).toBe(false)
+    o.endLoad()
     o.allowCoverAfterLogin()
     expect(o.decideCover(NOON)).toBe(true)
-    expect(store.get(o.COVER_KEY)).toBe('2026-12-19')
-  })
-  it('はじめて出す日にログインが要ったら、印は消す', async () => {
-    const o = await load()
-    o.decideCover(NOON)
-    o.endLoad()
-    o.cancelCover()
-    expect(store.has(o.COVER_KEY)).toBe(false)
   })
   it('その日もう表紙を出していれば、ログインのあとでも出さない', async () => {
     store.set('daynote.coverDate', '2026-12-19')
@@ -92,5 +91,13 @@ describe('ログインが要るときの表紙', () => {
     expect(o.coverDue(NOON)).toBe(false)
     o.allowCoverAfterLogin()
     expect(o.decideCover(NOON)).toBe(false)
+  })
+  it('並ぶ動きを止めるのは、表紙をめくり終えるまで', async () => {
+    const o = await load()
+    o.markCoverIntro()
+    expect(o.coverIntroActive()).toBe(true)
+    expect(o.coverIntroActive()).toBe(true)
+    o.clearCoverIntro()
+    expect(o.coverIntroActive()).toBe(false)
   })
 })

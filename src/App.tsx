@@ -6,7 +6,7 @@ import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
 import { BusySpinner } from './app/BusySpinner'
-import { engine, useStatus } from './app/sync'
+import { engine, loginAndSync, useStatus } from './app/sync'
 import { Loading } from './app/Loading'
 import { useOpening } from './app/useOpening'
 import { StatusBand } from './app/StatusBand'
@@ -135,7 +135,7 @@ function Shell() {
       <SettingsSheet open={settingsOpen} engine={engine} onClose={closeSettings} />
       {/* その日最初に開いたとき: 今日画面の上に表紙を重ね、読み込みが終わったら右下の角からめくる */}
       {opening.cover && (
-        <Loading cover landing={opening.landing} onLanded={opening.onLanded} turning={opening.turning} onTurned={opening.onTurned} />
+        <Loading cover landing={opening.landing} onLanded={opening.onLanded} turning={opening.turning} onTurned={opening.onTurned} onLogin={opening.login ? loginAndSync : undefined} />
       )}
     </div>
   )

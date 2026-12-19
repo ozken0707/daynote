@@ -3,6 +3,7 @@
 // 青い点は字の約0.23倍で字の下の線にそろえ、字の右に外す(真ん中にそろえるのは字だけ)。
 // - landing: 読み込みが終わった。まだ跳ねていない字は跳ねさせず、跳ねている途中の字が着地したら onLanded
 // - cover: その日最初に開いたときは表紙(方眼なしの紙と綴じの線)。turning で右下の角からめくり、終わったら onTurned
+// - onLogin: 表紙が出たあとでログインが要るとわかったら、表紙のまま上にログインのボタンを出す
 import { useEffect, useRef, type CSSProperties } from 'react'
 import { CURL_MS, curlShapes, landWait } from './opening'
 import './status.css'
@@ -15,9 +16,11 @@ type Props = {
   onLanded?: () => void
   turning?: boolean
   onTurned?: () => void
+  /** 表紙が出たあとでログインが要るとわかったとき: 表紙の上にログインのボタン */
+  onLogin?: () => void
 }
 
-export function Loading({ cover, landing, onLanded, turning, onTurned }: Props) {
+export function Loading({ cover, landing, onLanded, turning, onTurned, onLogin }: Props) {
   const nameRef = useRef<HTMLParagraphElement>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   const flapRef = useRef<HTMLDivElement>(null)
@@ -87,6 +90,12 @@ export function Loading({ cover, landing, onLanded, turning, onTurned }: Props) 
       <div className="opening-shade" ref={shadeRef} />
       <div className="loading opening-cover" ref={sheetRef}>
         {name}
+        {/* 仮: ログイン画面は別に作る(今日画面のログインのボタンと同じ部品) */}
+        {onLogin && (
+          <button className="temp-login opening-login" onClick={onLogin}>
+            ログイン(仮)
+          </button>
+        )}
       </div>
       <div className="opening-flapw" aria-hidden>
         <div className="opening-flap" ref={flapRef} />
