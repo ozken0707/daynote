@@ -2,7 +2,7 @@
 // save で保存して閉じる(題名が無ければ閉じずに題名の下に理由)。× は変更を捨てる(変更があれば聞く)。何も変えずに保存したら書かない。
 // 下の done / dropped と子タスクの ↑ は、保存を待たず押した時点で効く。
 import { useLayoutEffect, useRef, useState } from 'react'
-import { AreaThemeLine, MemoLine } from '../add/fields'
+import { AreaThemeLine, KindLine, MemoLine } from '../add/fields'
 import { isCommitEnter, pickDue, pickPriority, toggle, type TaskForm } from '../add/form'
 import { Chip, DateChips, Line, TimeChip } from '../add/parts'
 import { makeId } from '../model/dates'
@@ -187,7 +187,8 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
           </Line>
         )}
 
-        <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />
+        {/* 子のエリア・テーマは親と同じ(親を変えると子も変わる)ので、種類だけ */}
+        {isSub ? <KindLine form={form} setForm={setForm} /> : <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />}
         <MemoLine form={form} setForm={setForm} />
 
         {!isSub && <Subtasks engine={engine} kids={kids} parent={task} form={form} onGo={onGo} />}
@@ -251,7 +252,7 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
     dropKey.current = id
     setTitle('')
     // 端末に書き終えたら次を足せる(送るのは待たない)
-    addSubtask(engine, { id: parent.id, priority: form.priority, area: form.area, theme: form.theme }, t, now, id)
+    addSubtask(engine, { ...applyForm(parent, form), id: parent.id, parent: undefined }, t, now, id)
       .finally(() => {
         sending.current = false
       })

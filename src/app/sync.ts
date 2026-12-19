@@ -7,7 +7,7 @@ import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoad
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT, shownOrderChanged, type ShownRepeat } from '../sync/replaced'
-import { repeatsOf } from '../sync/ops'
+import { alignKids, repeatsOf } from '../sync/ops'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
 const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
@@ -23,6 +23,18 @@ engine.onReplaced((kind, mine) => {
   // 並び順は、今見ている画面(今日・すべて)の繰り返しの並びが実際に変わったときだけ知らせる
   if (kind === 'repeatOrder' && !shownOrderChanged(shownRepeats(), repeatsOf(engine), mine, engine.getDoc('repeatOrder')?.text ?? '')) return
   showNotice(REPLACED_TEXT[kind])
+})
+
+// 子のエリア・テーマは親と同じ。前に作った子や、別の端末で親を直したときに違っていたら、親に合わせて直す
+// (読み込み・同期の途中では書かないよう、中身が変わったあとに少し置いてから確かめる)
+let alignTimer: ReturnType<typeof setTimeout> | undefined
+engine.subscribe(() => {
+  clearTimeout(alignTimer)
+  alignTimer = setTimeout(() => {
+    alignKids(engine)
+      .then((wrote) => (wrote ? engine.push() : undefined))
+      .catch((e) => console.error(e))
+  }, 300)
 })
 
 /** 今の画面に出ている繰り返しの行(出ている画面だけが .page の中にある) */

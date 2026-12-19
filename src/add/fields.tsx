@@ -133,6 +133,19 @@ export function AreaThemeLine({ form, setForm, engine, withKind }: FieldProps & 
   )
 }
 
+/** 種類だけの行(子タスクの詳細。エリア・テーマは親と同じなので出さない) */
+export function KindLine({ form, setForm }: FieldProps) {
+  return (
+    <Line icon="tag" name="kind">
+      <div className="add-chips">
+        {KINDS.map((k: Kind) => (
+          <Chip key={k} on={form.kind === k} onClick={() => setForm((f) => ({ ...f, kind: toggle(f.kind, k) }))} label={k} />
+        ))}
+      </div>
+    </Line>
+  )
+}
+
 /** memo。中身に合わせて伸びる(開いたときも中身の高さにする) */
 export function MemoLine({ form, setForm }: FieldProps) {
   const ref = useRef<HTMLTextAreaElement>(null)

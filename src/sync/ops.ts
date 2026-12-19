@@ -245,7 +245,7 @@ export async function setTaskStatus(engine: SyncEngine, id: string, status: Stat
 
 /**
  * 詳細シートで直したものを残す。直した項目が無ければ何も書かない(updated も変えない)。
- * 親の時期を変えたら、残りの子も同じ時期に変える。書いたら true
+ * 親の時期を変えたら、残りの子も同じ時期に変える。親のエリア・テーマを変えたら、子も全部(閉じた子も)同じにする。書いたら true
  */
 export async function saveTask(engine: SyncEngine, next: Task, now = new Date()): Promise<boolean> {
   const before = getTask(engine, next.id)
@@ -255,13 +255,49 @@ export async function saveTask(engine: SyncEngine, next: Task, now = new Date())
   const saved: Task = { ...before, ...pickEditable(next), updated: at }
   for (const k of EDITABLE) if (next[k] === undefined) delete saved[k]
   if (!saved.title.trim()) saved.title = before.title
+  // 子のエリア・テーマは親のもの(子の詳細では変えられない)
+  if (saved.parent) {
+    const p = engine.getDoc(`task:${saved.parent}`)
+    if (p?.text) Object.assign(saved, withParentPlace(saved, parseTask(p.text)))
+  }
   const changes = [taskChange(saved)]
-  if (!saved.parent && saved.priority !== before.priority) {
+  if (!saved.parent) {
     for (const kid of tasksOf(engine)) {
-      if (kid.parent !== saved.id || kid.status !== 'todo' || kid.priority === saved.priority) continue
-      changes.push(taskChange({ ...kid, priority: saved.priority, updated: at }))
+      if (kid.parent !== saved.id) continue
+      let next = withParentPlace(kid, saved)
+      if (kid.status === 'todo' && saved.priority !== before.priority && kid.priority !== saved.priority) next = { ...next, priority: saved.priority }
+      if (next === kid) continue
+      changes.push(taskChange({ ...next, updated: at }))
     }
   }
+  await engine.edit(changes)
+  return true
+}
+
+const samePlace = (a: Task, b: Task) => (a.area ?? '') === (b.area ?? '') && (a.theme ?? '') === (b.theme ?? '')
+
+/** 子のエリア・テーマを親と同じにしたもの(同じならそのまま返す) */
+function withParentPlace(kid: Task, parent: Task): Task {
+  if (samePlace(kid, parent)) return kid
+  const next: Task = { ...kid, area: parent.area, theme: parent.theme }
+  if (next.area === undefined) delete next.area
+  if (next.theme === undefined) delete next.theme
+  return next
+}
+
+/**
+ * 親とエリア・テーマが違う子を、親に合わせて直す(前に作った子や、別の端末で親を直したときのため)。直したら true
+ */
+export async function alignKids(engine: SyncEngine, now = new Date()): Promise<boolean> {
+  const all = tasksOf(engine)
+  const byId = new Map(all.map((t) => [t.id, t]))
+  const at = formatDateTime(now)
+  const changes = all.flatMap((kid) => {
+    const p = kid.parent ? byId.get(kid.parent) : undefined
+    if (!p || samePlace(kid, p)) return []
+    return [taskChange({ ...withParentPlace(kid, p), updated: at })]
+  })
+  if (!changes.length) return false
   await engine.edit(changes)
   return true
 }
@@ -275,12 +311,13 @@ function pickEditable(t: Task): Partial<Task> {
 }
 
 /**
- * 子タスクを足す(親の詳細シートからだけ)。親のエリア・テーマ・時期を引き継ぐ。
+ * 子タスクを足す(親の詳細シートからだけ)。親のエリア・テーマ・時期を引き継ぎ、
+ * やる日・締切(時刻も)・種類は作るときに1回だけ写す(あとで親を変えても子は変えない。子の詳細で変えられる)。
  * 深さは1段だけなので、子に子は付けない
  */
 export async function addSubtask(
   engine: SyncEngine,
-  parent: Pick<Task, 'id' | 'priority' | 'area' | 'theme' | 'parent'>,
+  parent: Pick<Task, 'id' | 'priority' | 'area' | 'theme' | 'parent' | 'do' | 'due' | 'due_time' | 'kind'>,
   title: string,
   now = new Date(),
   id = makeId(now),
@@ -294,8 +331,12 @@ export async function addSubtask(
     title: t,
     status: 'todo',
     priority: parent.priority,
+    do: parent.do,
+    due: parent.due,
+    due_time: parent.due ? parent.due_time : undefined,
     area: parent.area,
     theme: parent.theme,
+    kind: parent.kind,
     parent: parent.id,
     created: at,
     updated: at,
