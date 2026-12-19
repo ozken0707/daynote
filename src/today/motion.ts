@@ -24,7 +24,7 @@ const GRID = 24
 
 // ---- 方眼が光る(輪・波)。動いている間だけ描く ----
 
-type Fx = { x: number; y: number; color: string; alpha: number; dur: number; max: number; width: number; t0: number }
+type Fx = { x: number; y: number; color: string; alpha: number; dur: number; max: number; width: number; line: number; t0: number }
 
 let canvas: HTMLCanvasElement | null = null
 let ctx: CanvasRenderingContext2D | null = null
@@ -57,8 +57,8 @@ export function attachFxCanvas(el: HTMLCanvasElement | null) {
   }
 }
 
-/** 箱の中の方眼の線を描き、grad が通す所だけ残す */
-function lit(x0: number, y0: number, x1: number, y1: number, color: string, alpha: number, grad: CanvasGradient) {
+/** 箱の中の方眼の線(太さ line)を描き、grad が通す所だけ残す */
+function lit(x0: number, y0: number, x1: number, y1: number, color: string, alpha: number, grad: CanvasGradient, line = 1) {
   if (!ctx || !sctx || !scratch) return
   x0 = Math.max(0, Math.floor(x0))
   y0 = Math.max(0, Math.floor(y0))
@@ -70,9 +70,11 @@ function lit(x0: number, y0: number, x1: number, y1: number, color: string, alph
   sctx.globalCompositeOperation = 'source-over'
   sctx.clearRect(x0, y0, w, h)
   sctx.fillStyle = color
-  for (let x = Math.ceil(x0 / GRID) * GRID; x < x1; x += GRID) sctx.fillRect(x, y0, 1, h)
+  // 太い線も方眼の1pxの線の真ん中にそろえる
+  const d = (line - 1) / 2
+  for (let x = Math.ceil(x0 / GRID) * GRID; x < x1; x += GRID) sctx.fillRect(x - d, y0, line, h)
   const off = ((gridY % GRID) + GRID) % GRID
-  for (let y = y0 + ((((off - y0) % GRID) + GRID) % GRID); y < y1; y += GRID) sctx.fillRect(x0, y, w, 1)
+  for (let y = y0 + ((((off - y0) % GRID) + GRID) % GRID); y < y1; y += GRID) sctx.fillRect(x0, y - d, w, line)
   sctx.globalCompositeOperation = 'destination-in'
   sctx.fillStyle = grad
   sctx.fillRect(x0, y0, w, h)
@@ -99,7 +101,7 @@ function frame(now: number) {
     g.addColorStop(Math.max(0, (r - w) / r), `rgba(0,0,0,${tail})`)
     g.addColorStop(Math.max(0, (r - w * 0.25) / r), '#000')
     g.addColorStop(1, 'rgba(0,0,0,0)')
-    lit(f.x - r, f.y - r, f.x + r, f.y + r, f.color, f.alpha * (1 - k) ** 1.4, g)
+    lit(f.x - r, f.y - r, f.x + r, f.y + r, f.color, f.alpha * (1 - k) ** 1.4, g, f.line)
   }
   raf = fxs.length ? requestAnimationFrame(frame) : 0
 }
@@ -122,8 +124,8 @@ export type Glow = 'check' | 'section' | 'day'
 export function glow(kind: Glow, x: number, y: number) {
   if (!motionOK() || !canvas) return
   const t0 = performance.now()
-  if (kind === 'check') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.36, dur: 770, max: Math.min(160, innerWidth * 0.42), width: 44, t0 })
-  if (kind === 'section') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.34, dur: 1580, max: farthest(x, y), width: 150, t0 })
-  if (kind === 'day') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.6, dur: 1925, max: farthest(x, y), width: 180, t0 })
+  if (kind === 'check') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.48, dur: 770, max: Math.min(160, innerWidth * 0.42), width: 44, line: 1.5, t0 })
+  if (kind === 'section') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.5, dur: 1580, max: farthest(x, y), width: 150, line: 1, t0 })
+  if (kind === 'day') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.6, dur: 1925, max: farthest(x, y), width: 180, line: 1, t0 })
   if (!raf) raf = requestAnimationFrame(frame)
 }

@@ -192,11 +192,33 @@ body {
     left: 20px;
   }
 }
-/* 表紙が出たあとでログインが要るとわかったとき: 字の下にログインのボタン(仮の部品のまま) */
+/* 表紙が出たあとでログインが要るとわかったとき: ログイン画面と同じ黒いボタンを下に(Figma 状態表示 決定版「表紙の上でログイン」)。
+   ボタンの下の端は画面の下から75px、左右は28pxあける。ダークは色の変数で切り替わる */
 .opening-login {
-  margin: 24px 0 0;
-  background: var(--bg);
-  color: var(--ink);
+  position: absolute;
+  left: calc(28px + env(safe-area-inset-left, 0px));
+  right: calc(28px + env(safe-area-inset-right, 0px));
+  bottom: calc(75px - 27px + env(safe-area-inset-bottom, 0px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.login-button {
+  width: 100%;
+  max-width: 334px;
+  height: 48px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--ink);
+  color: var(--onink);
+  font: 400 15px/21px var(--font-ja);
+}
+.login-note {
+  margin: 0;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+  text-align: center;
 }
 /* めくる間、下の今日画面にのる薄い影(--ink 0.18 → 0) */
 .opening-shade {

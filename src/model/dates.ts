@@ -135,6 +135,16 @@ export function deadlineDate(task: Pick<Task, 'due' | 'due_time'>): DateStr | un
   return task.due
 }
 
+/**
+ * 一覧に出す締切。夜中0時ちょうどの締切は前の日の 24:00 と出す(ファイルの due・due_time はそのまま)。
+ * 1:00〜3:59 は時計どおり
+ */
+export function dueShown(task: Pick<Task, 'due' | 'due_time'>): { date: DateStr; time?: string } | undefined {
+  if (!task.due) return undefined
+  if (task.due_time === '00:00') return { date: addDays(task.due, -1), time: '24:00' }
+  return { date: task.due, time: task.due_time }
+}
+
 export function isOverdue(task: Pick<Task, 'due' | 'due_time'>, now: Date): boolean {
   if (!task.due) return false
   if (task.due_time) return now.getTime() > dueInstant(task.due, task.due_time).getTime()

@@ -1,5 +1,5 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
-import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/dates'
+import { deadlineDate, dueShown, isOverdue, logicalDate, parseDateTime } from '../model/dates'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { AREAS, PRIORITIES, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
 import { allSortKey, hours, md, type RowDate, type TaskRow } from '../today/sections'
@@ -44,10 +44,11 @@ function visible(t: Task, today: DateStr) {
 export function allRowDate(t: Task, now: Date): RowDate | undefined {
   const today = logicalDate(now)
   const doText = t.do ? `do ${md(t.do)}` : undefined
-  if (!t.due) return doText ? { main: '\u00a0', extra: doText, warn: false } : undefined
+  const shown = dueShown(t)
+  if (!shown) return doText ? { main: '\u00a0', extra: doText, warn: false } : undefined
   const day = deadlineDate(t)!
   const isToday = day === today
-  const main = isToday && t.due_time ? `${md(t.due)} ${t.due_time}` : md(t.due)
+  const main = isToday && shown.time ? `${md(shown.date)} ${shown.time}` : md(shown.date)
   return { main, extra: doText, warn: isToday || isOverdue(t, now) }
 }
 

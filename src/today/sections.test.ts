@@ -448,3 +448,20 @@ describe('親が出ているときの子', () => {
     expect(names(v)).toEqual({ 'do today': ['ほか', '親', '子'] })
   })
 })
+
+describe('夜中0時ちょうどの締切', () => {
+  const dateOf = (t: Task, now = NOW) => view({ now, tasks: [t] }).tasks.flatMap((s) => s.rows)[0].date
+  it('今日の締切なら 24:00、ほかの日は前の日の日付で出す(ファイルはそのまま)', () => {
+    const t = task({ due: '2026-12-16', due_time: '00:00' })
+    expect(dateOf(t)).toEqual({ main: '24:00', warn: true })
+    expect(t.due).toBe('2026-12-16')
+    expect(t.due_time).toBe('00:00')
+    const later = buildDay({ now: NOW, tasks: [task({ due: '2026-12-18', due_time: '00:00' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    expect(later.tasks[0].rows[0].date).toEqual({ main: '24:00', warn: true })
+    expect(dateOf(task({ due: '2026-12-13', due_time: '00:00' }))).toEqual({ main: '12/12', extra: '+3d', warn: true })
+  })
+  it('00:01 と日付だけは時計どおり', () => {
+    expect(dateOf(task({ due: '2026-12-16', due_time: '00:01' }))).toEqual({ main: '00:01', warn: true })
+    expect(dateOf(task({ due: '2026-12-16', priority: 'essential' }))).toEqual({ main: '12/16', warn: false })
+  })
+})

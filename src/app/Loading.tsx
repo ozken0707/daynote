@@ -95,11 +95,14 @@ export function Loading({ cover, landing, onLanded, turning, onTurned, onLogin }
       <div className="opening-shade" ref={shadeRef} />
       <div className="loading opening-cover" ref={sheetRef}>
         {name}
-        {/* 仮: ログイン画面は別に作る(今日画面のログインのボタンと同じ部品) */}
+        {/* Figma 状態表示 決定版「表紙の上でログイン」。置く所はログイン画面と同じ下 */}
         {onLogin && (
-          <button className="temp-login opening-login" onClick={onLogin}>
-            ログイン(仮)
-          </button>
+          <div className="opening-login">
+            <button className="login-button" onClick={onLogin}>
+              Google でログイン
+            </button>
+            <p className="login-note">使うのはドライブの中の、このアプリのフォルダだけです</p>
+          </div>
         )}
       </div>
       <div className="opening-flapw" aria-hidden>

@@ -4,6 +4,7 @@ import { inlineText, parseInline } from '../memo/mdParse'
 import {
   addDays,
   deadlineDate,
+  dueShown,
   isOverdue,
   logicalDate,
   parseDateTime,
@@ -109,15 +110,16 @@ export function daysBetween(a: DateStr, b: DateStr) {
 
 /** 行の右の日付 */
 export function rowDate(t: Task, c: Ctx): RowDate | undefined {
-  if (t.due) {
+  const shown = dueShown(t)
+  if (shown) {
     const day = deadlineDate(t)!
     const over = isOverdue(t, c.at)
-    if (day === c.today) return { main: t.due_time ?? md(t.due), warn: true }
+    if (day === c.today) return { main: shown.time ?? md(shown.date), warn: true }
     if (over) {
       const late = daysBetween(day, logicalDate(c.at))
-      return { main: md(t.due), extra: late > 0 ? `+${late}d` : undefined, warn: true }
+      return { main: md(shown.date), extra: late > 0 ? `+${late}d` : undefined, warn: true }
     }
-    return { main: md(t.due), warn: false }
+    return { main: md(shown.date), warn: false }
   }
   if (t.do && t.do !== c.today) return { main: md(t.do), warn: false }
   return undefined

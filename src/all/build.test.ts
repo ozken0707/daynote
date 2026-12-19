@@ -178,3 +178,12 @@ describe('repeats の並び', () => {
     expect(titles(gs)).toEqual({ everyday: ['c', 'a', 'b', 'd'] })
   })
 })
+
+describe('夜中0時ちょうどの締切(すべて画面の行の右)', () => {
+  it('前の日の 24:00 と出す。00:01 と日付だけは時計どおり', () => {
+    expect(allRowDate(task({ due: '2026-12-16', due_time: '00:00' }), NOW)).toEqual({ main: '12/15 24:00', extra: undefined, warn: true })
+    expect(allRowDate(task({ due: '2026-12-20', due_time: '00:00' }), NOW)).toEqual({ main: '12/19', extra: undefined, warn: false })
+    expect(allRowDate(task({ due: '2026-12-16', due_time: '00:01' }), NOW)).toEqual({ main: '12/16 00:01', extra: undefined, warn: true })
+    expect(allRowDate(task({ due: '2026-12-16' }), NOW)).toEqual({ main: '12/16', extra: undefined, warn: false })
+  })
+})
