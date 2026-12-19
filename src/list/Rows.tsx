@@ -64,7 +64,7 @@ type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) 
 /** タスクの行(2行の形)。左の四角を押すと完了、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる */
 export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
   return (
-    <div className={`row${row.done ? ' done' : ''}${reorder ? ' reorderable' : ''}`} data-key={row.key} {...reorder?.row}>
+    <div className={`row${row.done ? ' done' : ''}${row.child ? ' child' : ''}${reorder ? ' reorderable' : ''}`} data-key={row.key} {...reorder?.row}>
       {reorder && <ReorderGrip {...reorder.grip} />}
       <button
         className="check"

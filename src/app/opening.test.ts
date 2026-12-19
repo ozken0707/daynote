@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { curlShapes, isFirstOpenToday, landWait, PUNI_LAND_MS } from './opening'
 
 const at = (s: string) => new Date(s)
@@ -40,5 +40,57 @@ describe('表紙のめくり', () => {
     expect(curlShapes(0, 100, 200).sheet).toBe('polygon(0 0, 100px 0, 100px 200px, 100px 200px, 0 200px)')
     const end = curlShapes(1, 100, 200)
     expect(end.sheet).toBe('polygon(0 0, 100px 0, 100px -106px, -206px 200px, 0 200px)')
+  })
+})
+
+describe('ログインが要るときの表紙', () => {
+  const NOON = at('2026-12-19T12:00:00+09:00')
+  let store: Map<string, string>
+  beforeEach(() => {
+    vi.resetModules()
+    store = new Map()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+      removeItem: (k: string) => void store.delete(k),
+    })
+  })
+  const load = () => import('./opening')
+
+  it('開いた回の最初の読み込みだけ出し、その日の印を残す。2回目の読み込みでは出さない', async () => {
+    const o = await load()
+    expect(o.decideCover(NOON)).toBe(true)
+    expect(store.get(o.COVER_KEY)).toBe('2026-12-19')
+    o.endLoad()
+    store.clear()
+    expect(o.decideCover(NOON)).toBe(false)
+  })
+  it('ログインが要るとわかったら印を戻し、ログインのあとの読み込みで出す(同じ回の2回目でも)', async () => {
+    store.set('daynote.coverDate', '2026-12-18')
+    const o = await load()
+    expect(o.decideCover(NOON)).toBe(true)
+    o.endLoad()
+    o.cancelCover()
+    expect(store.get(o.COVER_KEY)).toBe('2026-12-18')
+    expect(o.coverDue(NOON)).toBe(true)
+    o.allowCoverAfterLogin()
+    expect(o.decideCover(NOON)).toBe(true)
+    expect(store.get(o.COVER_KEY)).toBe('2026-12-19')
+  })
+  it('はじめて出す日にログインが要ったら、印は消す', async () => {
+    const o = await load()
+    o.decideCover(NOON)
+    o.endLoad()
+    o.cancelCover()
+    expect(store.has(o.COVER_KEY)).toBe(false)
+  })
+  it('その日もう表紙を出していれば、ログインのあとでも出さない', async () => {
+    store.set('daynote.coverDate', '2026-12-19')
+    const o = await load()
+    expect(o.decideCover(NOON)).toBe(false)
+    o.endLoad()
+    expect(o.coverDue(NOON)).toBe(false)
+    o.allowCoverAfterLogin()
+    expect(o.decideCover(NOON)).toBe(false)
   })
 })

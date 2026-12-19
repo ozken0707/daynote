@@ -81,6 +81,10 @@
 .row {
   transition: opacity 0.4s;
 }
+/* 今日画面で、出ている親の下に字下げして出す子(すべて画面の .kids と同じ 24px) */
+.row.child {
+  padding-left: 24px;
+}
 /* 四角の見た目は14pxのまま、押せる範囲だけ広げる */
 .check {
   position: relative;

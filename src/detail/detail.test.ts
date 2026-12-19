@@ -126,7 +126,7 @@ describe('閉じると保存する', () => {
 })
 
 describe('子タスク', () => {
-  it('親のエリア・テーマ・priority を引き継ぎ、やる日・締切(時刻も)・種類を写し、parent に親の id を書く', async () => {
+  it('親のエリア・テーマ・priority を引き継ぎ、やる日・締切・種類は空で作り、parent に親の id を書く', async () => {
     const { e, drive } = await setup()
     const p = await addTask(e, { title: '親', priority: 'essential', area: 'university', theme: '複素解析(演習)', do: '2026-12-17', due: '2026-12-20', due_time: '10:30', kind: 'exam' }, NOW, 'p')
     const c = await addSubtask(e, p, ' 問1を解く ', NOW, 'c1')
@@ -136,12 +136,8 @@ describe('子タスク', () => {
       title: '問1を解く',
       status: 'todo',
       priority: 'essential',
-      do: '2026-12-17',
-      due: '2026-12-20',
-      due_time: '10:30',
       area: 'university',
       theme: '複素解析(演習)',
-      kind: 'exam',
       parent: 'p',
       created: '2026-12-17T12:00:00+09:00',
       updated: '2026-12-17T12:00:00+09:00',
@@ -150,15 +146,14 @@ describe('子タスク', () => {
     expect(c?.id).toBe('c1')
   })
 
-  it('写すのは作るときだけ。あとで親のやる日・締切・種類を変えても子は変えない。子の詳細で変えられる', async () => {
+  it('親のやる日・締切・種類を変えても子は変えない。前に写した子の値もそのまま', async () => {
     const { e } = await setup()
     const p = await addTask(e, { title: '親', do: '2026-12-17', due: '2026-12-20', kind: 'assignment' }, NOW, 'p')
     await addSubtask(e, p, '子', NOW, 'c')
-    await saveTask(e, { ...get(e, 'p'), do: '2026-12-18', due: '2026-12-21', kind: 'exam' }, LATER)
-    expect(get(e, 'c')).toMatchObject({ do: '2026-12-17', due: '2026-12-20', kind: 'assignment' })
-    await saveTask(e, { ...get(e, 'c'), do: '2026-12-19', kind: undefined }, LATER)
-    expect(get(e, 'c').do).toBe('2026-12-19')
-    expect(get(e, 'c').kind).toBeUndefined()
+    await saveTask(e, { ...get(e, 'c'), do: '2026-12-19', kind: 'exam' }, LATER)
+    await saveTask(e, { ...get(e, 'p'), do: '2026-12-18', due: '2026-12-21', kind: undefined }, LATER)
+    expect(get(e, 'c')).toMatchObject({ do: '2026-12-19', kind: 'exam' })
+    expect(get(e, 'c').due).toBeUndefined()
   })
 
   it('子のエリア・テーマは親と同じ: 親を変えたら閉じた子も変わり、子の詳細から違う値では保存されない', async () => {

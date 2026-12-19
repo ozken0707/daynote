@@ -54,6 +54,8 @@ export type TaskRow = {
   /** 先の日の繰り返しは見るだけ */
   checkable: boolean
   date?: RowDate
+  /** 出ている親の下に字下げして出す子 */
+  child?: boolean
 }
 
 export type HobbyRow = {
@@ -138,10 +140,55 @@ export function buildToday(input: TodayInput): TodayView {
   return buildDay(input, logicalDate(input.now))
 }
 
-type Bucket = { row: TaskRow; sort: string }
+type Bucket = { rows: TaskRow[]; sort: string }
 
 function sortRows(list: Bucket[]) {
-  return list.sort((a, b) => a.sort.localeCompare(b.sort)).map((x) => x.row)
+  return list.sort((a, b) => a.sort.localeCompare(b.sort)).flatMap((x) => x.rows)
+}
+
+/** その日の一覧に出すタスク1つ(見出しが無いのは、出ている親の下にだけ出す子) */
+type Entry<S extends string> = { t: Task; done: boolean; section?: S; ctx: Ctx }
+
+/**
+ * 見出しごとに並べる。親が出ているときは、残っている子を全部(日付が無い子も)親の下に字下げして出す。
+ * まとまりは、親と子のうち一番上の見出しに当てはまるものの見出しに置く。
+ * まとまりの並びは中で一番先に来るものの位置(親が終わっていれば一番下)、子どうしは同じ見出しの並び
+ */
+function placeTasks<S extends TaskSection | DaySection>(
+  order: readonly S[],
+  entries: Entry<S>[],
+  all: Task[],
+  extraKid: (t: Task) => Entry<S> | undefined,
+  rowOf: (t: Task, done: boolean, c: Ctx) => TaskRow,
+): { name: S; rows: TaskRow[] }[] {
+  const byId = new Map(entries.map((e) => [e.t.id, e]))
+  const kidsOf = new Map<string, Entry<S>[]>()
+  for (const t of all) {
+    if (!t.parent || !byId.get(t.parent)?.section) continue
+    const e = byId.get(t.id) ?? extraKid(t)
+    if (e) kidsOf.set(t.parent, [...(kidsOf.get(t.parent) ?? []), e])
+  }
+  const buckets = new Map<S, Bucket[]>(order.map((s) => [s, []]))
+  const idx = (s?: S) => (s ? order.indexOf(s) : Infinity)
+  for (const e of entries) {
+    if (!e.section) continue
+    // 親が出ている子は親のまとまりに入れる
+    if (e.t.parent && byId.get(e.t.parent)?.section) continue
+    const kids = kidsOf.get(e.t.id) ?? []
+    if (!kids.length) {
+      buckets.get(e.section)!.push({ rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, e.section) })
+      continue
+    }
+    const section = order[Math.min(idx(e.section), ...kids.map((k) => idx(k.section)))]
+    const kidRows = kids
+      .map((k) => ({ row: { ...rowOf(k.t, k.done, k.ctx), sub: undefined, child: true }, sort: sortKey(k.t, k.done, section) }))
+      .sort((a, b) => a.sort.localeCompare(b.sort))
+      .map((x) => x.row)
+    const open = [e, ...kids].filter((x) => !x.done).map((x) => sortKey(x.t, false, section))
+    const sort = e.done || !open.length ? sortKey(e.t, true, section) : open.sort()[0]
+    buckets.get(section)!.push({ rows: [rowOf(e.t, e.done, e.ctx), ...kidRows], sort })
+  }
+  return order.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
 }
 
 // ---- 見出しの中の並び(変えるときはここだけ)。終わったものはどの見出しでも一番下(終えた順) ----
@@ -193,28 +240,27 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   let tasks: TodayView['tasks']
   if (isToday) {
     // 未完了と、今日完了にしたもの(完了したときの時点で見出しを決める)
-    const buckets = new Map<TaskSection, Bucket[]>(TASK_SECTIONS.map((s) => [s, []]))
+    const entries: Entry<TaskSection>[] = []
     for (const t of input.tasks) {
       const done = closedToday(t, today)
       if (t.status !== 'todo' && !done) continue
       const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
-      const s = sectionOf(t, c)
-      if (!s) continue
-      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done, s) })
+      entries.push({ t, done, section: sectionOf(t, c), ctx: c })
     }
-    tasks = TASK_SECTIONS.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
+    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow)
   } else {
     // その日が期限・やる日のもの。完了したものは線を引いて出す(やめたものは出さない)
-    const buckets = new Map<DaySection, Bucket[]>(DAY_SECTIONS.map((s) => [s, []]))
     const c: Ctx = { today: date, at: now }
+    const entries: Entry<DaySection>[] = []
     for (const t of input.tasks) {
       if (t.status === 'dropped') continue
       const s: DaySection | undefined = deadlineDate(t) === date ? 'deadline' : t.do === date ? 'do' : undefined
       if (!s) continue
-      const done = t.status === 'done'
-      buckets.get(s)!.push({ row: taskRow(t, done, c), sort: sortKey(t, done, s) })
+      entries.push({ t, done: t.status === 'done', section: s, ctx: c })
     }
-    tasks = DAY_SECTIONS.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
+    // 親が出ている日は、その日に当てはまらない子も残っていれば親の下に出す
+    const extraKid = (t: Task): Entry<DaySection> | undefined => (t.status === 'todo' ? { t, done: false, ctx: c } : undefined)
+    tasks = placeTasks(DAY_SECTIONS, entries, input.tasks, extraKid, taskRow)
   }
 
   // 繰り返し

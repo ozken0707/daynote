@@ -252,7 +252,7 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
     dropKey.current = id
     setTitle('')
     // 端末に書き終えたら次を足せる(送るのは待たない)
-    addSubtask(engine, { ...applyForm(parent, form), id: parent.id, parent: undefined }, t, now, id)
+    addSubtask(engine, { id: parent.id, priority: form.priority, area: form.area, theme: form.theme }, t, now, id)
       .finally(() => {
         sending.current = false
       })

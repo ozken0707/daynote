@@ -311,13 +311,12 @@ function pickEditable(t: Task): Partial<Task> {
 }
 
 /**
- * 子タスクを足す(親の詳細シートからだけ)。親のエリア・テーマ・時期を引き継ぎ、
- * やる日・締切(時刻も)・種類は作るときに1回だけ写す(あとで親を変えても子は変えない。子の詳細で変えられる)。
+ * 子タスクを足す(親の詳細シートからだけ)。親のエリア・テーマ・時期を引き継ぐ。やる日・締切・種類は空で作る。
  * 深さは1段だけなので、子に子は付けない
  */
 export async function addSubtask(
   engine: SyncEngine,
-  parent: Pick<Task, 'id' | 'priority' | 'area' | 'theme' | 'parent' | 'do' | 'due' | 'due_time' | 'kind'>,
+  parent: Pick<Task, 'id' | 'priority' | 'area' | 'theme' | 'parent'>,
   title: string,
   now = new Date(),
   id = makeId(now),
@@ -331,12 +330,8 @@ export async function addSubtask(
     title: t,
     status: 'todo',
     priority: parent.priority,
-    do: parent.do,
-    due: parent.due,
-    due_time: parent.due ? parent.due_time : undefined,
     area: parent.area,
     theme: parent.theme,
-    kind: parent.kind,
     parent: parent.id,
     created: at,
     updated: at,

@@ -62,17 +62,21 @@ describe('どの見出しに出すか', () => {
 })
 
 describe('行の中身', () => {
-  it('2行目はテーマかエリアと種類。子は親の名前', () => {
-    const p = task({ title: '親', priority: 'essential' })
+  it('2行目はテーマかエリアと種類。親が出ていない子は親の名前', () => {
+    const p = task({ title: '親' })
     const v = view({
       tasks: [
         p,
         task({ title: 'a', priority: 'essential', area: 'university', theme: '複素解析(演習)', kind: 'assignment' }),
         task({ title: 'b', priority: 'essential', area: 'life' }),
-        task({ title: 'c', priority: 'essential', parent: p.id, area: 'life' }),
+        task({ title: 'c', do: '2026-12-15', parent: p.id, area: 'life' }),
       ],
     })
-    expect(v.tasks[0].rows.map((r) => r.sub)).toEqual([undefined, '複素解析(演習) · assignment', 'life', '親'])
+    expect(v.tasks.flatMap((s) => s.rows).map((r) => [r.title, r.sub, !!r.child])).toEqual([
+      ['a', '複素解析(演習) · assignment', false],
+      ['b', 'life', false],
+      ['c', '親', false],
+    ])
   })
   it('右の日付: 期限切れは日付と +日数(橙)、今日の締切は時刻(橙)、過ぎたやる日は日付', () => {
     const v = view({
@@ -367,5 +371,49 @@ describe('見出しの中の並び', () => {
     })
     expect(v.everyday.map((r) => r.title)).toEqual(['e古', 'e新'])
     expect(v.hobbies.map((r) => r.title)).toEqual(['main古', 'main新', 'sub', 'tr'])
+  })
+})
+
+describe('親が出ているときの子', () => {
+  it('残っている子を全部(日付が無い子も)親の下に字下げして出す。2行目は出さない', () => {
+    const p = task({ title: '親', do: '2026-12-15' })
+    const v = view({
+      tasks: [
+        p,
+        task({ title: '日付なし', parent: p.id }),
+        task({ title: '明日', do: '2026-12-16', parent: p.id }),
+        task({ title: 'やめた', status: 'dropped', closed: '2026-12-15T10:00:00+09:00', parent: p.id }),
+        task({ title: '前に完了', status: 'done', closed: '2026-12-14T10:00:00+09:00', parent: p.id }),
+        task({ title: '今日完了', status: 'done', closed: '2026-12-15T10:00:00+09:00', parent: p.id }),
+      ],
+    })
+    expect(v.tasks.map((s) => s.name)).toEqual(['do today'])
+    expect(v.tasks[0].rows.map((r) => [r.title, !!r.child, r.sub, r.done])).toEqual([
+      ['親', false, undefined, false],
+      ['明日', true, undefined, false],
+      ['日付なし', true, undefined, false],
+      ['今日完了', true, undefined, true],
+    ])
+  })
+  it('まとまりは親と子のうち一番上の見出しに置く(子が overdue なら親ごと overdue)', () => {
+    const p = task({ title: '親', do: '2026-12-15' })
+    const other = task({ title: 'ほか', due: '2026-12-10' })
+    const v = view({ tasks: [p, task({ title: '子', due: '2026-12-12', parent: p.id }), other] })
+    expect(names(v)).toEqual({ overdue: ['ほか', '親', '子'] })
+  })
+  it('親が出ていない日は今のまま: 子は自分の日付で出て、2行目に親の名前', () => {
+    const p = task({ title: '親' })
+    const v = view({ tasks: [p, task({ title: '子', do: '2026-12-15', parent: p.id }), task({ title: '子2', parent: p.id })] })
+    expect(v.tasks.flatMap((s) => s.rows).map((r) => [r.title, r.sub, !!r.child])).toEqual([['子', '親', false]])
+  })
+  it('ほかの日でも、親が出ていれば残っている子を親の下に出す', () => {
+    const p = task({ title: '親', do: '2026-12-17' })
+    const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id }), task({ title: '子d', due: '2026-12-17', parent: p.id })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    expect(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)])).toEqual([['deadline', ['親', '子d', '子']]])
+  })
+  it('親を終えたまとまりは見出しの一番下', () => {
+    const p = task({ title: '親', do: '2026-12-15', status: 'done', closed: '2026-12-15T09:00:00+09:00' })
+    const v = view({ tasks: [p, task({ title: '子', status: 'done', closed: '2026-12-15T09:00:00+09:00', parent: p.id }), task({ title: 'ほか', do: '2026-12-15' })] })
+    expect(names(v)).toEqual({ 'do today': ['ほか', '親', '子'] })
   })
 })

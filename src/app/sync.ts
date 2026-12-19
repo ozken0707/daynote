@@ -8,6 +8,7 @@ import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT, shownOrderChanged, type ShownRepeat } from '../sync/replaced'
 import { alignKids, repeatsOf } from '../sync/ops'
+import { allowCoverAfterLogin, coverDue } from './opening'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
 const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
@@ -179,6 +180,9 @@ export async function loginAndSync() {
   try {
     await login()
     setLoginHint(await getUserEmail())
+    // その日まだ表紙を出していなければ、ログインのあとの読み込みで表紙を出してめくる
+    allowCoverAfterLogin()
+    if (coverDue()) loadingDone = false
     setNeedLogin(false)
     await engine.sync()
     // ログインして読み終えるたびに、開いたときの動きをもう一度出す
@@ -251,7 +255,7 @@ export function useStatus() {
   const loading = showLoading({ initDone, loggedIn: !!getLoginHint(), needLogin, loadingDone })
   // 裏で合わせている(戻ってきたとき)・書き込んでいる間。出すのは1秒続いてから(BusySpinner)
   const busy = busyNow({ syncing: st.syncing, loading })
-  return { band, loading, fixing, busy }
+  return { band, loading, fixing, busy, needLogin }
 }
 
 /**

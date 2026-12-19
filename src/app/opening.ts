@@ -22,33 +22,65 @@ export function isFirstOpenToday(lastCover: string | null, now: Date): boolean {
   return lastCover !== logicalDate(now)
 }
 
+// 表紙を出せるのは、開いた回の最初の読み込みと、ログインし終えたあとの読み込みだけ
 let decided: boolean | null = null
 let firstLoadEnded = false
-/** 最初の読み込みが終わった。ログインし直しなどで読み込み画面がまた出ても、表紙にはしない */
-export function endFirstLoad() {
-  firstLoadEnded = true
-}
-/** 開いた回の中で1回だけ決める(決めたら表紙を出した日を残す) */
-export function decideCover(now = new Date()): boolean {
-  if (firstLoadEnded) return false
-  if (decided !== null) return decided
-  if (!motionOK()) return (decided = false)
-  let last: string | null = null
+let afterLogin = false
+/** 表紙を出した印を残す前の値(ログインが要るとわかったら戻す) */
+let markBefore: string | null = null
+
+function readMark(): string | null {
   try {
-    last = localStorage.getItem(COVER_KEY)
+    return localStorage.getItem(COVER_KEY)
   } catch {
-    /* 読めなければ出す */
+    return null
   }
+}
+function writeMark(v: string | null) {
+  try {
+    if (v === null) localStorage.removeItem(COVER_KEY)
+    else localStorage.setItem(COVER_KEY, v)
+  } catch {
+    /* 残せなくても動きは変えない */
+  }
+}
+
+/** 今の読み込みが終わった(次の読み込みでもう一度決める) */
+export function endLoad() {
+  firstLoadEnded = true
+  decided = null
+}
+
+/** ログインし終えた。このあとの読み込みで、その日まだ表紙を出していなければ表紙を出す */
+export function allowCoverAfterLogin() {
+  afterLogin = true
+}
+
+/** ログインし終えたあとの読み込みで表紙を出すか(出すならログインのあとも読み込み画面を出す) */
+export function coverDue(now = new Date()): boolean {
+  return motionOK() && isFirstOpenToday(readMark(), now)
+}
+
+/** 読み込みの始めに1回だけ決める(決めたら表紙を出した日を残す) */
+export function decideCover(now = new Date()): boolean {
+  if (decided !== null) return decided
+  if (firstLoadEnded && !afterLogin) return (decided = false)
+  afterLogin = false
+  if (!motionOK()) return (decided = false)
+  const last = readMark()
   decided = isFirstOpenToday(last, now)
   if (decided) {
+    markBefore = last
     const today: DateStr = logicalDate(now)
-    try {
-      localStorage.setItem(COVER_KEY, today)
-    } catch {
-      /* 残せなくても表紙は出す */
-    }
+    writeMark(today)
   }
   return decided
+}
+
+/** ログインが要るとわかった: 表紙はやめ、その日の表紙を出した印も残さない(ログインのあとで出す) */
+export function cancelCover() {
+  writeMark(markBefore)
+  coverIntro = false
 }
 
 let coverIntro = false
