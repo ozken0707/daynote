@@ -265,6 +265,8 @@
   }
   .logo span {
     color: var(--accent);
+    /* d の字の右端から「.」まで 0.15em(読み込み画面・アプリアイコンと同じ割合)。そのままだと 0.312em あるので 0.162em 詰める */
+    margin-left: -0.162em;
   }
   .tabs-spacer {
     display: block;
