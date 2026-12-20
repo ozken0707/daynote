@@ -62,7 +62,7 @@ describe('どの見出しに出すか', () => {
 })
 
 describe('行の中身', () => {
-  it('2行目はテーマかエリアと種類。親が出ていない子は親の名前', () => {
+  it('2行目はテーマかエリアと種類。親が出ていない子は頭に親の名前', () => {
     const p = task({ title: '親' })
     const v = view({
       tasks: [
@@ -75,7 +75,7 @@ describe('行の中身', () => {
     expect(v.tasks.flatMap((s) => s.rows).map((r) => [r.title, r.sub, !!r.child])).toEqual([
       ['a', '複素解析(演習) · assignment', false],
       ['b', 'life', false],
-      ['c', '親', false],
+      ['c', '親 · life', false],
     ])
   })
   it('右の日付: 期限切れは日付と +日数(橙)、今日の締切は today と時刻(橙)、過ぎたやる日は do と日付', () => {

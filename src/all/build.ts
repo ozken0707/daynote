@@ -3,7 +3,7 @@ import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/da
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, dayWord, dueText, hours, markRanges, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, dayWord, dueText, hours, markRanges, subLine, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -60,23 +60,22 @@ export function allRowDate(t: Task, now: Date): RowDate | undefined {
   return { main: due, extra: doText, doAt: doText ? 'extra' : undefined, warn: isToday || isOverdue(t, now) }
 }
 
-function rowOf(t: Task, now: Date, sub: string | undefined): TaskRow {
+function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subLead'>): TaskRow {
   return {
     key: `task:${t.id}`,
     kind: 'task',
     id: t.id,
     title: t.title,
-    sub,
+    ...sub,
     done: t.status !== 'todo',
     checkable: true,
     date: allRowDate(t, now),
   }
 }
 
-/** エリアの見出しの下に出すので、補足はテーマと種類だけ(エリアは書かない) */
-function subOf(t: Task) {
-  const parts = [t.theme, t.kind].filter(Boolean)
-  return parts.length ? parts.join(' · ') : undefined
+/** エリアの見出しの下に出すので、補足は(親が並んでいない子は親の名前 ·)テーマ · 種類(エリアは書かない) */
+function subOf(t: Task, parentTitle?: string) {
+  return subLine(parentTitle, [t.theme, t.kind])
 }
 
 const bySort = (a: { s: string }, b: { s: string }) => a.s.localeCompare(b.s)
@@ -106,13 +105,14 @@ export function buildAll(input: AllInput): AllView {
         .filter((t) => (t.area ?? 'no area') === g)
         .map((t) => {
           const kids = (kidsOf.get(t.id) ?? [])
-            .map((k) => ({ row: rowOf(k, now, undefined), s: allSortKey(k, k.status !== 'todo', rank), range: rangeOf(k, `kids:${t.id}`) }))
+            // 親の下に字下げして並ぶ子は、種類があるときだけ2行目に種類
+            .map((k) => ({ row: rowOf(k, now, subLine(undefined, [k.kind])), s: allSortKey(k, k.status !== 'todo', rank), range: rangeOf(k, `kids:${t.id}`) }))
             .sort(bySort)
           markRanges(kids, (k, range) => (k.row = { ...k.row, range }))
-          // 親が出ていない子は、補足に親の名前を出す(今日画面と同じ)
+          // 親が出ていない子は、補足の頭に親の名前を出す(今日画面と同じ)
           const parent = t.parent ? byId.get(t.parent) : undefined
           return {
-            item: { row: rowOf(t, now, parent ? parent.title : subOf(t)), kids: kids.map((k) => k.row) },
+            item: { row: rowOf(t, now, subOf(t, parent?.title)), kids: kids.map((k) => k.row) },
             s: allSortKey(t, t.status !== 'todo', rank),
             range: rangeOf(t, `${name}:${g}`),
           }

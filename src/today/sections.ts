@@ -65,7 +65,13 @@ export type TaskRow = {
   kind: 'task' | 'repeat'
   id: string
   title: string
+  /** 2行目 */
   sub?: string
+  /**
+   * 2行目の頭のうち、はみ出すときに「…」で縮める所(親が並んでいない子の、親の名前)。
+   * sub はこれで始まり、残り(· テーマ · 種類)は縮めずに残す
+   */
+  subLead?: string
   done: boolean
   /** 先の日の繰り返しは見るだけ */
   checkable: boolean
@@ -175,13 +181,20 @@ export function rowDate(t: Task, c: Ctx, real: DateStr, section?: string): RowDa
   return undefined
 }
 
-function subOf(t: Task, byId: Map<string, Task>): string | undefined {
-  if (t.parent) {
-    const p = byId.get(t.parent)
-    if (p) return p.title
-  }
-  const parts = [t.theme ?? t.area, t.kind].filter(Boolean)
-  return parts.length ? parts.join(' · ') : undefined
+/**
+ * 2行目。parentTitle があれば(親が並んでいない子)頭に親の名前を付け、はみ出すときはそこを縮める。
+ * 無い所は省く。行が無くなれば undefined
+ */
+export function subLine(parentTitle: string | undefined, rest: (string | undefined)[]): Pick<TaskRow, 'sub' | 'subLead'> {
+  const parts = [parentTitle, ...rest].filter((x): x is string => !!x)
+  if (!parts.length) return { sub: undefined, subLead: undefined }
+  return { sub: parts.join(' · '), subLead: parentTitle || undefined }
+}
+
+/** 今日画面・ほかの日の2行目: 親の名前(親が並んでいない子) · テーマ(無ければエリア) · 種類 */
+function subOf(t: Task, byId: Map<string, Task>) {
+  const parent = t.parent ? byId.get(t.parent) : undefined
+  return subLine(parent?.title, [t.theme ?? t.area, t.kind])
 }
 
 function closedToday(t: Task, today: DateStr) {
@@ -245,7 +258,8 @@ function placeTasks<S extends TaskSection | DaySection>(
     const open = [e, ...kids].filter((x) => !x.done)
     const kidItems = kids
       .map((k) => ({
-        row: { ...rowOf(k.t, k.done, k.ctx, section), sub: undefined, child: true } as TaskRow,
+        // 親の下に字下げして並ぶ子は、種類があるときだけ2行目に種類
+        row: { ...rowOf(k.t, k.done, k.ctx, section), ...subLine(undefined, [k.t.kind]), child: true } as TaskRow,
         sort: sortKey(k.t, k.done, section, rank),
         range: k.done ? undefined : `kids:${e.t.id}|${dayKey(k.t, section)}`,
       }))
@@ -332,7 +346,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     kind: 'task',
     id: t.id,
     title: t.title,
-    sub: subOf(t, byId),
+    ...subOf(t, byId),
     done,
     checkable: true,
     date: rowDate(t, c, today, section),
