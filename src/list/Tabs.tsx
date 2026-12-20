@@ -17,9 +17,9 @@ export function Tabs({ current, onPick, onSettings }: Props) {
       const mark = markRef.current
       const btn = navRef.current?.querySelector<HTMLElement>('.tab.current')
       if (!mark || !btn) return
-      // スマホはアイコンの下、左の列ではアイコンの左
+      // スマホはアイコンの下、左の列ではアイコンの左(アイコンとの間を2pxあける)
       const pc = matches(SIDE)
-      const x = btn.offsetLeft + (pc ? 6 : 20)
+      const x = btn.offsetLeft + (pc ? 4 : 20)
       const y = btn.offsetTop + (pc ? 20 : 36)
       mark.style.transition = animate && motionOK() ? `transform 360ms ${MOVE_EASE}` : 'none'
       mark.style.transform = `translate(${x}px, ${y}px)`
