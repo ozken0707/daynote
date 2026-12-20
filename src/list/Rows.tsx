@@ -4,6 +4,7 @@ import type { TaskRow } from '../today/sections'
 import { motionOK, MOVE_EASE, MOVE_MS } from '../today/motion'
 import { Icon } from '../ui/Icon'
 import { dropIn, takeDrop } from '../ui/motion'
+import { FitSub } from './FitSub'
 import { pressable } from './pressable'
 import { takeSettle, type ReorderBind } from './reorder'
 
@@ -84,16 +85,7 @@ export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
         <p className="row-title">
           <span>{row.title}</span>
         </p>
-        {row.sub &&
-          (row.subLead ? (
-            // 親の名前ははみ出すと「…」で縮め、テーマ・種類は残す
-            <p className="row-sub split">
-              <span className="row-sub-lead">{row.subLead}</span>
-              {row.sub.length > row.subLead.length && <span className="row-sub-rest">{row.sub.slice(row.subLead.length)}</span>}
-            </p>
-          ) : (
-            <p className="row-sub">{row.sub}</p>
-          ))}
+        {row.sub && (row.subParts ? <FitSub parts={row.subParts} /> : <p className="row-sub">{row.sub}</p>)}
       </div>
       {row.date && (
         <div className={`row-date${row.date.warn ? ' warn' : ''}`}>

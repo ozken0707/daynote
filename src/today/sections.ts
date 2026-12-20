@@ -15,6 +15,7 @@ import {
 } from '../model/dates'
 import type { DateStr, FocusLine, Repeat, RepeatDone, Task, Tier } from '../model/types'
 import { copyKey } from '../list/rowKey'
+import { subText, type SubParts } from '../list/subFit'
 
 // ---- 見出しの並び(変えるときはここだけ) ----
 
@@ -68,10 +69,10 @@ export type TaskRow = {
   /** 2行目 */
   sub?: string
   /**
-   * 2行目の頭のうち、はみ出すときに「…」で縮める所(親が並んでいない子の、親の名前)。
-   * sub はこれで始まり、残り(· テーマ · 種類)は縮めずに残す
+   * 親が並んでいない子の2行目の分け方(親の名前・テーマかエリア・種類)。sub はこれを · でつないだもの。
+   * はみ出すときは親の名前、次にテーマを「…」で縮め、種類は残す(fitSub)
    */
-  subLead?: string
+  subParts?: SubParts
   done: boolean
   /** 先の日の繰り返しは見るだけ */
   checkable: boolean
@@ -185,10 +186,10 @@ export function rowDate(t: Task, c: Ctx, real: DateStr, section?: string): RowDa
  * 2行目。parentTitle があれば(親が並んでいない子)頭に親の名前を付け、はみ出すときはそこを縮める。
  * 無い所は省く。行が無くなれば undefined
  */
-export function subLine(parentTitle: string | undefined, rest: (string | undefined)[]): Pick<TaskRow, 'sub' | 'subLead'> {
-  const parts = [parentTitle, ...rest].filter((x): x is string => !!x)
-  if (!parts.length) return { sub: undefined, subLead: undefined }
-  return { sub: parts.join(' · '), subLead: parentTitle || undefined }
+export function subLine(parentTitle: string | undefined, [mid, tail]: [string?, string?]): Pick<TaskRow, 'sub' | 'subParts'> {
+  const parts: SubParts = { lead: parentTitle || undefined, mid: mid || undefined, tail: tail || undefined }
+  const sub = subText(parts) || undefined
+  return { sub, subParts: parts.lead ? parts : undefined }
 }
 
 /** 今日画面・ほかの日の2行目: 親の名前(親が並んでいない子) · テーマ(無ければエリア) · 種類 */

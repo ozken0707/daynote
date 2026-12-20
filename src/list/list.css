@@ -141,20 +141,10 @@
   font: 400 11px/15px var(--font-ja);
   color: var(--sub);
 }
-/* 親が並んでいない子: 1行に収め、はみ出すときは親の名前を「…」で縮める(テーマ・種類は残す) */
-.row-sub.split {
-  display: flex;
-  min-width: 0;
+/* 親が並んでいない子: 1行に収める。縮める字は幅を測って決める(FitSub)。それでも入らない分は枠で切る(日付・画面の外へ出さない) */
+.row-sub.fit {
   white-space: pre;
-}
-.row-sub-lead {
-  flex: 0 1 auto;
-  min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
-}
-.row-sub-rest {
-  flex: 0 0 auto;
 }
 .row-date {
   flex-shrink: 0;

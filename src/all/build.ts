@@ -60,7 +60,7 @@ export function allRowDate(t: Task, now: Date): RowDate | undefined {
   return { main: due, extra: doText, doAt: doText ? 'extra' : undefined, warn: isToday || isOverdue(t, now) }
 }
 
-function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subLead'>): TaskRow {
+function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subParts'>): TaskRow {
   return {
     key: `task:${t.id}`,
     kind: 'task',

@@ -13,18 +13,18 @@ function task(p: Partial<Task>): Task {
   const id = `20261201-0000-${String(n).padStart(4, '0')}`
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const subs = (rows: TaskRow[]) => Object.fromEntries(rows.map((r) => [r.title, [r.sub, r.subLead]]))
+const subs = (rows: TaskRow[]) => Object.fromEntries(rows.map((r) => [r.title, [r.sub, r.subParts?.lead]]))
 const todayRows = (tasks: Task[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [] }).tasks.flatMap((s) => s.rows)
 const allRows = (tasks: Task[]) =>
   buildAll({ now: NOW, tasks, repeats: [] }).periods.flatMap((p) => p.groups.flatMap((g) => g.items.flatMap((i) => [i.row, ...i.kids])))
 
 describe('2行目の作り', () => {
-  it('無い所は省き、親の名前が縮める所(subLead)', () => {
-    expect(subLine('親', ['TOEIC', 'exam'])).toEqual({ sub: '親 · TOEIC · exam', subLead: '親' })
-    expect(subLine('親', [undefined, 'exam'])).toEqual({ sub: '親 · exam', subLead: '親' })
-    expect(subLine('親', [undefined, undefined])).toEqual({ sub: '親', subLead: '親' })
-    expect(subLine(undefined, ['TOEIC', undefined])).toEqual({ sub: 'TOEIC', subLead: undefined })
-    expect(subLine(undefined, [undefined])).toEqual({ sub: undefined, subLead: undefined })
+  it('無い所は省く。親の名前があるときだけ、縮めるための分け方(親の名前・テーマ・種類)を持つ', () => {
+    expect(subLine('親', ['TOEIC', 'exam'])).toEqual({ sub: '親 · TOEIC · exam', subParts: { lead: '親', mid: 'TOEIC', tail: 'exam' } })
+    expect(subLine('親', [undefined, 'exam'])).toEqual({ sub: '親 · exam', subParts: { lead: '親', mid: undefined, tail: 'exam' } })
+    expect(subLine('親', [undefined, undefined])).toEqual({ sub: '親', subParts: { lead: '親', mid: undefined, tail: undefined } })
+    expect(subLine(undefined, ['TOEIC', undefined])).toEqual({ sub: 'TOEIC', subParts: undefined })
+    expect(subLine(undefined, [undefined])).toEqual({ sub: undefined, subParts: undefined })
   })
 })
 
