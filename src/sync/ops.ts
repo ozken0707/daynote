@@ -320,10 +320,13 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
 
 const samePlace = (a: Task, b: Task) => (a.area ?? '') === (b.area ?? '') && (a.theme ?? '') === (b.theme ?? '')
 
-/** 子のエリア・テーマを親と同じにしたもの(同じならそのまま返す) */
+/**
+ * 子のエリア・テーマを親と同じにしたもの(同じならそのまま返す)。書き換えるついでに、
+ * エリアが university・study でなくなる子の kind も消す(この端末の save でも、別の端末の直しに合わせるときでも)
+ */
 function withParentPlace(kid: Task, parent: Task): Task {
   if (samePlace(kid, parent)) return kid
-  const next: Task = { ...kid, area: parent.area, theme: parent.theme }
+  const next: Task = withoutStrayKind({ ...kid, area: parent.area, theme: parent.theme })
   if (next.area === undefined) delete next.area
   if (next.theme === undefined) delete next.theme
   return next

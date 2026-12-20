@@ -421,10 +421,36 @@ describe('種類(kind)はエリアが university・study のときだけ', () =>
     await addSubtask(e, p, '子', NOW, 'c')
     await saveTask(e, { ...get(e, 'c'), kind: 'exam' }, LATER)
     expect(get(e, 'c').kind).toBe('exam')
+    // 親を university にしても kind は残る
+    await saveTask(e, { ...get(e, 'p'), area: 'university' }, LATER)
+    expect(get(e, 'c')).toMatchObject({ area: 'university', kind: 'exam' })
+    // 親を life にしたら、子のエリアを書き換えるついでに kind も消す(閉じた子も)
+    await addSubtask(e, get(e, 'p'), '子2', NOW, 'c2')
+    await saveTask(e, { ...get(e, 'c2'), kind: 'assignment' }, LATER)
+    await closeTask(e, 'c2', 'done', NOW)
     await saveTask(e, { ...get(e, 'p'), area: 'life' }, LATER)
-    // 親を life にしても、子のファイルの kind はその子を save するまで残す
-    expect(get(e, 'c')).toMatchObject({ area: 'life', kind: 'exam' })
-    await saveTask(e, { ...get(e, 'c'), title: '子b' }, LATER)
+    expect(get(e, 'c')).toMatchObject({ area: 'life' })
     expect(get(e, 'c').kind).toBeUndefined()
+    expect(get(e, 'c2').kind).toBeUndefined()
+  })
+
+  it('別の端末で親のエリアが変わり、子を親に合わせて書き換えるときも、合わなくなる kind を消す', async () => {
+    const { e, drive } = await setup()
+    const at = '2026-12-17T10:00:00+09:00'
+    const t = (p: Partial<Task>): Task => ({ id: 'x', title: 'x', status: 'todo', priority: 'soon', created: at, updated: at, body: '', ...p })
+    drive.put('tasks/p.md', serializeTask(t({ id: 'p', title: '親', area: 'hobby' })))
+    drive.put('tasks/c1.md', serializeTask(t({ id: 'c1', title: '子1', parent: 'p', area: 'study', kind: 'exam' })))
+    drive.put('tasks/c2.md', serializeTask(t({ id: 'c2', title: '子2', parent: 'p', area: 'hobby', kind: 'exam' })))
+    drive.put('tasks/q.md', serializeTask(t({ id: 'q', title: '親2', area: 'university' })))
+    drive.put('tasks/c3.md', serializeTask(t({ id: 'c3', title: '子3', parent: 'q', area: 'study', kind: 'assignment' })))
+    await e.sync()
+    expect(await alignKids(e, LATER)).toBe(true)
+    // エリアを書き換えた子: hobby になるので kind も消える
+    expect(get(e, 'c1')).toMatchObject({ area: 'hobby' })
+    expect(get(e, 'c1').kind).toBeUndefined()
+    // エリアが親と同じで書き換えない子は、合わない kind でも読み込んだだけでは直さない
+    expect(get(e, 'c2').kind).toBe('exam')
+    // university に合わせる子の kind は残る
+    expect(get(e, 'c3')).toMatchObject({ area: 'university', kind: 'assignment' })
   })
 })
