@@ -4,6 +4,7 @@ import { matches, SIDE } from './media'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
+import { useScrollLock } from './scrollLock'
 import './half-sheet.css'
 
 /** つまみをこれより下へ引いたら閉じる(px)。速く払ったときも閉じる */
@@ -49,21 +50,21 @@ export function HalfSheet({ open, onRequestClose, label, children }: Props) {
     return () => a.cancel()
   }, [open])
 
-  // 開いている間は後ろをスクロールさせない。パソコンは Esc で閉じる
+  // 開いている間(閉じる動きの間も)は後ろをスクロールさせない。数え直すのは出し入れのときだけ
+  useScrollLock(mounted)
+  // パソコンは Esc で閉じる。onRequestClose が変わっても付け直さない(いつも今のものを呼ぶ)
+  const requestClose = useRef(onRequestClose)
+  useLayoutEffect(() => {
+    requestClose.current = onRequestClose
+  })
   useEffect(() => {
     if (!mounted) return
-    const root = document.documentElement
-    const before = root.style.overflow
-    root.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onRequestClose()
+      if (e.key === 'Escape') requestClose.current()
     }
     addEventListener('keydown', onKey)
-    return () => {
-      root.style.overflow = before
-      removeEventListener('keydown', onKey)
-    }
-  }, [mounted, onRequestClose])
+    return () => removeEventListener('keydown', onKey)
+  }, [mounted])
 
   const onDown = (e: React.PointerEvent) => {
     if (!open) return

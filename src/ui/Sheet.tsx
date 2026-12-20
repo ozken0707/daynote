@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
+import { useScrollLock } from './scrollLock'
 import './sheet.css'
 
 /** これより小さい差はキーボードではない(アドレスバーの出入りなど) */
@@ -41,24 +42,25 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
   }, [open])
 
   // 開いている間は後ろをスクロールさせない。パソコンは Esc で閉じる
+  // 開いている間(閉じる動きの間も)は後ろをスクロールさせない。数え直すのは出し入れのときだけ
+  useScrollLock(mounted)
+  // Esc で閉じる。onRequestClose が変わっても付け直さない(いつも今のものを呼ぶ)
+  const requestClose = useRef(onRequestClose)
+  useLayoutEffect(() => {
+    requestClose.current = onRequestClose
+  })
   useEffect(() => {
     if (!mounted) return
-    const root = document.documentElement
-    const before = root.style.overflow
-    root.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
-      // シートが重なっているときは、一番上のシートだけ閉じる
-      const sheets = document.querySelectorAll('.sheet')
+      // シートが重なっているときは、一番上のシートだけ閉じる(閉じる動きの途中のシートは数えない)
+      const sheets = document.querySelectorAll('.sheet:not([data-closing])')
       if (sheets[sheets.length - 1] !== ref.current) return
-      onRequestClose()
+      requestClose.current()
     }
     addEventListener('keydown', onKey)
-    return () => {
-      root.style.overflow = before
-      removeEventListener('keydown', onKey)
-    }
-  }, [mounted, onRequestClose])
+    return () => removeEventListener('keydown', onKey)
+  }, [mounted])
 
   // スマホのキーボードが出ている間は、その高さを --kb に入れる(下の段をキーボードのすぐ上に上げる)。
   // 見えている範囲(visualViewport)の下端と、画面の下端の差をキーボードとみなす。小さい差(アドレスバー)は無視
@@ -83,7 +85,7 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
 
   if (!mounted) return null
   return (
-    <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-label={label}>
+    <div className="sheet" ref={ref} role="dialog" aria-modal="true" aria-label={label} data-closing={open ? undefined : ''}>
       <div className="sheet-column">{children}</div>
     </div>
   )
