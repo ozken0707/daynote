@@ -25,8 +25,12 @@
 .period.closed .chevron {
   transform: rotate(-90deg);
 }
+/* たたむ動きのために中を切り取るが、行の左に出るつまみ(left: -30px)と、持ち上げた行の影(横18px・下24px)は収める。
+   余白を足した分だけ外へ広げ、中身の見た目の位置は変えない(上は見出しを押せる所に重ねないよう広げない) */
 .period-body {
   overflow: hidden;
+  padding: 0 20px 24px 30px;
+  margin: 0 -20px -24px -30px;
 }
 /* たたんだ時期は中のタスク名を1行に収め、はみ出す分は … */
 .period-summary {
