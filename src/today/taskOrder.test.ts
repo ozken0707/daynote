@@ -46,10 +46,47 @@ describe('締切とやる日が同じもの同士の順', () => {
     const late = task({ title: 'late', due: '2026-12-15', due_time: '18:00' })
     // 並びで late を先に書いても、締切の時刻が違うので入れ替わらない
     expect(titles(rowsIn(today([early, late], [late.id, early.id]), 'deadline'))).toEqual(['early', 'late'])
+    // やる日の見出しでは、やる日が古い順が先(並びで追い越さない)
+    const old = task({ title: 'old', do: '2026-12-13' })
+    const newer = task({ title: 'newer', do: '2026-12-14' })
+    expect(titles(rowsIn(today([old, newer], [newer.id, old.id]), 'carried over'))).toEqual(['old', 'newer'])
+  })
+
+  it('do today: やる日が同じなら締切で区切らず、並びの順(締切ありとなしを入れ替えられる)', () => {
     const x = task({ title: 'x', do: '2026-12-15', due: '2026-12-20' })
-    const y = task({ title: 'y', do: '2026-12-15', due: '2026-12-18' })
-    // やる日が同じなら締切の近い順(並びはその次)
-    expect(titles(rowsIn(today([x, y], [x.id, y.id]), 'do today'))).toEqual(['y', 'x'])
+    const y = task({ title: 'y', do: '2026-12-15' })
+    const z = task({ title: 'z', do: '2026-12-15', due: '2026-12-18' })
+    // 並びが無ければ作った順(締切が近い順を先にしない)
+    expect(titles(rowsIn(today([x, y, z]), 'do today'))).toEqual(['x', 'y', 'z'])
+    // 締切なしの y を、締切ありの x の上へ動かせる
+    const order = reorderTasks([], [x, y, z], [y.id, x.id, z.id])
+    const rows = rowsIn(today([x, y, z], order), 'do today')
+    expect(titles(rows)).toEqual(['y', 'x', 'z'])
+    // 3つとも同じ範囲
+    const r = ranges(rows)
+    expect(r.x).toBeDefined()
+    expect(r.y).toBe(r.x)
+    expect(r.z).toBe(r.x)
+    // ほかの日の do も同じ
+    const other = buildDay({ now: NOW, tasks: [x, y, z], repeats: [], repeatDones: [], focus: [], taskOrder: order }, '2026-12-16')
+    expect(other.tasks).toEqual([])
+    const w = task({ title: 'w', do: '2026-12-17', due: '2026-12-25' })
+    const v = task({ title: 'v', do: '2026-12-17' })
+    const day = buildDay({ now: NOW, tasks: [w, v], repeats: [], repeatDones: [], focus: [], taskOrder: [v.id, w.id] }, '2026-12-17')
+    const doRows = day.tasks.find((s) => s.name === 'do')!.rows
+    expect(titles(doRows)).toEqual(['v', 'w'])
+    expect(doRows[0].range).toBe(doRows[1].range)
+  })
+
+  it('締切の見出しとすべて画面は、締切とやる日が同じ行の中のまま', () => {
+    const a = task({ title: 'a', due: '2026-12-15', do: '2026-12-15', area: 'life' })
+    const b = task({ title: 'b', due: '2026-12-15', area: 'life' })
+    const r = ranges(rowsIn(today([a, b]), 'deadline'))
+    expect(r.a).toBeUndefined()
+    expect(r.b).toBeUndefined()
+    const all = Object.fromEntries(allRows([a, b]).map((i) => [i.row.title, i.row.range]))
+    expect(all.a).toBeUndefined()
+    expect(all.b).toBeUndefined()
   })
 })
 

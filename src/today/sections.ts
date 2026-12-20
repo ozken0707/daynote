@@ -239,16 +239,16 @@ const createdRank: Rank = taskRank(undefined)
 const BY_DEADLINE: readonly string[] = ['essential', 'overdue', 'deadline']
 
 /**
- * 見出しの中で、締切・やる日で決まる位置。締切の見出しは締切 → やる日、やる日の見出しはやる日 → 締切。
- * 同じ値の行どうしが、長押しで並べ替えられる範囲
+ * 見出しの中で、締切・やる日で決まる位置。締切の見出しは締切 → やる日、やる日の見出し(do today・carried over・ほかの日の do)は
+ * やる日だけ(締切では区切らない)。同じ値の行どうしが、長押しで並べ替えられる範囲
  */
 function dayKey(t: Task, section: TaskSection | DaySection) {
-  return BY_DEADLINE.includes(section) ? `${deadlineKey(t)}${doKey(t)}` : `${doKey(t)}${deadlineKey(t)}`
+  return BY_DEADLINE.includes(section) ? `${deadlineKey(t)}${doKey(t)}` : doKey(t)
 }
 
 /**
- * 今日画面の見出しの中の並び。essential・overdue・deadline は締切が近い順、do today・carried over(ほかの日の do)はやる日が古い順。
- * 締切とやる日が同じなら task-order.yaml の順(無ければ作った順)
+ * 今日画面の見出しの中の並び。essential・overdue・deadline は締切が近い順(同じならやる日)、do today・carried over(ほかの日の do)はやる日が古い順。
+ * そのあとは task-order.yaml の順(無ければ作った順)
  */
 export function sortKey(t: Task, done: boolean, section: TaskSection | DaySection, rank: Rank = createdRank) {
   if (done) return `1${t.closed}`
