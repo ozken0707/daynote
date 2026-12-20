@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { Kind, Section } from '../model/types'
 import { KINDS, SECTIONS, TIERS, WEEKDAYS } from '../model/types'
+import { kindAllowed } from '../model/kind'
 import type { SyncEngine } from '../sync/engine'
 import { addTheme, themesOf } from '../sync/ops'
 import { pickArea, pickSection, pickTheme, themeChips, toggle, toggleDay, type TaskForm } from './form'
@@ -83,7 +84,7 @@ export function RepeatFields({ form, setForm, errors = {} }: FieldProps & { erro
   )
 }
 
-/** area & theme(task なら kind も)。テーマの最後の「+ new」で、そのエリアにテーマを作る */
+/** area & theme(task でエリアが university・study なら kind も)。テーマの最後の「+ new」で、そのエリアにテーマを作る */
 export function AreaThemeLine({ form, setForm, engine, withKind }: FieldProps & { engine: SyncEngine; withKind: boolean }) {
   const themes = themesOf(engine)
   const chips = themeChips(themes, form.area)
@@ -117,7 +118,7 @@ export function AreaThemeLine({ form, setForm, engine, withKind }: FieldProps & 
           </>
         )}
 
-        {withKind && (
+        {withKind && kindAllowed(form.area) && (
           <>
             <p className="add-inner-name">kind</p>
             <div className="add-chips">

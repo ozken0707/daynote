@@ -100,6 +100,14 @@ describe('エリアの順', () => {
 })
 
 describe('送る形', () => {
+  it('kind はエリアが university・study のときだけ送る', () => {
+    const f = { ...emptyForm('2026-12-17'), title: 'a', kind: 'exam' as const }
+    expect(toNewTask({ ...f, area: 'university' }).kind).toBe('exam')
+    expect(toNewTask({ ...f, area: 'study' }).kind).toBe('exam')
+    expect(toNewTask({ ...f, area: 'hobby' }).kind).toBeUndefined()
+    expect(toNewTask({ ...f, area: 'life' }).kind).toBeUndefined()
+    expect(toNewTask(f).kind).toBeUndefined()
+  })
   it('名前の前後の空白を除き、締切がなければ時刻は送らない', () => {
     const f = { ...emptyForm('2026-12-17'), title: ' a ', due_time: '13:00' }
     expect(toNewTask(f)).toMatchObject({ title: 'a', do: '2026-12-17', priority: 'soon', due_time: undefined })

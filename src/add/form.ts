@@ -2,6 +2,7 @@
 import { addDays } from '../model/dates'
 import type { Area, DateStr, Kind, Priority, Section, Themes, Tier, TimeStr, Weekday } from '../model/types'
 import { WEEKDAYS } from '../model/types'
+import { kindAllowed } from '../model/kind'
 import type { NewRepeat, NewTask } from '../sync/ops'
 
 export type Mode = 'task' | 'repeat'
@@ -142,7 +143,8 @@ export function toNewTask(f: TaskForm): NewTask {
     due_time: f.due ? f.due_time : undefined,
     area: f.area,
     theme: f.theme,
-    kind: f.kind,
+    // エリアが university・study でなければ kind は書かない(行が隠れていても、選んだ kind は開いている間は残す)
+    kind: kindAllowed(f.area) ? f.kind : undefined,
     body: f.body,
   }
 }

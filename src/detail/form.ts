@@ -2,6 +2,7 @@
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { canSubmit, emptyForm, targetMinutes, toNewRepeat, type TaskForm } from '../add/form'
 import type { Repeat, Task } from '../model/types'
+import { kindAllowed } from '../model/kind'
 
 /** 開いたときの中身。追加シートと同じ形を使い、同じ部品で直す */
 export function formFromTask(t: Task): TaskForm {
@@ -29,7 +30,7 @@ export function applyForm(t: Task, f: TaskForm): Task {
     due_time: f.due ? f.due_time || undefined : undefined,
     area: f.area,
     theme: f.theme || undefined,
-    kind: f.kind,
+    kind: kindAllowed(f.area) ? f.kind : undefined,
     // 空白だけのメモは空にする。そうでなければ打ったまま
     body: f.body.trim() ? f.body : '',
   }

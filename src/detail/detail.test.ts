@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pickSection, pickPriority, toggleDay } from '../add/form'
-import { parseRepeat, parseTask } from '../model/files'
+import { parseRepeat, parseTask, serializeTask } from '../model/files'
 import type { Repeat, Task } from '../model/types'
 import { SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
@@ -148,7 +148,7 @@ describe('子タスク', () => {
 
   it('親のやる日・締切・種類を変えても子は変えない。前に写した子の値もそのまま', async () => {
     const { e } = await setup()
-    const p = await addTask(e, { title: '親', do: '2026-12-17', due: '2026-12-20', kind: 'assignment' }, NOW, 'p')
+    const p = await addTask(e, { title: '親', area: 'university', do: '2026-12-17', due: '2026-12-20', kind: 'assignment' }, NOW, 'p')
     await addSubtask(e, p, '子', NOW, 'c')
     await saveTask(e, { ...get(e, 'c'), do: '2026-12-19', kind: 'exam' }, LATER)
     await saveTask(e, { ...get(e, 'p'), do: '2026-12-18', due: '2026-12-21', kind: undefined }, LATER)
@@ -362,5 +362,69 @@ describe('繰り返しを保存・休止・消す', () => {
     await restoreRepeat(e, 'r2', text)
     await e.push()
     expect(drive.find('repeats/r2.md')!.id).toBe(id)
+  })
+})
+
+describe('種類(kind)はエリアが university・study のときだけ', () => {
+  it('エリアを hobby・life・空にして save したら kind を消す。study なら残す', async () => {
+    const { e, drive } = await setup()
+    await addTask(e, { title: 'a', area: 'university', kind: 'exam' }, NOW, 'a')
+    let t = get(e, 'a')
+    await saveTask(e, applyForm(t, { ...formFromTask(t), area: 'study' }), LATER)
+    expect(get(e, 'a')).toMatchObject({ area: 'study', kind: 'exam' })
+    for (const area of ['life', undefined] as const) {
+      await saveTask(e, { ...get(e, 'a'), kind: 'exam' }, LATER) // 前の状態に戻す
+      t = get(e, 'a')
+      await saveTask(e, applyForm(t, { ...formFromTask(t), area }), LATER)
+      expect(get(e, 'a').kind).toBeUndefined()
+    }
+    await e.push()
+    expect(drive.find('tasks/a.md')!.text).not.toMatch(/kind/)
+  })
+
+  it('開いている間にエリアを変えて戻したら、選んだ kind はそのまま', async () => {
+    const { e } = await setup()
+    await addTask(e, { title: 'a', area: 'university', kind: 'assignment' }, NOW, 'a')
+    const t = get(e, 'a')
+    const f = { ...formFromTask(t), area: 'hobby' as const }
+    // 行が隠れても、フォームの中の kind は残る
+    expect(f.kind).toBe('assignment')
+    expect(applyForm(t, f).kind).toBeUndefined()
+    expect(applyForm(t, { ...f, area: 'university' }).kind).toBe('assignment')
+    expect(await saveTask(e, applyForm(t, { ...f, area: 'university' }), LATER)).toBe(false)
+  })
+
+  it('今あるファイルの合わない kind は、読むときはそのまま、そのタスクを save したときに消す(ほかのタスクは書き換えない)', async () => {
+    const { e, drive } = await setup()
+    drive.put('tasks/x.md', serializeTask({ ...base, id: 'x', area: 'life', theme: undefined, kind: 'exam' }))
+    drive.put('tasks/y.md', serializeTask({ ...base, id: 'y', area: 'hobby', theme: undefined, kind: 'assignment' }))
+    await e.sync()
+    expect(get(e, 'x').kind).toBe('exam')
+    // 何も直さずに save しても消える(詳細シートは合わない kind があれば save で書く)
+    const t = get(e, 'x')
+    expect(await saveTask(e, applyForm(t, formFromTask(t)), LATER)).toBe(true)
+    await e.push()
+    expect(parseTask(drive.find('tasks/x.md')!.text).kind).toBeUndefined()
+    expect(parseTask(drive.find('tasks/y.md')!.text).kind).toBe('assignment')
+  })
+
+  it('追加: エリアが合わなければ kind を書かない', async () => {
+    const { e } = await setup()
+    expect((await addTask(e, { title: 'a', area: 'study', kind: 'exam' }, NOW, 'a')).kind).toBe('exam')
+    expect((await addTask(e, { title: 'b', area: 'hobby', kind: 'exam' }, NOW, 'b')).kind).toBeUndefined()
+    expect((await addTask(e, { title: 'c', kind: 'exam' }, NOW, 'c')).kind).toBeUndefined()
+  })
+
+  it('子は親のエリアで決める', async () => {
+    const { e } = await setup()
+    const p = await addTask(e, { title: '親', area: 'study' }, NOW, 'p')
+    await addSubtask(e, p, '子', NOW, 'c')
+    await saveTask(e, { ...get(e, 'c'), kind: 'exam' }, LATER)
+    expect(get(e, 'c').kind).toBe('exam')
+    await saveTask(e, { ...get(e, 'p'), area: 'life' }, LATER)
+    // 親を life にしても、子のファイルの kind はその子を save するまで残す
+    expect(get(e, 'c')).toMatchObject({ area: 'life', kind: 'exam' })
+    await saveTask(e, { ...get(e, 'c'), title: '子b' }, LATER)
+    expect(get(e, 'c').kind).toBeUndefined()
   })
 })

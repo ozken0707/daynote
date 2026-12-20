@@ -20,6 +20,7 @@ import {
 } from '../model/files'
 import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Section, Status, Task, Themes } from '../model/types'
 import { WEEKDAYS } from '../model/types'
+import { kindAllowed, withoutStrayKind } from '../model/kind'
 import type { Change, SyncEngine } from './engine'
 
 export function tasksOf(engine: SyncEngine): Task[] {
@@ -72,7 +73,8 @@ export async function addTask(engine: SyncEngine, input: string | NewTask, now =
     due_time: f.due ? f.due_time || undefined : undefined,
     area: f.area,
     theme: f.theme || undefined,
-    kind: f.kind,
+    // 種類はエリアが university・study のときだけ
+    kind: kindAllowed(f.area) ? f.kind : undefined,
     created: at,
     updated: at,
     body: f.body?.trim() ? f.body : '',
@@ -286,8 +288,10 @@ export async function setTaskStatus(engine: SyncEngine, id: string, status: Stat
  * 詳細シートで直したものを残す。直した項目が無ければ何も書かない(updated も変えない)。
  * 親の時期を変えたら、残りの子も同じ時期に変える。親のエリア・テーマを変えたら、子も全部(閉じた子も)同じにする。書いたら true
  */
-export async function saveTask(engine: SyncEngine, next: Task, now = new Date()): Promise<boolean> {
-  const before = getTask(engine, next.id)
+export async function saveTask(engine: SyncEngine, edited: Task, now = new Date()): Promise<boolean> {
+  const before = getTask(engine, edited.id)
+  // エリアが university・study でなければ kind は消す(今あるファイルの合わない kind も、save したときに消す)
+  const next = withoutStrayKind(edited)
   const changed = EDITABLE.some((k) => (before[k] ?? '') !== (next[k] ?? ''))
   if (!changed) return false
   const at = formatDateTime(now)
@@ -298,6 +302,7 @@ export async function saveTask(engine: SyncEngine, next: Task, now = new Date())
   if (saved.parent) {
     const p = engine.getDoc(`task:${saved.parent}`)
     if (p?.text) Object.assign(saved, withParentPlace(saved, parseTask(p.text)))
+    if (!kindAllowed(saved.area)) delete saved.kind
   }
   const changes = [taskChange(saved)]
   if (!saved.parent) {

@@ -3,6 +3,7 @@
 // 下の done / dropped と子タスクの ↑ は、保存を待たず押した時点で効く。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AreaThemeLine, KindLine, MemoLine } from '../add/fields'
+import { kindAllowed } from '../model/kind'
 import { isCommitEnter, pickDue, pickPriority, toggle, type TaskForm } from '../add/form'
 import { Chip, DateChips, Line, TimeChip } from '../add/parts'
 import { makeId } from '../model/dates'
@@ -104,11 +105,15 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
   const all = tasksOf(engine)
   const parent = isSub ? all.find((t) => t.id === task.parent) : undefined
   const kids = isSub ? [] : childrenOf(all, task.id, taskOrderOf(engine))
+  // kind の行はエリアが university・study のときだけ(子は親のエリアで決める)
+  const kindArea = isSub ? (parent?.area ?? task.area) : form.area
+  // 前からのファイルでエリアに合わない kind が書いてあれば、何も直さずに save しても消す
+  const strayKind = !!task.kind && !kindAllowed(kindArea)
 
   // 今の中身を残す(題名が無い・変えていないときは書かない)。save と、done / dropped を押したときに使う
   useLayoutEffect(() => {
     saveRef.current = () =>
-      hasErrors(errors) || !dirty
+      hasErrors(errors) || !(dirty || strayKind)
         ? Promise.resolve()
         : saveTask(engine, applyForm(task, form)).then(
             (wrote) => {
@@ -190,7 +195,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
         )}
 
         {/* 子のエリア・テーマは親と同じ(親を変えると子も変わる)ので、種類だけ */}
-        {isSub ? <KindLine form={form} setForm={setForm} /> : <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />}
+        {isSub ? kindAllowed(kindArea) && <KindLine form={form} setForm={setForm} /> : <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />}
         <MemoLine form={form} setForm={setForm} />
 
         {!isSub && <Subtasks engine={engine} kids={kids} parent={task} form={form} onGo={onGo} />}
