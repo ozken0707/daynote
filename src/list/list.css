@@ -355,7 +355,7 @@
   pointer-events: none;
 }
 
-/* ---- 繰り返しの並べ替え(今日画面) ---- */
+/* ---- 長押しの並べ替え(今日画面・すべて画面・詳細シートの子) ---- */
 /* 長押ししても字を選んだりメニューを出したりしない */
 .reorderable {
   position: relative;
@@ -363,14 +363,28 @@
   user-select: none;
   -webkit-touch-callout: none;
 }
-/* つまんだ行は少し浮く(focus の並べ替えと同じ薄い影) */
-.reorderable.lifting {
+/* つまんだ行は少し浮く(focus の並べ替えと同じ薄い影)。すべて画面の親は子といっしょの包みごと浮く */
+.reorderable.lifting,
+[data-move].lifting {
+  position: relative;
   z-index: 2;
   background: var(--bg);
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.1);
 }
-:root[data-scheme='dark'] .reorderable.lifting {
+:root[data-scheme='dark'] .reorderable.lifting,
+:root[data-scheme='dark'] [data-move].lifting {
   box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+}
+/* 親を持ち上げたとき、いっしょに動く子の行(今日画面) */
+.lifting-follow {
+  position: relative;
+  z-index: 2;
+  background: var(--bg);
+}
+/* 持ち上げている間、動かせる範囲の外の行を薄くする */
+.reordering :is(.row, .repeat-line, .hobby, .detail-kid):not(.in-range, .in-range *) {
+  opacity: 0.3;
+  transition: opacity 0.15s;
 }
 /* パソコンのつまみ: 行の左の余白(四角のさらに左)。カーソルを置いたときだけ見える。指の端末では出さない */
 .reorder-grip {
@@ -403,5 +417,9 @@
   /* 趣味の行は名前の行の高さに合わせる */
   .hobby > .reorder-grip {
     top: 10px;
+  }
+  /* 今日画面の親の下の子は、字下げした四角のさらに左 */
+  .row.child > .reorder-grip {
+    left: -6px;
   }
 }

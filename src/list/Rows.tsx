@@ -64,8 +64,13 @@ type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) 
 /** タスクの行(2行の形)。左の四角を押すと完了、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる */
 export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
   return (
-    <div className={`row${row.done ? ' done' : ''}${row.child ? ' child' : ''}${reorder ? ' reorderable' : ''}`} data-key={row.key} {...reorder?.row}>
-      {reorder && <ReorderGrip {...reorder.grip} />}
+    <div
+      className={`row${row.done ? ' done' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}`}
+      data-key={row.key}
+      data-child={row.child ? '' : undefined}
+      {...reorder?.row}
+    >
+      {reorder?.grip && <ReorderGrip {...reorder.grip} />}
       <button
         className="check"
         aria-pressed={row.done}
@@ -92,7 +97,7 @@ export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
 }
 
 /** パソコンで行の左の余白に出るつまみ(カーソルを置いたときだけ見える。指の端末では出さない) */
-export function ReorderGrip(props: ReorderBind['grip']) {
+export function ReorderGrip(props: NonNullable<ReorderBind['grip']>) {
   return (
     <button className="reorder-grip" aria-label="並べ替え(↑↓キーでも動かせる)" tabIndex={0} {...props}>
       <Icon name="grip" color="faint" />

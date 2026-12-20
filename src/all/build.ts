@@ -1,8 +1,9 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
 import { deadlineDate, dueShown, isOverdue, logicalDate, parseDateTime } from '../model/dates'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
+import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allSortKey, hours, md, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, hours, markRanges, md, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -19,7 +20,15 @@ export type AllPeriod = {
   /** たたんだときの1行。未完了の行の名前を · でつなぐ(子は入れない) */
   summary: string
 }
-export type RepeatLine = { key: string; id: string; title: string; sub?: string; paused: boolean }
+export type RepeatLine = {
+  key: string
+  id: string
+  title: string
+  sub?: string
+  paused: boolean
+  /** 長押しで並べ替えられる範囲(hobbies は区分ごと)。動かせる相手がいなければ無し */
+  range?: string
+}
 /** repeats の中の小見出し(everyday / weekly / hobbies / other)ごとのまとまり */
 export type RepeatGroup = { name: Section; lines: RepeatLine[] }
 export type AllView = {
@@ -29,7 +38,7 @@ export type AllView = {
   repeats: RepeatGroup[]
 }
 
-export type AllInput = { now: Date; tasks: Task[]; repeats: Repeat[]; repeatOrder?: RepeatOrder }
+export type AllInput = { now: Date; tasks: Task[]; repeats: Repeat[]; repeatOrder?: RepeatOrder; taskOrder?: TaskOrder }
 
 /** 出すもの: 未完了と、その日(朝4時の決まり)に完了・やめたにしたもの。翌日には出さない */
 function visible(t: Task, today: DateStr) {
@@ -86,6 +95,9 @@ export function buildAll(input: AllInput): AllView {
     else tops.push(t)
   }
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  const rank = taskRank(input.taskOrder)
+  // 並べ替えられる範囲: 締切とやる日が同じ未完了の行(子は同じ親の子どうし)
+  const rangeOf = (t: Task, where: string) => (t.status === 'todo' ? `${where}|${allDayKey(t)}` : undefined)
 
   const periods: AllPeriod[] = PERIODS.map((name) => {
     const inPeriod = tops.filter((t) => t.priority === name)
@@ -94,16 +106,20 @@ export function buildAll(input: AllInput): AllView {
         .filter((t) => (t.area ?? 'no area') === g)
         .map((t) => {
           const kids = (kidsOf.get(t.id) ?? [])
-            .map((k) => ({ row: rowOf(k, now, undefined), s: allSortKey(k, k.status !== 'todo') }))
+            .map((k) => ({ row: rowOf(k, now, undefined), s: allSortKey(k, k.status !== 'todo', rank), range: rangeOf(k, `kids:${t.id}`) }))
             .sort(bySort)
-            .map((x) => x.row)
+          markRanges(kids, (k, range) => (k.row = { ...k.row, range }))
           // 親が出ていない子は、補足に親の名前を出す(今日画面と同じ)
           const parent = t.parent ? byId.get(t.parent) : undefined
-          return { item: { row: rowOf(t, now, parent ? parent.title : subOf(t)), kids }, s: allSortKey(t, t.status !== 'todo') }
+          return {
+            item: { row: rowOf(t, now, parent ? parent.title : subOf(t)), kids: kids.map((k) => k.row) },
+            s: allSortKey(t, t.status !== 'todo', rank),
+            range: rangeOf(t, `${name}:${g}`),
+          }
         })
         .sort(bySort)
-        .map((x) => x.item)
-      return { name: g, items }
+      markRanges(items, (x, range) => (x.item.row = { ...x.item.row, range }))
+      return { name: g, items: items.map((x) => x.item) }
     }).filter((g) => g.items.length)
     const summary = groups
       .flatMap((g) => g.items)
@@ -131,19 +147,22 @@ export function repeatSub(r: Repeat): string | undefined {
 /** 小見出しの順(everyday → weekly → hobbies → other)、その中は repeat-order.yaml の順(今日画面と同じ)。休止中も同じ位置に出す */
 export function repeatGroups(repeats: Repeat[], order?: RepeatOrder): RepeatGroup[] {
   const byOrder = compareRepeats(order)
-  return SECTIONS.map((name) => ({
-    name,
-    lines: repeats
-      .filter((r) => r.section === name)
-      .sort(byOrder)
-      .map((r) => ({
-        key: `repeat:${r.id}`,
-        id: r.id,
-        title: r.title,
-        sub: repeatSub(r),
-        paused: r.section === 'hobbies' && !!r.paused,
-      })),
-  })).filter((g) => g.lines.length)
+  return SECTIONS.map((name) => {
+    const list = repeats.filter((r) => r.section === name).sort(byOrder)
+    // 今日画面と同じ並び。hobbies は区分(main・sub・training)をまたがない
+    const rangeOf = (r: Repeat) => (name === 'hobbies' ? (r.tier ?? 'main') : name)
+    const count = new Map<string, number>()
+    for (const r of list) count.set(rangeOf(r), (count.get(rangeOf(r)) ?? 0) + 1)
+    const lines = list.map((r) => ({
+      key: `repeat:${r.id}`,
+      id: r.id,
+      title: r.title,
+      sub: repeatSub(r),
+      paused: r.section === 'hobbies' && !!r.paused,
+      range: count.get(rangeOf(r))! > 1 ? rangeOf(r) : undefined,
+    }))
+    return { name, lines }
+  }).filter((g) => g.lines.length)
 }
 
 /** 時期・エリアの中の行を全部(子もふくめて)並べる */

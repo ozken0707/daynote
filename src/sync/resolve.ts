@@ -1,7 +1,7 @@
 // 手元とドライブの両方で変わっていたときに、どちらを残すか(仕様書・本人の答え 2026-12-17)。
 // - タスク・繰り返し・メモ: updated が後のほう
 // - 趣味の時間(繰り返しの完了): log を両方残す
-// - focus.md・themes.yaml・repeat-order.yaml: ファイル全体で後から直したほう
+// - focus.md・themes.yaml・repeat-order.yaml・task-order.yaml: ファイル全体で後から直したほう
 // - 消したのと足した・直したのがぶつかったら、足した・直したほう
 import {
   parseMemo,
@@ -37,7 +37,8 @@ export function resolve(local: Doc, remoteText: string, remoteModified: string):
     }
     case 'focus':
     case 'themes':
-    case 'repeatOrder': {
+    case 'repeatOrder':
+    case 'taskOrder': {
       const localAt = local.editedAt ? Date.parse(local.editedAt) : 0
       return localAt > Date.parse(remoteModified) ? lt : remoteText
     }

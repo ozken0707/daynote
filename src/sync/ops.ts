@@ -1,6 +1,7 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
 import { emptyRepeatOrder, parseRepeatOrder, reorderSection, serializeRepeatOrder, type RepeatOrder } from '../model/repeatOrder'
 import { formatDateTime, makeId } from '../model/dates'
+import { parseTaskOrder, reorderTasks, serializeTaskOrder, type TaskOrder } from '../model/taskOrder'
 import {
   emptyThemes,
   parseFocus,
@@ -124,6 +125,24 @@ export async function saveRepeatOrder(engine: SyncEngine, section: Section, show
   const text = serializeRepeatOrder(next)
   if (text === (engine.getDoc('repeatOrder')?.text ?? '')) return false
   await engine.edit([{ key: 'repeatOrder', kind: 'repeatOrder', text }])
+  return true
+}
+
+/** タスクの並び(task-order.yaml)。無ければ空(全部作った順) */
+export function taskOrderOf(engine: SyncEngine): TaskOrder {
+  const d = engine.getDoc('taskOrder')
+  return d?.text ? parseTaskOrder(d.text) : []
+}
+
+/**
+ * 長押しで並べ替えた範囲の新しい並び(id)を書く。全部の画面で同じ1つの並びを使う。
+ * もう無いタスクの id はこのときに外す。中身が同じなら書かない。書いたら true
+ */
+export async function saveTaskOrder(engine: SyncEngine, shown: string[]) {
+  const next = reorderTasks(taskOrderOf(engine), tasksOf(engine), shown)
+  const text = serializeTaskOrder(next)
+  if (text === (engine.getDoc('taskOrder')?.text ?? '')) return false
+  await engine.edit([{ key: 'taskOrder', kind: 'taskOrder', text }])
   return true
 }
 

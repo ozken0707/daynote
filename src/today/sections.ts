@@ -1,5 +1,6 @@
 // 今日の画面で、何をどの見出しに出すか(仕様書「画面」「今日画面の…」)。決まりはこのファイルだけにまとめる。
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
+import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { inlineText, parseInline } from '../memo/mdParse'
 import {
   addDays,
@@ -57,6 +58,11 @@ export type TaskRow = {
   date?: RowDate
   /** 出ている親の下に字下げして出す子 */
   child?: boolean
+  /**
+   * 長押しで並べ替えられる範囲(締切とやる日が同じ行)。同じ値の行の中だけで動かせる。
+   * 動かせる相手がいない行・完了した行には付けない
+   */
+  range?: string
 }
 
 export type HobbyRow = {
@@ -96,6 +102,8 @@ export type TodayInput = {
   focus: FocusLine[]
   /** repeat-order.yaml の並び。無ければ作った順 */
   repeatOrder?: RepeatOrder
+  /** task-order.yaml の並び。無ければ作った順 */
+  taskOrder?: TaskOrder
 }
 
 /** 12/5 の形 */
@@ -142,10 +150,21 @@ export function buildToday(input: TodayInput): TodayView {
   return buildDay(input, logicalDate(input.now))
 }
 
-type Bucket = { rows: TaskRow[]; sort: string }
+/** range は並べ替えられる範囲(未完了のものだけ) */
+type Bucket = { rows: TaskRow[]; sort: string; range?: string }
 
+/** 並べ、同じ範囲に2つ以上あるものだけに範囲を付ける(1つだけなら持ち上がらない) */
 function sortRows(list: Bucket[]) {
-  return list.sort((a, b) => a.sort.localeCompare(b.sort)).flatMap((x) => x.rows)
+  const sorted = list.sort((a, b) => a.sort.localeCompare(b.sort))
+  markRanges(sorted, (b, range) => (b.rows[0] = { ...b.rows[0], range }))
+  return sorted.flatMap((x) => x.rows)
+}
+
+/** 同じ range を持つものが2つ以上あるときだけ set を呼ぶ */
+export function markRanges<T extends { range?: string }>(list: T[], set: (x: T, range: string) => void) {
+  const count = new Map<string, number>()
+  for (const x of list) if (x.range) count.set(x.range, (count.get(x.range) ?? 0) + 1)
+  for (const x of list) if (x.range && count.get(x.range)! > 1) set(x, x.range)
 }
 
 /** その日の一覧に出すタスク1つ(見出しが無いのは、出ている親の下にだけ出す子) */
@@ -154,7 +173,8 @@ type Entry<S extends string> = { t: Task; done: boolean; section?: S; ctx: Ctx }
 /**
  * 見出しごとに並べる。親が出ているときは、残っている子を全部(日付が無い子も)親の下に字下げして出す。
  * まとまりは、まだ終えていないもの(親と残っている子)のうち一番上の見出しに当てはまるものの見出しに置き、
- * 並びもその中で一番先に来るものの位置。全部終えていれば見出しの一番下。子どうしは同じ見出しの並び
+ * 並びもその中で一番先に来るものの締切・やる日の位置(同じなら親の task-order.yaml の位置)。全部終えていれば見出しの一番下。
+ * 子どうしは同じ見出しの並び
  */
 function placeTasks<S extends TaskSection | DaySection>(
   order: readonly S[],
@@ -162,6 +182,7 @@ function placeTasks<S extends TaskSection | DaySection>(
   all: Task[],
   extraKid: (t: Task) => Entry<S> | undefined,
   rowOf: (t: Task, done: boolean, c: Ctx) => TaskRow,
+  rank: Rank,
 ): { name: S; rows: TaskRow[] }[] {
   const byId = new Map(entries.map((e) => [e.t.id, e]))
   const kidsOf = new Map<string, Entry<S>[]>()
@@ -178,7 +199,8 @@ function placeTasks<S extends TaskSection | DaySection>(
     if (e.t.parent && byId.get(e.t.parent)?.section) continue
     const kids = kidsOf.get(e.t.id) ?? []
     if (!kids.length) {
-      buckets.get(e.section)!.push({ rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, e.section) })
+      const range = e.done ? undefined : `${e.section}|${dayKey(e.t, e.section)}`
+      buckets.get(e.section)!.push({ rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, e.section, rank), range })
       continue
     }
     // 見出しと位置は、まだ終えていないもの(親と残っている子)だけで決める。全部終えていれば見出しの一番下
@@ -186,12 +208,18 @@ function placeTasks<S extends TaskSection | DaySection>(
     const open = group.filter((x) => !x.done)
     const counted = open.some((x) => x.section) ? open : group
     const section = order[Math.min(...counted.map((x) => idx(x.section)))]
-    const kidRows = kids
-      .map((k) => ({ row: { ...rowOf(k.t, k.done, k.ctx), sub: undefined, child: true }, sort: sortKey(k.t, k.done, section) }))
+    const kidItems = kids
+      .map((k) => ({
+        row: { ...rowOf(k.t, k.done, k.ctx), sub: undefined, child: true } as TaskRow,
+        sort: sortKey(k.t, k.done, section, rank),
+        range: k.done ? undefined : `kids:${e.t.id}|${dayKey(k.t, section)}`,
+      }))
       .sort((a, b) => a.sort.localeCompare(b.sort))
-      .map((x) => x.row)
-    const sort = open.length ? open.map((x) => sortKey(x.t, false, section)).sort()[0] : sortKey(e.t, true, section)
-    buckets.get(section)!.push({ rows: [rowOf(e.t, e.done, e.ctx), ...kidRows], sort })
+    markRanges(kidItems, (k, range) => (k.row = { ...k.row, range }))
+    const first = open.map((x) => dayKey(x.t, section)).sort()[0]
+    const sort = first !== undefined ? `0${first}${rank(e.t)}` : sortKey(e.t, true, section, rank)
+    const range = first !== undefined ? `${section}|${first}` : undefined
+    buckets.get(section)!.push({ rows: [rowOf(e.t, e.done, e.ctx), ...kidItems.map((k) => k.row)], sort, range })
   }
   return order.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
 }
@@ -203,27 +231,40 @@ const NO_DAY = '9999-99-99'
 const deadlineKey = (t: Task) => `${deadlineDate(t) ?? NO_DAY}${t.due_time ?? '99:99'}`
 /** やる日の古い順。やる日なしは最後 */
 const doKey = (t: Task) => t.do ?? NO_DAY
-/** 作った順 */
-const createdKey = (t: { created: string; id: string }) => `${t.created}${t.id}`
+/** 締切・やる日が同じもの同士の順(task-order.yaml の位置。無ければ作った順) */
+export type Rank = (t: Pick<Task, 'id' | 'created'>) => string
+const createdRank: Rank = taskRank(undefined)
 
 /** 締切で並べる見出し(essential・overdue・deadline)。ほかの日の deadline も */
 const BY_DEADLINE: readonly string[] = ['essential', 'overdue', 'deadline']
 
 /**
- * 今日画面の見出しの中の並び。essential・overdue・deadline は締切が近い順、do today・carried over(ほかの日の do)はやる日が古い順。
- * 同じなら作った順
+ * 見出しの中で、締切・やる日で決まる位置。締切の見出しは締切 → やる日、やる日の見出しはやる日 → 締切。
+ * 同じ値の行どうしが、長押しで並べ替えられる範囲
  */
-export function sortKey(t: Task, done: boolean, section: TaskSection | DaySection) {
-  if (done) return `1${t.closed}`
-  return `0${BY_DEADLINE.includes(section) ? deadlineKey(t) : doKey(t)}${createdKey(t)}`
+function dayKey(t: Task, section: TaskSection | DaySection) {
+  return BY_DEADLINE.includes(section) ? `${deadlineKey(t)}${doKey(t)}` : `${doKey(t)}${deadlineKey(t)}`
 }
 
-/** すべて画面のエリアの中の並び: 締切 → やる日 → 作った順 */
-export function allSortKey(t: Task, done: boolean) {
+/**
+ * 今日画面の見出しの中の並び。essential・overdue・deadline は締切が近い順、do today・carried over(ほかの日の do)はやる日が古い順。
+ * 締切とやる日が同じなら task-order.yaml の順(無ければ作った順)
+ */
+export function sortKey(t: Task, done: boolean, section: TaskSection | DaySection, rank: Rank = createdRank) {
   if (done) return `1${t.closed}`
-  return `0${deadlineKey(t)}${doKey(t)}${createdKey(t)}`
+  return `0${dayKey(t, section)}${rank(t)}`
 }
 
+/** すべて画面のエリアの中の並び: 締切 → やる日 → task-order.yaml の順(無ければ作った順) */
+export function allSortKey(t: Task, done: boolean, rank: Rank = createdRank) {
+  if (done) return `1${t.closed}`
+  return `0${allDayKey(t)}${rank(t)}`
+}
+
+/** すべて画面で、長押しで並べ替えられる範囲(締切とやる日が同じ) */
+export function allDayKey(t: Task) {
+  return `${deadlineKey(t)}${doKey(t)}`
+}
 
 /** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */
 export function buildDay(input: TodayInput, date: DateStr): TodayView {
@@ -231,6 +272,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const today = logicalDate(now)
   const isToday = date === today
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  const rank = taskRank(input.taskOrder)
   const taskRow = (t: Task, done: boolean, c: Ctx): TaskRow => ({
     key: `task:${t.id}`,
     kind: 'task',
@@ -252,7 +294,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
       entries.push({ t, done, section: sectionOf(t, c), ctx: c })
     }
-    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow)
+    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank)
   } else {
     // その日が期限・やる日のもの。完了したものは線を引いて出す(やめたものは出さない)
     const c: Ctx = { today: date, at: now }
@@ -265,7 +307,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     }
     // 親が出ている日は、その日に当てはまらない子も残っていれば親の下に出す
     const extraKid = (t: Task): Entry<DaySection> | undefined => (t.status === 'todo' ? { t, done: false, ctx: c } : undefined)
-    tasks = placeTasks(DAY_SECTIONS, entries, input.tasks, extraKid, taskRow)
+    tasks = placeTasks(DAY_SECTIONS, entries, input.tasks, extraKid, taskRow, rank)
   }
 
   // 繰り返し

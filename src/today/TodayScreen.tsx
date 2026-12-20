@@ -17,6 +17,7 @@ import {
   focusOf,
   repeatOrderOf,
   saveRepeatOrder,
+  taskOrderOf,
   removeHobbyTime,
   reopenTask,
   repeatDonesOf,
@@ -38,7 +39,7 @@ import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
 import { MovingItems, ReorderGrip, Row, Section } from '../list/Rows'
-import { useReorder, type ReorderBind } from '../list/reorder'
+import { useReorder, taskReorderOf, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
@@ -101,6 +102,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
         repeatDones: repeatDonesOf(engine),
         focus: focusOf(engine),
         repeatOrder: repeatOrderOf(engine),
+        taskOrder: taskOrderOf(engine),
       },
       selected,
     ),
@@ -119,6 +121,8 @@ export default function TodayScreen({ picked, onPick }: Props) {
         .then((wrote) => (wrote ? engine.push() : undefined))
         .catch((e) => console.error(e))
     })
+  /** タスクは締切とやる日が同じ行(range)の中だけ、長押しで並べ替えられる。並びは task-order.yaml に書く(全部の画面に効く) */
+  const taskReorder = taskReorderOf(engine, reorder)
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
   const [detailId, setDetailId] = useState<string | null>(null)
@@ -270,7 +274,15 @@ export default function TodayScreen({ picked, onPick }: Props) {
           row={r}
           everyday={everyday}
           // 未完了どうし・完了どうしの中だけで動かす
-          reorder={r.kind === 'repeat' && isSection(name) ? reorderOf(name, r.done ? 'done' : 'todo', r.key) : undefined}
+          reorder={
+            r.kind === 'repeat'
+              ? isSection(name)
+                ? reorderOf(name, r.done ? 'done' : 'todo', r.key)
+                : undefined
+              : r.range
+                ? taskReorder(r.range, r.key)
+                : undefined
+          }
           onToggle={(el) => toggle(r, name, rows, el)}
           onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
         />
@@ -580,7 +592,7 @@ function Hobbies({
             {...pressable(() => onOpen(h.key))}
             {...r.row}
           >
-            <ReorderGrip {...r.grip} />
+            {r.grip && <ReorderGrip {...r.grip} />}
             <div className="hobby-top">
               <p className="hobby-title">{h.title}</p>
               <p className="hobby-tier">{h.tier}</p>

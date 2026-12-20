@@ -9,7 +9,9 @@ import { makeId } from '../model/dates'
 import type { DateStr, Status, Task } from '../model/types'
 import { PRIORITIES } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { addSubtask, saveTask, setTaskStatus, tasksOf } from '../sync/ops'
+import { addSubtask, saveTask, setTaskStatus, taskOrderOf, tasksOf } from '../sync/ops'
+import { MovingItems, ReorderGrip } from '../list/Rows'
+import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
@@ -101,7 +103,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
   const isSub = !!task.parent
   const all = tasksOf(engine)
   const parent = isSub ? all.find((t) => t.id === task.parent) : undefined
-  const kids = isSub ? [] : childrenOf(all, task.id)
+  const kids = isSub ? [] : childrenOf(all, task.id, taskOrderOf(engine))
 
   // 今の中身を残す(題名が無い・変えていないときは書かない)。save と、done / dropped を押したときに使う
   useLayoutEffect(() => {
@@ -232,12 +234,16 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
   const listRef = useRef<HTMLDivElement>(null)
   const dropKey = useRef<string | null>(null)
   const sending = useRef(false)
+  // 子どうしは締切に関係なく長押しで並べ替えられる(全部の画面に効く)。閉じた子は動かさないが、ほかの子はその上下へ動かせる
+  const reorder = useReorder()
+  const taskReorder = taskReorderOf(engine, reorder)
+  const movable = kids.length > 1 && kids.some((k) => k.status === 'todo')
 
   // 足した子は、シートの中で少し上から落ちて止まる
   useLayoutEffect(() => {
     const key = dropKey.current
     if (!key) return
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-key="${key}"]`)
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-key="task:${key}"]`)
     if (!el) return
     dropKey.current = null
     dropIn(el, 0)
@@ -263,10 +269,18 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
   return (
     <Line icon="corner-down-right" name="subtasks">
       {kids.length > 0 && (
-        <div className="detail-kids" ref={listRef}>
-          {kids.map((k) => (
-            <KidRow key={k.id} kid={k} engine={engine} onGo={onGo} />
-          ))}
+        <div ref={listRef}>
+          <MovingItems className="detail-kids">
+            {kids.map((k) => (
+              <KidRow
+                key={k.id}
+                kid={k}
+                engine={engine}
+                onGo={onGo}
+                reorder={movable ? taskReorder(`kids:${parent.id}`, `task:${k.id}`, k.status !== 'todo') : undefined}
+              />
+            ))}
+          </MovingItems>
         </div>
       )}
       <div className="detail-add-kid">
@@ -294,10 +308,15 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
 }
 
 /** 子の行。四角を押すとその場で完了・取り消し、名前を押すと子の詳細へ */
-function KidRow({ kid, engine, onGo }: { kid: Task; engine: SyncEngine; onGo: (id: string) => void }) {
+function KidRow({ kid, engine, onGo, reorder }: { kid: Task; engine: SyncEngine; onGo: (id: string) => void; reorder?: ReorderBind }) {
   const closed = kid.status !== 'todo'
   return (
-    <div className={`detail-kid${closed ? ' closed' : ''}${kid.status === 'done' ? ' done' : ''}`} data-key={kid.id}>
+    <div
+      className={`detail-kid${closed ? ' closed' : ''}${kid.status === 'done' ? ' done' : ''}${reorder?.grip ? ' reorderable' : ''}`}
+      data-key={`task:${kid.id}`}
+      {...reorder?.row}
+    >
+      {reorder?.grip && <ReorderGrip {...reorder.grip} />}
       <button
         className="detail-kid-check"
         aria-pressed={kid.status === 'done'}

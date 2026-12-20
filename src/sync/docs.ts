@@ -10,8 +10,9 @@ import {
   repeatDoneFileName,
 } from '../model/files'
 import { parseRepeatOrder, REPEAT_ORDER_FILE } from '../model/repeatOrder'
+import { parseTaskOrder, TASK_ORDER_FILE } from '../model/taskOrder'
 
-export type DocKind = 'task' | 'repeat' | 'repeatDone' | 'memo' | 'focus' | 'themes' | 'repeatOrder'
+export type DocKind = 'task' | 'repeat' | 'repeatDone' | 'memo' | 'focus' | 'themes' | 'repeatOrder' | 'taskOrder'
 
 /** 目次の1行: ドライブのどのファイルか */
 export type RemoteRef = {
@@ -44,6 +45,7 @@ export function keyFromPath(path: string): { key: string; kind: DocKind } | null
   if (path === 'focus.md') return { key: 'focus', kind: 'focus' }
   if (path === 'themes.yaml') return { key: 'themes', kind: 'themes' }
   if (path === REPEAT_ORDER_FILE) return { key: 'repeatOrder', kind: 'repeatOrder' }
+  if (path === TASK_ORDER_FILE) return { key: 'taskOrder', kind: 'taskOrder' }
   const parts = path.split('/')
   const name = parts[parts.length - 1]
   if (!name.endsWith('.md')) return null
@@ -80,6 +82,8 @@ export function pathFor(kind: DocKind, text: string): string {
       return 'themes.yaml'
     case 'repeatOrder':
       return REPEAT_ORDER_FILE
+    case 'taskOrder':
+      return TASK_ORDER_FILE
   }
 }
 
@@ -93,6 +97,7 @@ export function check(kind: DocKind, text: string): void {
     focus: parseFocus,
     themes: parseThemes,
     repeatOrder: parseRepeatOrder,
+    taskOrder: parseTaskOrder,
   }
   parsers[kind](text)
 }

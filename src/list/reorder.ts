@@ -1,11 +1,15 @@
-// 今日画面の繰り返し(everyday・weekly・hobbies・other)を長押しで並べ替える。動きは focus の並べ替えと同じ:
+// 一覧の行を長押しで並べ替える(今日画面・すべて画面の繰り返しとタスク、詳細シートの子)。動きは focus の並べ替えと同じ:
 // つまんだ行が少し浮き、ほかの行がよけ、離すとその場に収まる。
 // - 長押し(0.45秒)で持ち上がる。その前に 8px 動いたらスクロールとみなしてやめる。その前に離したら、ふだんのタップ(詳細を開く)
 // - 四角(完了)は長押しの対象にしない
 // - 持ち上がったら、震わせられる端末(Android)は短く震わせる
-// - 動かせるのは同じまとまり(data-group が同じ行: 未完了どうし・完了どうし、hobbies は同じ区分)の中だけ
+// - 動かせるのは同じまとまり(data-group が同じ行: 繰り返しは未完了どうし・完了どうし、hobbies は同じ区分。
+//   タスクは締切とやる日が同じ行)の中だけ。持ち上げたら、まとまりの外の行を薄くする
+// - すべて画面の親の行は、子といっしょに包み(data-move)ごと動く。今日画面の親の行は、下の子の行(data-child)を連れて動く
 // - パソコンは行の左の余白に出る grip をつかめばすぐ動かせる(↑↓キーでも動かせる)。マウスの長押しでも動かせる
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
+import type { SyncEngine } from '../sync/engine'
+import { saveTaskOrder } from '../sync/ops'
 import { beginLift, clearLift, move, placeLift, returnLift, settleLift, type Lift } from './lift'
 
 export const HOLD_MS = 450
@@ -19,9 +23,46 @@ const EDGE_SPEED = 14
 type Settle = { key: string; fromTop: number; expect: string[]; timer: number }
 const settles = new WeakMap<HTMLElement, Settle>()
 
-const itemsOf = (box: HTMLElement) => [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !!c.dataset.key)
+/** 動かす単位の名前。子といっしょに包んだ親(すべて画面)は包みの data-move */
+const keyOf = (el: HTMLElement) => (el.dataset.move ?? el.dataset.key)!
+
+const itemsOf = (box: HTMLElement) =>
+  [...box.children].filter((c): c is HTMLElement => c instanceof HTMLElement && !!(c.dataset.key || c.dataset.move))
 
 const clearItems = (box: HTMLElement) => clearLift(itemsOf(box))
+
+/** 包み(data-move)のまとまりは、中の先頭の行のもの */
+const groupOf = (el: HTMLElement) => el.dataset.group ?? (el.dataset.move ? (el.firstElementChild as HTMLElement | null)?.dataset.group : undefined)
+
+/** 今日画面の親の行が連れて動く、すぐ下の子の行 */
+function followersOf(el: HTMLElement): HTMLElement[] {
+  if (el.dataset.child !== undefined) return []
+  const out: HTMLElement[] = []
+  for (let n = el.nextElementSibling; n instanceof HTMLElement && n.dataset.child !== undefined; n = n.nextElementSibling) out.push(n)
+  return out
+}
+
+/** 押した行の、動かす単位(包みがあれば包み)と、同じまとまりの単位(画面の順) */
+function rangeOf(row: HTMLElement) {
+  const wrap = row.parentElement
+  const item = wrap && wrap.dataset.move && wrap.dataset.move === row.dataset.key ? wrap : row
+  const box = item.parentElement
+  if (!box) return null
+  const group = row.dataset.group
+  const els = itemsOf(box).filter((el) => groupOf(el) === group)
+  return { item, box, els }
+}
+
+/** 持ち上げている間、まとまりの外の行を薄くする */
+function dim(box: HTMLElement, blocks: HTMLElement[][]) {
+  const area = box.closest<HTMLElement>('.section') ?? box
+  area.classList.add('reordering')
+  for (const el of blocks.flat()) el.classList.add('in-range')
+  return () => {
+    area.classList.remove('reordering')
+    for (const el of blocks.flat()) el.classList.remove('in-range')
+  }
+}
 
 /**
  * MovingItems の描き直しで呼ぶ。並びが離したときの順になっていれば、ほかの行はもうよけた位置にいるので動かさず、
@@ -30,12 +71,12 @@ const clearItems = (box: HTMLElement) => clearLift(itemsOf(box))
 export function takeSettle(box: HTMLElement): boolean {
   const s = settles.get(box)
   if (!s) return false
-  const keys = itemsOf(box).map((el) => el.dataset.key!)
+  const keys = itemsOf(box).map(keyOf)
   const inOrder = keys.filter((k) => s.expect.includes(k))
   if (inOrder.join('\n') !== s.expect.join('\n')) return false
   settles.delete(box)
   clearTimeout(s.timer)
-  settleLift(itemsOf(box), s.key, s.fromTop)
+  settleLift(itemsOf(box), s.key, s.fromTop, followersOf)
   return true
 }
 
@@ -45,6 +86,10 @@ type Drag = {
   pointerId: number
   /** まとまりの行(画面の順) */
   els: HTMLElement[]
+  /** els のそれぞれと、いっしょに動く子の行 */
+  blocks: HTMLElement[][]
+  /** 薄くしたのを戻す */
+  undim: () => void
   from: number
   /** 持ち上げてから */
   lift: Lift | null
@@ -69,14 +114,15 @@ function swallowNextClick() {
 
 export type ReorderRow = {
   'data-group': string
-  onPointerDown: (e: RPointerEvent<HTMLElement>) => void
-  onContextMenu: (e: React.MouseEvent) => void
+  onPointerDown?: (e: RPointerEvent<HTMLElement>) => void
+  onContextMenu?: (e: React.MouseEvent) => void
 }
 export type ReorderGrip = {
   onPointerDown: (e: RPointerEvent<HTMLElement>) => void
   onKeyDown: (e: RKeyboardEvent<HTMLElement>) => void
 }
-export type ReorderBind = { row: ReorderRow; grip: ReorderGrip }
+/** grip が無いのは、まとまりには入るが自分は持ち上がらない行(詳細シートの閉じた子) */
+export type ReorderBind = { row: ReorderRow; grip?: ReorderGrip }
 
 /**
  * 並べ替えの部品。bind(group, key, onDrop) を行に付ける。onDrop にはまとまりの新しい並び(key)を渡す
@@ -92,6 +138,7 @@ export function useReorder() {
       if (!d) return
       clearTimeout(d.timer)
       cancelAnimationFrame(d.raf)
+      d.undim()
       const l = d.lift
       if (!l) return
       swallowNextClick()
@@ -100,11 +147,7 @@ export function useReorder() {
         return
       }
       const fromTop = l.els[l.from].getBoundingClientRect().top
-      const keys = move(
-        l.els.map((e) => e.dataset.key!),
-        l.from,
-        l.to,
-      )
+      const keys = move(l.els.map(keyOf), l.from, l.to)
       // 描き直しが来なければ(書けなかったなど)、そのまま元に戻す
       const timer = window.setTimeout(() => {
         settles.delete(d.box)
@@ -162,7 +205,8 @@ export function useReorder() {
     addEventListener('scroll', onScroll, { passive: true })
     document.addEventListener('touchmove', onTouchMove, { passive: false })
     lift.current = (d: Drag) => {
-      d.lift = beginLift(d.els, d.from)
+      d.lift = beginLift(d.els, d.from, d.blocks)
+      d.undim = dim(d.box, d.blocks)
       d.scroll0 = scrollY
       // 震わせられる端末だけ(iPhone は何もしない)。一度も画面に触れていないページでは Chrome が止めるので呼ばない
       if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(BUZZ_MS)
@@ -178,6 +222,7 @@ export function useReorder() {
       if (d) {
         clearTimeout(d.timer)
         cancelAnimationFrame(d.raf)
+        d.undim()
         clearItems(d.box)
       }
       drag.current = null
@@ -185,20 +230,20 @@ export function useReorder() {
   }, [])
 
   /** 押した行の見出しの中で、同じまとまりの行を集めて追い始める */
-  const start = (e: RPointerEvent<HTMLElement>, key: string, onDrop: (keys: string[]) => void, now: boolean) => {
+  const start = (e: RPointerEvent<HTMLElement>, row: HTMLElement, key: string, onDrop: (keys: string[]) => void, now: boolean) => {
     if (drag.current || (e.pointerType === 'mouse' && e.button !== 0)) return
-    const row = (e.currentTarget as HTMLElement).closest<HTMLElement>('[data-key]')
-    const box = row?.parentElement
-    if (!row || !box) return
-    const group = row.dataset.group
-    const els = itemsOf(box).filter((el) => el.dataset.group === group)
-    const from = els.indexOf(row)
+    const r = rangeOf(row)
+    if (!r) return
+    const { item, box, els } = r
+    const from = els.indexOf(item)
     if (from < 0 || els.length < 2) return
     const d: Drag = {
       box,
       key,
       pointerId: e.pointerId,
       els,
+      blocks: els.map((el) => [el, ...followersOf(el)]),
+      undim: () => {},
       from,
       lift: null,
       x0: e.clientX,
@@ -214,40 +259,63 @@ export function useReorder() {
     else d.timer = window.setTimeout(() => drag.current === d && lift.current(d), HOLD_MS)
   }
 
-  return (group: string, key: string, onDrop: (keys: string[]) => void): ReorderBind => ({
-    row: {
-      'data-group': group,
-      onPointerDown: (e) => {
-        // 四角(完了)と grip は長押しの対象にしない
-        if ((e.target as HTMLElement).closest('.check, .reorder-grip')) return
-        start(e, key, onDrop, false)
+  /** fixed: まとまりには入るが、自分は持ち上がらない(ほかの行はその上下へ動かせる) */
+  return (group: string, key: string, onDrop: (keys: string[]) => void, fixed = false): ReorderBind => {
+    if (fixed) return { row: { 'data-group': group } }
+    return {
+      row: {
+        'data-group': group,
+        onPointerDown: (e) => {
+          // 四角(完了)と grip は長押しの対象にしない。中の別の行(子)から来たものも
+          const t = e.target as HTMLElement
+          if (t.closest('.check, .reorder-grip, .detail-kid-check') || t.closest('[data-key]') !== e.currentTarget) return
+          start(e, e.currentTarget, key, onDrop, false)
+        },
+        // Android の長押しのメニューを出さない
+        onContextMenu: (e) => {
+          if (drag.current) e.preventDefault()
+        },
       },
-      // Android の長押しのメニューを出さない
-      onContextMenu: (e) => {
-        if (drag.current) e.preventDefault()
+      grip: {
+        onPointerDown: (e) => {
+          e.preventDefault()
+          const row = e.currentTarget.closest<HTMLElement>('[data-key]')
+          if (row) start(e, row, key, onDrop, true)
+        },
+        onKeyDown: (e) => {
+          if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+          const row = e.currentTarget.closest<HTMLElement>('[data-key]')
+          const r = row && rangeOf(row)
+          if (!r) return
+          const keys = r.els.map(keyOf)
+          const i = r.els.indexOf(r.item)
+          const to = e.key === 'ArrowUp' ? i - 1 : i + 1
+          if (i < 0 || to < 0 || to >= keys.length) return
+          e.preventDefault()
+          onDrop(move(keys, i, to))
+          // 行が動いたあとも grip にとどまる
+          const box = r.box
+          requestAnimationFrame(() => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] .reorder-grip`)?.focus())
+        },
       },
-    },
-    grip: {
-      onPointerDown: (e) => {
-        e.preventDefault()
-        start(e, key, onDrop, true)
+    }
+  }
+}
+
+/** タスクの行を並べ替える bind。離したら範囲の新しい並びを task-order.yaml に書く */
+export function taskReorderOf(engine: SyncEngine, reorder: ReturnType<typeof useReorder>) {
+  return (range: string, key: string, fixed = false) =>
+    reorder(
+      range,
+      key,
+      (keys) => {
+        saveTaskOrder(
+          engine,
+          keys.map((k) => k.slice('task:'.length)),
+        )
+          .then((wrote) => (wrote ? engine.push() : undefined))
+          .catch((e) => console.error(e))
       },
-      onKeyDown: (e) => {
-        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
-        const row = e.currentTarget.closest<HTMLElement>('[data-key]')
-        const box = row?.parentElement
-        if (!row || !box) return
-        const keys = itemsOf(box)
-          .filter((el) => el.dataset.group === row.dataset.group)
-          .map((el) => el.dataset.key!)
-        const i = keys.indexOf(key)
-        const to = e.key === 'ArrowUp' ? i - 1 : i + 1
-        if (to < 0 || to >= keys.length) return
-        e.preventDefault()
-        onDrop(move(keys, i, to))
-        // 行が動いたあとも grip にとどまる
-        requestAnimationFrame(() => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] .reorder-grip`)?.focus())
-      },
-    },
-  })
+      fixed,
+    )
 }

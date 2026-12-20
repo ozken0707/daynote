@@ -40,27 +40,44 @@ export function liftTarget(tops: number[], heights: number[], from: number, rawD
   return { dy, to }
 }
 
-export type Lift = { els: HTMLElement[]; from: number; to: number; tops: number[]; heights: number[] }
+/**
+ * つまんでいる間の形。els は動かす単位の先頭の行、blocks はいっしょに動く行のまとまり
+ * (今日画面で親を持ち上げたら、下に字下げして出している子もいっしょに動く)
+ */
+export type Lift = { els: HTMLElement[]; blocks: HTMLElement[][]; from: number; to: number; tops: number[]; heights: number[] }
+
+const bottomOf = (b: HTMLElement[]) => b[b.length - 1].offsetTop + b[b.length - 1].offsetHeight
 
 /** つまむ。ほかの行はよけるときにすべるようにしておく */
-export function beginLift(els: HTMLElement[], from: number): Lift {
-  els.forEach((el, i) => {
-    el.style.transition = i === from || !motionOK() ? 'none' : `transform ${MOVE_MS}ms ${MOVE_EASE}`
-  })
-  els[from].classList.add('lifting')
-  return { els, from, to: from, tops: els.map((el) => el.offsetTop), heights: els.map((el) => el.offsetHeight) }
+export function beginLift(els: HTMLElement[], from: number, blocks: HTMLElement[][] = els.map((el) => [el])): Lift {
+  blocks.forEach((b, i) =>
+    b.forEach((el) => {
+      el.style.transition = i === from || !motionOK() ? 'none' : `transform ${MOVE_MS}ms ${MOVE_EASE}`
+    }),
+  )
+  blocks[from].forEach((el, i) => el.classList.add(i === 0 ? 'lifting' : 'lifting-follow'))
+  return {
+    els,
+    blocks,
+    from,
+    to: from,
+    tops: blocks.map((b) => b[0].offsetTop),
+    heights: blocks.map((b) => bottomOf(b) - b[0].offsetTop),
+  }
 }
+
+const shiftBlock = (b: HTMLElement[], y: number) => b.forEach((el) => (el.style.transform = y ? `translateY(${y}px)` : ''))
 
 /** つまんだ行を rawDy だけ動かし、ほかの行をよけさせる */
 export function placeLift(l: Lift, rawDy: number) {
   const { dy, to } = liftTarget(l.tops, l.heights, l.from, rawDy)
   l.to = to
-  l.els[l.from].style.transform = `translateY(${dy}px)`
+  l.blocks[l.from].forEach((el) => (el.style.transform = `translateY(${dy}px)`))
   const h = l.heights[l.from]
-  l.els.forEach((el, i) => {
+  l.blocks.forEach((b, i) => {
     if (i === l.from) return
     const shift = l.from < to && i > l.from && i <= to ? -h : to < l.from && i >= to && i < l.from ? h : 0
-    el.style.transform = shift ? `translateY(${shift}px)` : ''
+    shiftBlock(b, shift)
   })
 }
 
@@ -69,27 +86,30 @@ export function clearLift(els: Iterable<HTMLElement>) {
   for (const el of els) {
     el.style.transition = ''
     el.style.transform = ''
-    el.classList.remove('lifting')
+    el.classList.remove('lifting', 'lifting-follow')
   }
 }
 
 /** 動かさずに離した: つまんだ行を元の場所へ戻す */
 export function returnLift(l: Lift) {
-  const el = l.els[l.from]
-  el.style.transition = motionOK() ? `transform ${MOVE_MS}ms ${MOVE_EASE}` : 'none'
-  el.style.transform = ''
-  window.setTimeout(() => clearLift(l.els), motionOK() ? MOVE_MS : 0)
+  for (const el of l.blocks[l.from]) {
+    el.style.transition = motionOK() ? `transform ${MOVE_MS}ms ${MOVE_EASE}` : 'none'
+    el.style.transform = ''
+  }
+  window.setTimeout(() => clearLift(l.blocks.flat()), motionOK() ? MOVE_MS : 0)
 }
 
 /**
  * 新しい並びで描き直したあとに呼ぶ。ほかの行はもうよけた位置にいるので動かさず、
- * つまんだ行(key)だけを離したときの見た目の場所(fromTop)から収める
+ * つまんだ行(key)だけを離したときの見た目の場所(fromTop)から収める。follow はいっしょに動く行(親の下の子)
  */
-export function settleLift(els: HTMLElement[], key: string, fromTop: number) {
+export function settleLift(els: HTMLElement[], key: string, fromTop: number, follow: (el: HTMLElement) => HTMLElement[] = () => []) {
   clearLift(els)
-  const el = els.find((e) => e.dataset.key === key)
+  const el = els.find((e) => (e.dataset.move ?? e.dataset.key) === key)
   if (el && motionOK()) {
     const delta = fromTop - el.getBoundingClientRect().top
-    el.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE })
+    for (const x of [el, ...follow(el)]) {
+      x.animate([{ transform: `translateY(${delta}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE })
+    }
   }
 }

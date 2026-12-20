@@ -1,11 +1,13 @@
-// こちらで直した focus.md・themes.yaml・repeat-order.yaml が、もう1台の後からの直しに負けて置き換わったときの帯の文(元に戻すは付けない)
+// こちらで直した focus.md・themes.yaml・repeat-order.yaml・task-order.yaml が、もう1台の後からの直しに負けて置き換わったときの帯の文(元に戻すは付けない)
 import { compareRepeats, parseRepeatOrder } from '../model/repeatOrder'
-import type { Repeat } from '../model/types'
+import { parseTaskOrder, taskRank } from '../model/taskOrder'
+import type { Repeat, Task } from '../model/types'
 
 export const REPLACED_TEXT = {
   focus: 'focus を別の端末の内容に合わせました',
   themes: 'テーマを別の端末の内容に合わせました',
   repeatOrder: '並び順を別の端末の内容に合わせました',
+  taskOrder: '並び順を別の端末の内容に合わせました',
 } as const
 
 /** 画面に出ている繰り返しの行。group は同じ見出しの中のまとまり(今日画面の未完了・完了など) */
@@ -37,4 +39,25 @@ export function shownOrderChanged(shown: ShownRepeat[], repeats: Repeat[], befor
     if (a.join('\n') !== b.join('\n')) return true
   }
   return false
+}
+
+/**
+ * タスクの並び順が置き換わったとき、今見ている画面の並びが実際に変わるか。
+ * shown は画面の並べ替えられる範囲ごとの行(id)。範囲の中は締切とやる日が同じなので、並びの位置だけでくらべる
+ */
+export function shownTaskOrderChanged(shown: string[][], tasks: Pick<Task, 'id' | 'created'>[], beforeText: string, afterText: string): boolean {
+  let before, after
+  try {
+    before = taskRank(parseTaskOrder(beforeText))
+    after = taskRank(parseTaskOrder(afterText))
+  } catch {
+    return true
+  }
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  const sortBy = (rank: (t: Pick<Task, 'id' | 'created'>) => string, list: Pick<Task, 'id' | 'created'>[]) =>
+    [...list].sort((a, b) => rank(a).localeCompare(rank(b))).map((t) => t.id).join('\n')
+  return shown.some((ids) => {
+    const list = ids.map((id) => byId.get(id)).filter((t) => !!t)
+    return sortBy(before, list) !== sortBy(after, list)
+  })
 }

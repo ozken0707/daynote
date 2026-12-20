@@ -7,23 +7,26 @@ import { defaultDo } from '../add/form'
 import { useEngine } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
-import { MovingItems, Row } from '../list/Rows'
+import { MovingItems, ReorderGrip, Row } from '../list/Rows'
+import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
-import type { Priority } from '../model/types'
+import type { Priority, Section as RepeatSection } from '../model/types'
 import {
   closeTask,
   deleteRepeat,
   reopenTask,
   repeatOrderOf,
   repeatsOf,
+  saveRepeatOrder,
   restoreRepeat,
   setRepeatPaused,
   setTaskStatus,
+  taskOrderOf,
   tasksOf,
 } from '../sync/ops'
 import type { TaskRow } from '../today/sections'
@@ -60,7 +63,27 @@ export default function AllScreen() {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
-  const view = buildAll({ now, tasks: tasksOf(engine), repeats: repeatsOf(engine), repeatOrder: repeatOrderOf(engine) })
+  const view = buildAll({
+    now,
+    tasks: tasksOf(engine),
+    repeats: repeatsOf(engine),
+    repeatOrder: repeatOrderOf(engine),
+    taskOrder: taskOrderOf(engine),
+  })
+  const reorder = useReorder()
+  /** エリアの中のタスク・親の下の子は、締切とやる日が同じ行(range)の中だけ長押しで並べ替えられる(今日画面と同じ並び) */
+  const taskReorder = taskReorderOf(engine, reorder)
+  /** repeats は今日画面と同じ repeat-order.yaml の並び。hobbies は区分をまたがない */
+  const repeatReorder = (section: RepeatSection, range: string, key: string) =>
+    reorder(range, key, (keys) => {
+      saveRepeatOrder(
+        engine,
+        section,
+        keys.map((k) => k.slice('repeat:'.length)),
+      )
+        .then((wrote) => (wrote ? engine.push() : undefined))
+        .catch((e) => console.error(e))
+    })
   const { hold, release, order } = useHold()
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
@@ -163,7 +186,15 @@ export default function AllScreen() {
 
   const { leftRef, rightRef } = useColumns(introSeq)
 
-  const rowOf = (r: TaskRow) => <Row key={r.key} row={r} onToggle={(el) => toggle(r, el)} onOpen={() => setDetailId(r.id)} />
+  const rowOf = (r: TaskRow) => (
+    <Row
+      key={r.key}
+      row={r}
+      reorder={r.range ? taskReorder(r.range, r.key) : undefined}
+      onToggle={(el) => toggle(r, el)}
+      onOpen={() => setDetailId(r.id)}
+    />
+  )
 
   const period = (name: Priority) => {
     const p = view.periods.find((x) => x.name === name)
@@ -207,7 +238,7 @@ export default function AllScreen() {
             </div>
             <div className="col col-right" ref={rightRef}>
               {period('someday')}
-              {view.repeats.length > 0 && <Repeats groups={view.repeats} onOpen={setRepeatId} />}
+              {view.repeats.length > 0 && <Repeats groups={view.repeats} onOpen={setRepeatId} reorderOf={repeatReorder} />}
             </div>
           </div>
         )}
@@ -261,7 +292,13 @@ function Period({ name, summary, children }: { name: Priority; summary: string; 
 }
 
 /** 一番下の繰り返しの一覧。開いた状態で始まり、たためる。休止中は paused と薄く出す */
-function Repeats({ groups, onOpen }: { groups: RepeatGroup[]; onOpen: (id: string) => void }) {
+type RepeatsProps = {
+  groups: RepeatGroup[]
+  onOpen: (id: string) => void
+  reorderOf: (section: RepeatSection, range: string, key: string) => ReorderBind
+}
+
+function Repeats({ groups, onOpen, reorderOf }: RepeatsProps) {
   const fold = useFold(foldKey('repeats'), FOLD_DEFAULT_CLOSED.repeats)
   return (
     <section className={`period${fold.closed ? ' closed' : ''}`}>
@@ -274,8 +311,17 @@ function Repeats({ groups, onOpen }: { groups: RepeatGroup[]; onOpen: (id: strin
             <section key={g.name} className="section">
               <h2 className="heading">{g.name}</h2>
               <MovingItems className="repeat-items">
-                {g.lines.map((l) => (
-                  <div key={l.key} className={`repeat-line press${l.paused ? ' paused' : ''}`} data-key={l.key} {...pressable(() => onOpen(l.id))}>
+                {g.lines.map((l) => {
+                  const r = l.range ? reorderOf(g.name, l.range, l.key) : undefined
+                  return (
+                  <div
+                    key={l.key}
+                    className={`repeat-line press${l.paused ? ' paused' : ''}${r ? ' reorderable' : ''}`}
+                    data-key={l.key}
+                    {...pressable(() => onOpen(l.id))}
+                    {...r?.row}
+                  >
+                    {r?.grip && <ReorderGrip {...r.grip} />}
                     <Icon name="repeat" color="faint" />
                     <div className="repeat-text">
                       <p className="repeat-title">{l.title}</p>
@@ -283,7 +329,8 @@ function Repeats({ groups, onOpen }: { groups: RepeatGroup[]; onOpen: (id: strin
                     </div>
                     {l.paused && <p className="repeat-state">paused</p>}
                   </div>
-                ))}
+                  )
+                })}
               </MovingItems>
             </section>
           ))

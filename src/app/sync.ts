@@ -6,8 +6,8 @@ import { classifyError, SyncEngine } from '../sync/engine'
 import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
-import { REPLACED_TEXT, shownOrderChanged, type ShownRepeat } from '../sync/replaced'
-import { alignKids, repeatsOf } from '../sync/ops'
+import { REPLACED_TEXT, shownOrderChanged, shownTaskOrderChanged, type ShownRepeat } from '../sync/replaced'
+import { alignKids, repeatsOf, tasksOf } from '../sync/ops'
 import { allowCoverAfterLogin, coverDue } from './opening'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
@@ -23,6 +23,7 @@ export const engine = new SyncEngine(new IdbStore(), driveRemote, { log })
 engine.onReplaced((kind, mine) => {
   // 並び順は、今見ている画面(今日・すべて)の繰り返しの並びが実際に変わったときだけ知らせる
   if (kind === 'repeatOrder' && !shownOrderChanged(shownRepeats(), repeatsOf(engine), mine, engine.getDoc('repeatOrder')?.text ?? '')) return
+  if (kind === 'taskOrder' && !shownTaskOrderChanged(shownTaskRanges(), tasksOf(engine), mine, engine.getDoc('taskOrder')?.text ?? '')) return
   showNotice(REPLACED_TEXT[kind])
 })
 
@@ -44,6 +45,20 @@ function shownRepeats(): ShownRepeat[] {
     id: el.dataset.key!.slice('repeat:'.length),
     group: el.dataset.group,
   }))
+}
+
+/** 今の画面(今日・すべて・詳細シート)に出ている、並べ替えられるタスクの範囲ごとの行 */
+function shownTaskRanges(): string[][] {
+  const ranges = new Map<Element, Map<string, string[]>>()
+  for (const el of document.querySelectorAll<HTMLElement>('[data-group][data-key^="task:"], [data-group][data-move^="task:"]')) {
+    const box = el.parentElement
+    if (!box) continue
+    const byGroup = ranges.get(box) ?? new Map<string, string[]>()
+    ranges.set(box, byGroup)
+    const id = (el.dataset.move ?? el.dataset.key)!.slice('task:'.length)
+    byGroup.set(el.dataset.group!, [...(byGroup.get(el.dataset.group!) ?? []), id])
+  }
+  return [...ranges.values()].flatMap((m) => [...m.values()])
 }
 
 let needLogin = false

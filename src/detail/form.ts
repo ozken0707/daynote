@@ -1,4 +1,5 @@
 // 詳細・編集シートの決まり(仕様書「詳細・編集シート」「タスクの項目」)。画面から切り離して試せるようにする。
+import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { canSubmit, emptyForm, targetMinutes, toNewRepeat, type TaskForm } from '../add/form'
 import type { Repeat, Task } from '../model/types'
 
@@ -37,13 +38,12 @@ export function applyForm(t: Task, f: TaskForm): Task {
 }
 
 /**
- * 親の詳細に出す子。作った順(created、同じ秒なら id)。閉じた子もその場所に線を引いて出す。
- * id は分までと乱数なので、id だけでは同じ分に作った子の順がわからない
+ * 親の詳細に出す子。締切に関係なく task-order.yaml の順で、並びに無い子は後ろに作った順(created、同じ秒なら id)。
+ * 閉じた子もその場所に線を引いて出す。id は分までと乱数なので、id だけでは同じ分に作った子の順がわからない
  */
-export function childrenOf(tasks: Task[], parentId: string): Task[] {
-  return tasks
-    .filter((t) => t.parent === parentId)
-    .sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id))
+export function childrenOf(tasks: Task[], parentId: string, order?: TaskOrder): Task[] {
+  const rank = taskRank(order)
+  return tasks.filter((t) => t.parent === parentId).sort((a, b) => rank(a).localeCompare(rank(b)))
 }
 
 // ---- 繰り返し ----

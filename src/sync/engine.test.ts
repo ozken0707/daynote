@@ -3,7 +3,7 @@ import { parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeFocus, ser
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
-import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, repeatOrderOf, saveRepeatOrder, tasksOf, themesOf, uncheckRepeat } from './ops'
+import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, repeatOrderOf, saveRepeatOrder, saveTaskOrder, taskOrderOf, tasksOf, themesOf, uncheckRepeat } from './ops'
 import { MemoryStore } from './store'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -485,5 +485,47 @@ describe('繰り返しの並びが置き換わったとき', () => {
     await pc.sync()
     expect(got).toEqual([['repeatOrder', 'everyday:\n  - rb\n  - ra\n']])
     expect(repeatOrderOf(pc).everyday).toEqual(['ra', 'rb'])
+  })
+})
+
+describe('タスクの並び', () => {
+  it('並べ替えると task-order.yaml に書き、2台でぶつかったらファイル全体で後から直したほう', async () => {
+    const drive = new FakeDrive()
+    let clock = NOW
+    const pc = (await device(drive, () => clock)).e
+    await pc.sync()
+    await addTask(pc, 'a', NOW, '20261215-1200-aaaa')
+    await addTask(pc, 'b', NOW, '20261215-1200-bbbb')
+    expect(await saveTaskOrder(pc, ['20261215-1200-bbbb', '20261215-1200-aaaa'])).toBe(true)
+    // 同じ並びなら書かない
+    expect(await saveTaskOrder(pc, ['20261215-1200-bbbb', '20261215-1200-aaaa'])).toBe(false)
+    await pc.push()
+    expect(drive.find('task-order.yaml')!.text).toBe('- 20261215-1200-bbbb\n- 20261215-1200-aaaa\n')
+    // タスクのファイルには並びを書かない
+    expect(drive.find('tasks/20261215-1200-aaaa.md')!.text).not.toMatch(/order/)
+
+    // こちらが後から直した → こちらを残す
+    clock = new Date('2026-12-18T12:00:00+09:00')
+    await saveTaskOrder(pc, ['20261215-1200-aaaa', '20261215-1200-bbbb'])
+    drive.touch('task-order.yaml', '- 20261215-1200-bbbb\n- 20261215-1200-aaaa\n')
+    await pc.sync()
+    expect(drive.find('task-order.yaml')!.text).toBe('- 20261215-1200-aaaa\n- 20261215-1200-bbbb\n')
+  })
+
+  it('もう1台の後からの直しに負けたら、手元の前の中身を添えて知らせる', async () => {
+    const drive = new FakeDrive()
+    const pc = (await device(drive, () => new Date('2026-12-10T12:00:00+09:00'))).e
+    await pc.sync()
+    await addTask(pc, 'a', NOW, '20261215-1200-aaaa')
+    await addTask(pc, 'b', NOW, '20261215-1200-bbbb')
+    await saveTaskOrder(pc, ['20261215-1200-bbbb', '20261215-1200-aaaa'])
+    await pc.push()
+    const got: [string, string][] = []
+    pc.onReplaced((kind, mine) => got.push([kind, mine]))
+    await saveTaskOrder(pc, ['20261215-1200-aaaa', '20261215-1200-bbbb'])
+    drive.touch('task-order.yaml', '- 20261215-1200-bbbb\n- 20261215-1200-aaaa\n') // 手元の直しより後
+    await pc.sync()
+    expect(got).toEqual([['taskOrder', '- 20261215-1200-aaaa\n- 20261215-1200-bbbb\n']])
+    expect(taskOrderOf(pc)).toEqual(['20261215-1200-bbbb', '20261215-1200-aaaa'])
   })
 })

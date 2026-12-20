@@ -17,8 +17,8 @@ const ROOT_NAME = 'daynote'
 const TOP_FOLDERS = ['tasks', 'done', 'repeats', 'memos', 'inbox']
 
 /** ファイル全体で後から直したほうを残すファイル(置き換わったら帯で知らせる) */
-export type ReplacedKind = 'focus' | 'themes' | 'repeatOrder'
-const isReplacedKind = (k: DocKind): k is ReplacedKind => k === 'focus' || k === 'themes' || k === 'repeatOrder'
+export type ReplacedKind = 'focus' | 'themes' | 'repeatOrder' | 'taskOrder'
+const isReplacedKind = (k: DocKind): k is ReplacedKind => k === 'focus' || k === 'themes' || k === 'repeatOrder' || k === 'taskOrder'
 
 export type Unreadable = { path: string; error: string }
 
@@ -120,7 +120,7 @@ export class SyncEngine {
   }
 
   /**
-   * こちらで直した focus.md・themes.yaml・repeat-order.yaml が、もう1台の後からの直しに負けて置き換わったときに呼ぶ。
+   * こちらで直した focus.md・themes.yaml・repeat-order.yaml・task-order.yaml が、もう1台の後からの直しに負けて置き換わったときに呼ぶ。
    * mine は置き換わる前の手元の中身
    * (仕様書「ファイル全体で後から直したほうを残す」。行の単位では合わせない)
    */
