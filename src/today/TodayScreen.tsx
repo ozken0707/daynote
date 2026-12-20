@@ -48,7 +48,7 @@ import { useNow } from '../list/useNow'
 import { RollText } from './RollText'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { buildDay, focusSummary, selectedDay, hours, withLinger, type HobbyRow, type Linger, type TaskRow, type TodayView } from './sections'
+import { buildDay, focusSummary, glowOf, groupsOf, placesOf, selectedDay, hours, withLinger, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -65,12 +65,11 @@ const FOCUS_CLOSED_KEY = 'daynote.focusClosed'
 /** 開いたときの並ぶ動きを出し終えた読み込みの回 */
 let playedIntro = 0
 
-type Toggle = (row: TaskRow, section: string, sectionRows: TaskRow[], el: HTMLElement) => void
+type Toggle = (row: TaskRow, el: HTMLElement) => void
 
-/** 一覧のどこにその行があるか */
-function findRow(v: TodayView, key: string): { section: string; rows: TaskRow[]; row: TaskRow } | null {
-  const groups: [string, TaskRow[]][] = [...v.tasks.map((s): [string, TaskRow[]] => [s.name, s.rows]), ['everyday', v.everyday], ['weekly', v.weekly], ['other', v.other]]
-  for (const [section, rows] of groups) {
+/** 一覧のどこにその行があるか(写しがあれば、上の見出しの行) */
+function findRow(v: TodayView, key: string): Place | null {
+  for (const [section, rows] of groupsOf(v)) {
     const row = rows.find((r) => r.key === key)
     if (row) return { section, rows, row }
   }
@@ -135,18 +134,21 @@ export default function TodayScreen({ picked, onPick }: Props) {
   const [hobbyKey, setHobbyKey] = useState<string | null>(null)
   const closeHobby = useCallback(() => setHobbyKey(null), [])
   const undo = useUndo()
-  const unlinger = (key: string) => setLingering((list) => list.filter((l) => l.item.row.key !== key))
+  const unlinger = (id: string) => setLingering((list) => list.filter((l) => l.item.row.kind !== 'task' || l.item.row.id !== id))
+  /** その行(写しも)の見出しの並びを止めるのをやめる */
+  const releaseAll = (v: TodayView, row: TaskRow) => placesOf(v, row).forEach((p) => release(`${v.date}:${p.section}`))
 
-  /** 完了にしたときの光り方を決め、見出しの並びを止める */
-  const celebrate = (v: TodayView, row: TaskRow, section: string, sectionRows: TaskRow[], el: HTMLElement) => {
+  /**
+   * 完了にしたときの光り方を決め、見出しの並びを止める。輪は押した行(el)から。
+   * 同じタスクの写しがあれば、両方の見出しの並びを止め(完了の形になってから、それぞれ一番下へ)、
+   * どちらかの見出しが全部終わったら見出しの波。その日の最後の1件はタスクとして数える(写しを二重に数えない)
+   */
+  const celebrate = (v: TodayView, row: TaskRow, el: HTMLElement) => {
     const r = el.getBoundingClientRect()
     const x = r.left + r.width / 2
     const y = r.top + r.height / 2
-    const others = allCheckable(v).filter((o) => o.key !== row.key)
-    if (others.every((o) => o.done)) glow('day', x, y)
-    else if (sectionRows.every((o) => o.key === row.key || o.done)) glow('section', x, y)
-    else glow('check', x, y)
-    hold(`${v.date}:${section}`, sectionRows.map((o) => o.key))
+    glow(glowOf(v, row), x, y)
+    for (const p of placesOf(v, row)) hold(`${v.date}:${p.section}`, p.rows.map((o) => o.key))
   }
 
   // 詳細シートの done / dropped は、シートが下りてから一覧の行で動かす。そのとき一覧は直したあとの形
@@ -162,7 +164,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
     if (before !== 'todo') {
       if (before === status) {
         const f = findRow(viewRef.current, `task:${id}`)
-        if (f) release(`${viewRef.current.date}:${f.section}`)
+        if (f) releaseAll(viewRef.current, f.row)
         run(reopenTask(engine, id))
       } else {
         run(setTaskStatus(engine, id, status))
@@ -176,17 +178,18 @@ export default function TodayScreen({ picked, onPick }: Props) {
       const found = findRow(v, key)
       const el = document.querySelector<HTMLElement>(`[data-key="${key}"] .check`)
       const animate = !!found && !!el && found.row.checkable && !found.row.done && motionOK()
-      if (animate) celebrate(v, found.row, found.section, found.rows, el)
+      if (animate) celebrate(v, found.row, el)
       if (status === 'dropped' && animate) {
-        const index = found.rows.findIndex((r) => r.key === key)
-        const item: Linger = { section: found.section as Linger['section'], row: found.row, index }
-        setLingering((list) => [...list.filter((l) => l.item.row.key !== key), { date: v.date, item }])
-        window.setTimeout(() => unlinger(key), PEN_MS + SINK_AFTER_PEN_MS)
+        // 写しがあれば、両方の行を完了の形で少し残す
+        const items = placesOf(v, found.row).map((p): Linger => ({ section: p.section as Linger['section'], row: p.row, index: p.rows.findIndex((r) => r.key === p.row.key) }))
+        const keys = new Set(items.map((i) => i.row.key))
+        setLingering((list) => [...list.filter((l) => !keys.has(l.item.row.key)), ...items.map((item) => ({ date: v.date, item }))])
+        window.setTimeout(() => unlinger(id), PEN_MS + SINK_AFTER_PEN_MS)
       }
       run(closeTask(engine, id, status))
       undo.show(STATUS_TEXT[status], () => {
-        if (found) release(`${v.date}:${found.section}`)
-        unlinger(key)
+        if (found) releaseAll(v, found.row)
+        unlinger(id)
         run(reopenTask(engine, id))
       })
     }, motionOK() ? SHEET_CLOSE_MS : 0)
@@ -244,14 +247,13 @@ export default function TodayScreen({ picked, onPick }: Props) {
     setRepeatId(id)
   }
 
-  const toggle: Toggle = (row, section, sectionRows, el) => {
+  const toggle: Toggle = (row, el) => {
     if (!row.checkable) return
     const willDone = !row.done
-    const holdKey = `${view.date}:${section}`
     if (willDone) {
-      celebrate(view, row, section, sectionRows, el)
+      celebrate(view, row, el)
     } else {
-      release(holdKey)
+      releaseAll(view, row)
     }
     const op =
       row.kind === 'task'
@@ -283,7 +285,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
                 ? taskReorder(r.range, r.key)
                 : undefined
           }
-          onToggle={(el) => toggle(r, name, rows, el)}
+          onToggle={(el) => toggle(r, el)}
           onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
         />
       ))}
@@ -454,10 +456,6 @@ function useSectionSlide(rootRef: React.RefObject<HTMLDivElement | null>, date: 
 }
 
 /** その日の最後の1件かを見るための、完了にできる行すべて(趣味は除く) */
-function allCheckable(v: TodayView): TaskRow[] {
-  return [...v.tasks.flatMap((s) => s.rows), ...v.everyday, ...v.weekly, ...v.other].filter((r) => r.checkable)
-}
-
 type HeaderProps = {
   today: DateStr
   selected: DateStr

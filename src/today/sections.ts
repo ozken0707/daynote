@@ -14,10 +14,14 @@ import {
   weekdayOf,
 } from '../model/dates'
 import type { DateStr, FocusLine, Repeat, RepeatDone, Task, Tier } from '../model/types'
+import { copyKey } from '../list/rowKey'
 
 // ---- 見出しの並び(変えるときはここだけ) ----
 
-/** 左の列(パソコン)。上から順に当てはめ、最初に当てはまった見出しに1回だけ出す */
+/**
+ * 左の列(パソコン)。上から順に当てはめ、最初に当てはまった見出しに1回だけ出す。
+ * ただし essential でやる日が今日のものは、do today にも写しを出す(copyToDoToday)
+ */
 export const TASK_SECTIONS = ['essential', 'overdue', 'deadline', 'do today', 'carried over'] as const
 /** 右の列(パソコン) */
 export const REPEAT_SECTIONS = ['everyday', 'weekly', 'hobbies', 'other'] as const
@@ -41,6 +45,15 @@ const TASK_RULES: Record<TaskSection, (t: Task, c: Ctx) => boolean> = {
 export function sectionOf(t: Task, c: Ctx): TaskSection | undefined {
   return TASK_SECTIONS.find((s) => TASK_RULES[s](t, c))
 }
+
+/**
+ * essential に出るもの(親子のまとまりは親)のうち、essential でやる日が今日のものは do today にも出す。
+ * overdue・deadline に出るものは二重に出さない。写しの行は名前(key)に ~copy を付けて分ける
+ */
+const copyToDoToday =
+  (today: DateStr) =>
+  (head: Task, section: TaskSection): TaskSection | undefined =>
+    section === 'essential' && head.priority === 'essential' && head.do === today ? 'do today' : undefined
 
 // ---- 表示用の形 ----
 
@@ -183,6 +196,7 @@ function placeTasks<S extends TaskSection | DaySection>(
   extraKid: (t: Task) => Entry<S> | undefined,
   rowOf: (t: Task, done: boolean, c: Ctx) => TaskRow,
   rank: Rank,
+  copyTo: (head: Task, section: S) => S | undefined = () => undefined,
 ): { name: S; rows: TaskRow[] }[] {
   const byId = new Map(entries.map((e) => [e.t.id, e]))
   const kidsOf = new Map<string, Entry<S>[]>()
@@ -193,21 +207,13 @@ function placeTasks<S extends TaskSection | DaySection>(
   }
   const buckets = new Map<S, Bucket[]>(order.map((s) => [s, []]))
   const idx = (s?: S) => (s ? order.indexOf(s) : Infinity)
-  for (const e of entries) {
-    if (!e.section) continue
-    // 親が出ている子は親のまとまりに入れる
-    if (e.t.parent && byId.get(e.t.parent)?.section) continue
-    const kids = kidsOf.get(e.t.id) ?? []
+  /** e(と子)を section の中に置く形。並びと並べ替えの範囲は section の決まり */
+  const bucketOf = (e: Entry<S>, kids: Entry<S>[], section: S): Bucket => {
     if (!kids.length) {
-      const range = e.done ? undefined : `${e.section}|${dayKey(e.t, e.section)}`
-      buckets.get(e.section)!.push({ rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, e.section, rank), range })
-      continue
+      const range = e.done ? undefined : `${section}|${dayKey(e.t, section)}`
+      return { rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, section, rank), range }
     }
-    // 見出しと位置は、まだ終えていないもの(親と残っている子)だけで決める。全部終えていれば見出しの一番下
-    const group = [e, ...kids]
-    const open = group.filter((x) => !x.done)
-    const counted = open.some((x) => x.section) ? open : group
-    const section = order[Math.min(...counted.map((x) => idx(x.section)))]
+    const open = [e, ...kids].filter((x) => !x.done)
     const kidItems = kids
       .map((k) => ({
         row: { ...rowOf(k.t, k.done, k.ctx), sub: undefined, child: true } as TaskRow,
@@ -219,7 +225,25 @@ function placeTasks<S extends TaskSection | DaySection>(
     const first = open.map((x) => dayKey(x.t, section)).sort()[0]
     const sort = first !== undefined ? `0${first}${rank(e.t)}` : sortKey(e.t, true, section, rank)
     const range = first !== undefined ? `${section}|${first}` : undefined
-    buckets.get(section)!.push({ rows: [rowOf(e.t, e.done, e.ctx), ...kidItems.map((k) => k.row)], sort, range })
+    return { rows: [rowOf(e.t, e.done, e.ctx), ...kidItems.map((k) => k.row)], sort, range }
+  }
+  for (const e of entries) {
+    if (!e.section) continue
+    // 親が出ている子は親のまとまりに入れる
+    if (e.t.parent && byId.get(e.t.parent)?.section) continue
+    const kids = kidsOf.get(e.t.id) ?? []
+    // まとまりの見出しは、まだ終えていないもの(親と残っている子)だけで決める。全部終えていれば見出しの一番下
+    const group = [e, ...kids]
+    const open = group.filter((x) => !x.done)
+    const counted = open.some((x) => x.section) ? open : group
+    const section = kids.length ? order[Math.min(...counted.map((x) => idx(x.section)))] : e.section
+    buckets.get(section)!.push(bucketOf(e, kids, section))
+    // 写し(essential でやる日が今日のものを do today にも)。行の名前を分ける
+    const also = copyTo(e.t, section)
+    if (also) {
+      const b = bucketOf(e, kids, also)
+      buckets.get(also)!.push({ ...b, rows: b.rows.map((r) => ({ ...r, key: copyKey(r.key) })) })
+    }
   }
   return order.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
 }
@@ -294,7 +318,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
       entries.push({ t, done, section: sectionOf(t, c), ctx: c })
     }
-    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank)
+    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank, copyToDoToday(today))
   } else {
     // その日が期限・やる日のもの。完了したものは線を引いて出す(やめたものは出さない)
     const c: Ctx = { today: date, at: now }
@@ -386,6 +410,39 @@ export function focusSummary(lines: FocusLine[]): string {
 /** 0.5 の形(時間、小数1桁) */
 export function hours(min: number) {
   return (min / 60).toFixed(1)
+}
+
+// ---- 同じタスクの行(写し)と、完了にしたときの光り方 ----
+
+export type Place = { section: string; rows: TaskRow[]; row: TaskRow }
+
+/** 見出しごとの行(タスクの見出しと、完了にできる繰り返しの見出し) */
+export const groupsOf = (v: TodayView): [string, TaskRow[]][] => [
+  ...v.tasks.map((s): [string, TaskRow[]] => [s.name, s.rows]),
+  ['everyday', v.everyday],
+  ['weekly', v.weekly],
+  ['other', v.other],
+]
+
+/** 同じタスク(繰り返し)の行か。essential でやる日が今日のタスクは do today にも写しがあり、名前(key)は違う */
+export const sameItem = (a: TaskRow, b: TaskRow) => a.kind === b.kind && a.id === b.id
+
+/** そのタスク(繰り返し)の行が出ている所全部(写しも) */
+export function placesOf(v: TodayView, item: TaskRow): Place[] {
+  return groupsOf(v).flatMap(([section, rows]) => rows.filter((r) => sameItem(r, item)).map((row) => ({ section, rows, row })))
+}
+
+/**
+ * row を完了にしたときの方眼の光り方。その日の最後の1件(タスクとして数え、写しを二重に数えない)なら day、
+ * row が出ている見出しのどれかが全部終わるなら section、ほかは check(輪だけ)
+ */
+export function glowOf(v: TodayView, row: TaskRow): 'day' | 'section' | 'check' {
+  const others = groupsOf(v)
+    .flatMap(([, rows]) => rows)
+    .filter((o) => o.checkable && !sameItem(o, row))
+  if (others.every((o) => o.done)) return 'day'
+  if (placesOf(v, row).some((p) => p.rows.every((o) => sameItem(o, row) || o.done))) return 'section'
+  return 'check'
 }
 
 // ---- やめた行を少しだけ残す ----

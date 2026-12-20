@@ -8,6 +8,7 @@ import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT, shownOrderChanged, shownTaskOrderChanged, type ShownRepeat } from '../sync/replaced'
 import { alignKids, repeatsOf, tasksOf } from '../sync/ops'
+import { taskIdOfKey } from '../list/rowKey'
 import { allowCoverAfterLogin, coverDue } from './opening'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
@@ -55,7 +56,7 @@ function shownTaskRanges(): string[][] {
     if (!box) continue
     const byGroup = ranges.get(box) ?? new Map<string, string[]>()
     ranges.set(box, byGroup)
-    const id = (el.dataset.move ?? el.dataset.key)!.slice('task:'.length)
+    const id = taskIdOfKey((el.dataset.move ?? el.dataset.key)!)
     byGroup.set(el.dataset.group!, [...(byGroup.get(el.dataset.group!) ?? []), id])
   }
   return [...ranges.values()].flatMap((m) => [...m.values()])

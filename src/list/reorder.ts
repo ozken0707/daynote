@@ -12,6 +12,7 @@
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
 import type { SyncEngine } from '../sync/engine'
 import { saveTaskOrder } from '../sync/ops'
+import { taskIdOfKey } from './rowKey'
 import { beginLift, clearLift, edgeStep, move, placeLift, returnLift, settleLift, type Lift } from './lift'
 
 export const HOLD_MS = 450
@@ -346,7 +347,7 @@ export function taskReorderOf(engine: SyncEngine, reorder: ReturnType<typeof use
       (keys) => {
         saveTaskOrder(
           engine,
-          keys.map((k) => k.slice('task:'.length)),
+          keys.map(taskIdOfKey),
         )
           .then((wrote) => (wrote ? engine.push() : undefined))
           .catch((e) => console.error(e))
