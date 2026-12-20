@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ParseError, splitFrontmatter } from './frontmatter'
 import {
+  emptyThemes,
+  fullAreaOrder,
   memoTitle,
   parseFocus,
   parseMemo,
@@ -217,14 +219,47 @@ describe('focus', () => {
 })
 
 describe('テーマ', () => {
-  const themes: Themes = { university: ['線形代数', '英語'], hobby: ['Web開発'], life: [] }
+  const themes: Themes = { university: ['線形代数', '英語'], study: [], hobby: ['Web開発'], life: [], order: ['university', 'study', 'hobby', 'life'] }
   it('エリアごとの並びで書き、空のエリアは書かない', () => {
     expect(serializeThemes(themes)).toBe('university:\n  - 線形代数\n  - 英語\nhobby:\n  - Web開発\n')
     expect(parseThemes(serializeThemes(themes))).toEqual(themes)
-    expect(parseThemes('')).toEqual({ university: [], hobby: [], life: [] })
+    expect(parseThemes('')).toEqual({ university: [], study: [], hobby: [], life: [], order: ['university', 'study', 'hobby', 'life'] })
   })
   it('知らないエリアは ParseError', () => {
     expect(() => parseThemes('work:\n  - x\n')).toThrow(ParseError)
+  })
+  it('study も読み書きできる', () => {
+    const t = parseThemes('study:\n  - TOEIC\n')
+    expect(t.study).toEqual(['TOEIC'])
+    expect(serializeThemes(t)).toBe('study:\n  - TOEIC\n')
+  })
+})
+
+describe('エリアの順(themes.yaml のエリアの順)', () => {
+  it('最初の順は university → study → hobby → life。study の無い今までのファイルも同じ', () => {
+    expect(parseThemes('').order).toEqual(['university', 'study', 'hobby', 'life'])
+    expect(parseThemes('university:\n  - 英語\nhobby:\n  - ギター\nlife: []\n').order).toEqual(['university', 'study', 'hobby', 'life'])
+  })
+  it('書いていないエリアは、最初の順ですぐ前のエリアのあとに入る', () => {
+    expect(fullAreaOrder(['life', 'university'])).toEqual(['life', 'university', 'study', 'hobby'])
+    expect(fullAreaOrder(['hobby'])).toEqual(['university', 'study', 'hobby', 'life'])
+    expect(fullAreaOrder([])).toEqual(['university', 'study', 'hobby', 'life'])
+  })
+  it('並べ替えた順で書き、読み直すと同じ順。順が変わるときだけ空のエリアを [] で書く', () => {
+    const t = { ...emptyThemes(), hobby: ['ギター'], university: ['英語'], order: ['life', 'hobby', 'university', 'study'] as Themes['order'] }
+    const text = serializeThemes(t)
+    expect(text).toBe('life: []\nhobby:\n  - ギター\nuniversity:\n  - 英語\n')
+    expect(parseThemes(text)).toEqual(t)
+    // 最初の順で空のエリアは書かない(今までと同じ中身)
+    expect(serializeThemes({ ...emptyThemes(), hobby: ['ギター'] })).toBe('hobby:\n  - ギター\n')
+    expect(serializeThemes(emptyThemes())).toBe('')
+    // テーマが無くても順を変えたら書く
+    const moved = serializeThemes({ ...emptyThemes(), order: ['study', 'university', 'hobby', 'life'] })
+    expect(parseThemes(moved).order).toEqual(['study', 'university', 'hobby', 'life'])
+  })
+  it('タスクのエリアに study を書ける', () => {
+    const task = parseTask(serializeTask({ ...fullTask, area: 'study' }))
+    expect(task.area).toBe('study')
   })
 })
 

@@ -70,7 +70,7 @@ describe('テーマの名前を変える', () => {
     expect(themeOf(drive, 'done/2026-09/old2.md')).toBe('英語')
     expect(parseRepeat(drive.find('repeats/rep1.md')!.text).theme).toBe('線形代数I')
     expect(themeOf(drive, 'tasks/hob1.md')).toBe('線形代数')
-    expect(parseThemes(drive.find('themes.yaml')!.text)).toEqual({ university: ['線形代数I', '英語'], hobby: ['線形代数'], life: [] })
+    expect(parseThemes(drive.find('themes.yaml')!.text)).toEqual({ university: ['線形代数I', '英語'], study: [], hobby: ['線形代数'], life: [], order: ['university', 'study', 'hobby', 'life'] })
     expect(e.pendingRename()).toBeNull()
   })
 

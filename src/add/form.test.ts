@@ -23,7 +23,7 @@ import {
   toNewTask,
 } from './form'
 
-const THEMES: Themes = { university: ['複素解析', '論理回路'], hobby: ['ギター'], life: [] }
+const THEMES: Themes = { university: ['複素解析', '論理回路'], study: [], hobby: ['ギター'], life: [], order: ['university', 'study', 'hobby', 'life'] }
 
 describe('最初の値', () => {
   it('今日画面から開くとやる日は今日、メモ画面からは空。priority は soon', () => {
@@ -90,6 +90,13 @@ describe('エリアとテーマ', () => {
       { area: 'university', name: '論理回路' },
       { area: 'hobby', name: 'ギター' },
     ])
+  })
+})
+
+describe('エリアの順', () => {
+  it('テーマのチップは themes.yaml のエリアの順、その中はテーマの並びの順', () => {
+    const t: Themes = { ...THEMES, study: ['TOEIC'], order: ['hobby', 'study', 'university', 'life'] }
+    expect(themeChips(t).map((c) => c.name)).toEqual(['ギター', 'TOEIC', '複素解析', '論理回路'])
   })
 })
 

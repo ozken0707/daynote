@@ -1,7 +1,7 @@
 // 追加シートと詳細シートで同じ並びの行(repeat の行、area & theme、memo)。中身は TaskForm で持つ。
 import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import type { Kind, Section } from '../model/types'
-import { AREAS, KINDS, SECTIONS, TIERS, WEEKDAYS } from '../model/types'
+import { KINDS, SECTIONS, TIERS, WEEKDAYS } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { addTheme, themesOf } from '../sync/ops'
 import { pickArea, pickSection, pickTheme, themeChips, toggle, toggleDay, type TaskForm } from './form'
@@ -92,7 +92,7 @@ export function AreaThemeLine({ form, setForm, engine, withKind }: FieldProps & 
       <div className="add-inner">
         <p className="add-inner-name">area</p>
         <div className="add-chips">
-          {AREAS.map((a) => (
+          {themes.order.map((a) => (
             <Chip key={a} on={form.area === a} onClick={() => setForm((f) => pickArea(f, a, themes))} label={a} />
           ))}
           <Chip on={!form.area} onClick={() => setForm((f) => pickArea(f, undefined, themes))} label="no area" />

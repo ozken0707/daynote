@@ -28,6 +28,7 @@ import {
   setTaskStatus,
   taskOrderOf,
   tasksOf,
+  themesOf,
 } from '../sync/ops'
 import type { TaskRow } from '../today/sections'
 import { glow, motionOK } from '../today/motion'
@@ -69,6 +70,7 @@ export default function AllScreen() {
     repeats: repeatsOf(engine),
     repeatOrder: repeatOrderOf(engine),
     taskOrder: taskOrderOf(engine),
+    areaOrder: themesOf(engine).order,
   })
   const reorder = useReorder()
   /** エリアの中のタスク・親の下の子は、締切とやる日が同じ行(range)の中だけ長押しで並べ替えられる(今日画面と同じ並び) */

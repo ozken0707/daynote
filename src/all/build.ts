@@ -2,14 +2,13 @@
 import { deadlineDate, dueShown, isOverdue, logicalDate, parseDateTime } from '../model/dates'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
-import { AREAS, PRIORITIES, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
+import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
 import { allDayKey, allSortKey, hours, markRanges, md, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
 /** エリアの並び。エリアなしは一番下に no area */
-export const GROUPS = [...AREAS, 'no area'] as const
-export type Group = (typeof GROUPS)[number]
+export type Group = Area | 'no area'
 
 /** 親の行と、その下に字下げして出す子の行 */
 export type AllItem = { row: TaskRow; kids: TaskRow[] }
@@ -38,7 +37,8 @@ export type AllView = {
   repeats: RepeatGroup[]
 }
 
-export type AllInput = { now: Date; tasks: Task[]; repeats: Repeat[]; repeatOrder?: RepeatOrder; taskOrder?: TaskOrder }
+/** areaOrder: エリアのまとまりの順(themes.yaml のエリアの順)。no area はいつも最後 */
+export type AllInput = { now: Date; tasks: Task[]; repeats: Repeat[]; repeatOrder?: RepeatOrder; taskOrder?: TaskOrder; areaOrder?: Area[] }
 
 /** 出すもの: 未完了と、その日(朝4時の決まり)に完了・やめたにしたもの。翌日には出さない */
 function visible(t: Task, today: DateStr) {
@@ -96,12 +96,13 @@ export function buildAll(input: AllInput): AllView {
   }
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
   const rank = taskRank(input.taskOrder)
+  const groupOrder: Group[] = [...(input.areaOrder ?? AREAS), 'no area']
   // 並べ替えられる範囲: 締切とやる日が同じ未完了の行(子は同じ親の子どうし)
   const rangeOf = (t: Task, where: string) => (t.status === 'todo' ? `${where}|${allDayKey(t)}` : undefined)
 
   const periods: AllPeriod[] = PERIODS.map((name) => {
     const inPeriod = tops.filter((t) => t.priority === name)
-    const groups = GROUPS.map((g) => {
+    const groups = groupOrder.map((g) => {
       const items = inPeriod
         .filter((t) => (t.area ?? 'no area') === g)
         .map((t) => {

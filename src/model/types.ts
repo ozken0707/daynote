@@ -2,7 +2,8 @@
 
 export const STATUSES = ['todo', 'done', 'dropped'] as const
 export const PRIORITIES = ['essential', 'soon', 'someday'] as const
-export const AREAS = ['university', 'hobby', 'life'] as const
+/** エリアの値。この順が最初の並び(themes.yaml で並べ替えられる) */
+export const AREAS = ['university', 'study', 'hobby', 'life'] as const
 export const KINDS = ['assignment', 'exam'] as const
 export const SECTIONS = ['everyday', 'weekly', 'hobbies', 'other'] as const
 export const TIERS = ['main', 'sub', 'training'] as const
@@ -93,4 +94,7 @@ export type Memo = {
 export type FocusLine = { heading: boolean; text: string }
 
 /** themes.yaml。エリアごとの名前の並び */
-export type Themes = Record<Area, string[]>
+export type Themes = Record<Area, string[]> & {
+  /** エリアの並び(themes.yaml のエリアの順。いつも4つ全部) */
+  order: Area[]
+}

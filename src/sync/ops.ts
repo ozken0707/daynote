@@ -185,6 +185,26 @@ export async function renameTheme(engine: SyncEngine, area: Area, from: string, 
   return 'ok'
 }
 
+/** エリアの並びを書く(themes の画面で並べ替えたとき)。変わらなければ書かずに false */
+export async function saveAreaOrder(engine: SyncEngine, order: Area[]): Promise<boolean> {
+  return writeThemes(engine, { ...themesOf(engine), order })
+}
+
+/** エリアの中のテーマの並びを書く。今のテーマと同じ顔ぶれのときだけ(その間に足した・消したものは残す) */
+export async function saveThemeOrder(engine: SyncEngine, area: Area, names: string[]): Promise<boolean> {
+  const themes = themesOf(engine)
+  const now = themes[area]
+  const list = [...names.filter((n) => now.includes(n)), ...now.filter((n) => !names.includes(n))]
+  return writeThemes(engine, { ...themes, [area]: list })
+}
+
+async function writeThemes(engine: SyncEngine, themes: Themes): Promise<boolean> {
+  const text = serializeThemes(themes)
+  if ((engine.getDoc('themes')?.text ?? '') === text) return false
+  await engine.edit([{ key: 'themes', kind: 'themes', text }])
+  return true
+}
+
 /** そのテーマの未完了のタスク(子も含む)。残っていると消せない */
 export function openTasksOfTheme(engine: SyncEngine, area: Area, name: string): Task[] {
   return tasksOf(engine).filter((t) => t.status === 'todo' && t.area === area && t.theme === name)

@@ -1,7 +1,7 @@
 // 追加シートの中身の決まり(仕様書「追加シート」「タスクの項目」)。画面から切り離して試せるようにする。
 import { addDays } from '../model/dates'
 import type { Area, DateStr, Kind, Priority, Section, Themes, Tier, TimeStr, Weekday } from '../model/types'
-import { AREAS, WEEKDAYS } from '../model/types'
+import { WEEKDAYS } from '../model/types'
 import type { NewRepeat, NewTask } from '../sync/ops'
 
 export type Mode = 'task' | 'repeat'
@@ -81,9 +81,9 @@ export function pickTheme(f: TaskForm, area: Area, name: string): TaskForm {
 
 export type ThemeChip = { area: Area; name: string }
 
-/** 出すテーマ: エリアを選んでいればそのエリアのもの、選んでいなければ全部 */
+/** 出すテーマ: エリアを選んでいればそのエリアのもの、選んでいなければ全部(エリアは themes.yaml の順) */
 export function themeChips(themes: Themes, area?: Area): ThemeChip[] {
-  const areas = area ? [area] : AREAS
+  const areas = area ? [area] : themes.order
   return areas.flatMap((a) => themes[a].map((name) => ({ area: a, name })))
 }
 

@@ -302,7 +302,22 @@ export function serializeFocus(lines: FocusLine[]): string {
 // ---- テーマ ----
 
 export function emptyThemes(): Themes {
-  return { university: [], hobby: [], life: [] }
+  return { university: [], study: [], hobby: [], life: [], order: [...AREAS] }
+}
+
+/**
+ * themes.yaml に書いてあるエリアの順から、4つ全部の並びを作る。書いていないエリアは、最初の並び(AREAS)で
+ * すぐ前にあるエリアのあとに入れる(前が無ければ先頭)。今までのファイル(study が無い)は university → study → hobby → life になる
+ */
+export function fullAreaOrder(written: Area[]): Area[] {
+  const out = [...written]
+  for (const a of AREAS) {
+    if (out.includes(a)) continue
+    const i = AREAS.indexOf(a)
+    const prev = i > 0 ? out.indexOf(AREAS[i - 1]) : -1
+    out.splice(prev + 1, 0, a)
+  }
+  return out
 }
 
 export function parseThemes(text: string): Themes {
@@ -311,19 +326,34 @@ export function parseThemes(text: string): Themes {
     throw new ParseError('themes.yaml がエリアごとの並びになっていません')
   }
   const themes = emptyThemes()
+  const written: Area[] = []
   for (const [k, list] of Object.entries(v)) {
     if (!AREAS.includes(k as Area)) throw new ParseError(`themes.yaml: 知らないエリアです(${k})`)
+    written.push(k as Area)
     if (list === null) continue
     if (!Array.isArray(list)) throw new ParseError(`themes.yaml の ${k}: 並びではありません`)
     themes[k as Area] = list.map((x) => String(x))
   }
+  themes.order = fullAreaOrder(written)
   return themes
 }
 
+/**
+ * エリアを t.order の順に書く(エリアの順は themes.yaml のエリアの順)。テーマの無いエリアは、
+ * 書かなくても読み直して同じ順になるなら書かず、順が変わるなら空の並び([])で書く
+ */
 export function serializeThemes(t: Themes): string {
+  const order = fullAreaOrder(t.order.filter((a, i) => AREAS.includes(a) && t.order.indexOf(a) === i))
+  let keys = [...order]
+  for (const a of order) {
+    if (t[a].length) continue
+    const without = keys.filter((k) => k !== a)
+    if (fullAreaOrder(without).join() === order.join()) keys = without
+  }
+  if (!keys.length) return ''
   const out: Record<string, string[]> = {}
-  for (const a of AREAS) if (t[a].length) out[a] = t[a]
-  return Object.keys(out).length ? stringifyYaml(out) : ''
+  for (const a of keys) out[a] = t[a]
+  return stringifyYaml(out)
 }
 
 // ----

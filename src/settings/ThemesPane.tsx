@@ -2,11 +2,16 @@
 // 名前を押すとその場で直せる。未完了のタスクか止めていない繰り返しが残っているテーマの × は、その行の下に残りを開く
 // (タスクは詳細シート、繰り返しは繰り返しの詳細を開く)。件数はタスクと繰り返しを足したもの。
 // 残りがないテーマは確認なしで消え、「元に戻す」を5秒出す。
+// エリアの見出しとテーマの行は、今日画面と同じ部品(useReorder)で並べ替えられる(パソコンはつまみ、スマホは長押し、↑↓キー)。
+// テーマは同じエリアの中だけ。エリアの順もテーマの順も themes.yaml に書く。
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { isCommitEnter } from '../add/form'
-import { AREAS, type Area } from '../model/types'
+import type { Area } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { activeRepeatsOfTheme, deleteTheme, openTasksOfTheme, renameTheme, restoreTheme, themesOf } from '../sync/ops'
+import { activeRepeatsOfTheme, deleteTheme, openTasksOfTheme, renameTheme, restoreTheme, saveAreaOrder, saveThemeOrder, themesOf } from '../sync/ops'
+import { ReorderGrip } from '../list/Rows'
+import { takeSettle, useReorder } from '../list/reorder'
+import '../list/list.css'
 import { MOVE_EASE, MOVE_MS } from '../today/motion'
 import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
@@ -24,6 +29,7 @@ type Props = {
 }
 
 const rowKey = (area: Area, name: string) => `${area}:${name}`
+const areaKey = (area: Area) => `area:${area}`
 
 export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }: Props) {
   const themes = themesOf(engine)
@@ -32,16 +38,20 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
   const listRef = useRef<HTMLDivElement>(null)
   const push = () => engine.push().catch((e) => console.error(e))
 
-  // 消した行の下の行は、上へすべって詰まる
+  // 消した行の下の行は、上へすべって詰まる。並べ替えで離したときは、つまんだ行(エリア)だけを今の場所から収める
   const tops = useRef(new Map<string, number>())
   useLayoutEffect(() => {
-    const els = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-key]') ?? [])]
+    const list = listRef.current
+    if (!list) return
+    const boxes = [list, ...list.querySelectorAll<HTMLElement>('.tm-area')]
+    const settled = boxes.map((b) => takeSettle(b)).some(Boolean)
+    const els = [...list.querySelectorAll<HTMLElement>('[data-key]')]
     const next = new Map<string, number>()
     for (const el of els) {
       const key = el.dataset.key!
       next.set(key, el.offsetTop)
       const before = tops.current.get(key)
-      if (before !== undefined && before !== el.offsetTop && motionOK()) {
+      if (!settled && before !== undefined && before !== el.offsetTop && motionOK()) {
         el.animate([{ transform: `translateY(${before - el.offsetTop}px)` }, { transform: 'none' }], { duration: MOVE_MS, easing: MOVE_EASE })
       }
     }
@@ -78,6 +88,24 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
     showNotice(THEME_DELETED, () => restoreTheme(engine, area, name, index).then(push))
   }
 
+  // ---- 並べ替え ----
+  const reorder = useReorder()
+  const onAreaDrop = (keys: string[]) =>
+    saveAreaOrder(
+      engine,
+      keys.map((k) => k.slice('area:'.length) as Area),
+    )
+      .then((wrote) => (wrote ? push() : undefined))
+      .catch((e) => console.error(e))
+  const onThemeDrop = (area: Area) => (keys: string[]) =>
+    saveThemeOrder(
+      engine,
+      area,
+      keys.map((k) => k.slice(area.length + 1)),
+    )
+      .then((wrote) => (wrote ? push() : undefined))
+      .catch((e) => console.error(e))
+
   return (
     <div className="st">
       <div className="st-head themes">
@@ -92,9 +120,12 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
         </button>
       </div>
       <div className="tm-list" ref={listRef}>
-        {AREAS.map((area, ai) => (
-          <div key={area} className="tm-area">
+        {themes.order.map((area, ai) => {
+          const areaBind = reorder('areas', areaKey(area), onAreaDrop)
+          return (
+          <div key={area} className="tm-area reorderable" data-key={areaKey(area)} {...areaBind.row}>
             <div className="tm-area-head">
+              {areaBind.grip && <ReorderGrip {...areaBind.grip} />}
               <p>{area}</p>
               {ai === 0 && <p className="tm-open">open</p>}
             </div>
@@ -105,8 +136,12 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
               const repeats = activeRepeatsOfTheme(engine, area, name)
               const count = tasks.length + repeats.length
               const isOpen = opened === key && count > 0
+              const bind = reorder(`themes:${area}`, key, onThemeDrop(area))
+              // 名前を直している間は、欄を長押ししても持ち上げない(つまみでは動かせる)
+              const row = editing === key ? { 'data-group': bind.row['data-group'] } : bind.row
               return (
-                <div key={key} data-key={key} className={`tm-item${isOpen ? ' open' : ''}`}>
+                <div key={key} data-key={key} className={`tm-item reorderable${isOpen ? ' open' : ''}`} {...row}>
+                  {bind.grip && <ReorderGrip {...bind.grip} />}
                   <div className="tm-row">
                     {editing === key ? (
                       <NameInput name={name} onDone={(v) => commit(area, name, v)} onCancel={stopEditing} onEdit={() => setRenameError(undefined)} />
@@ -140,7 +175,8 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
               )
             })}
           </div>
-        ))}
+          )
+        })}
       </div>
     </div>
   )

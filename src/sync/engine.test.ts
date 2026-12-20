@@ -3,7 +3,7 @@ import { parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeFocus, ser
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
-import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, repeatOrderOf, saveRepeatOrder, saveTaskOrder, taskOrderOf, tasksOf, themesOf, uncheckRepeat } from './ops'
+import { addMemo, addRepeat, addTask, addTheme, checkRepeat, closeTask, deleteMemo, reopenTask, repeatDonesOf, repeatOrderOf, saveAreaOrder, saveRepeatOrder, saveTaskOrder, saveThemeOrder, taskOrderOf, tasksOf, themesOf, uncheckRepeat } from './ops'
 import { MemoryStore } from './store'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -183,7 +183,7 @@ describe('テーマを足す', () => {
     expect(e.pendingCount()).toBe(0)
     // ほかのエリアなら同じ名前でも足す
     expect(await addTheme(e, 'life', '線形代数')).toBe('線形代数')
-    expect(themesOf(e)).toEqual({ university: ['線形代数', '論理回路'], hobby: [], life: ['線形代数'] })
+    expect(themesOf(e)).toEqual({ university: ['線形代数', '論理回路'], study: [], hobby: [], life: ['線形代数'], order: ['university', 'study', 'hobby', 'life'] })
     expect(await addTheme(e, 'hobby', '   ')).toBeNull()
   })
 })
@@ -527,5 +527,50 @@ describe('タスクの並び', () => {
     await pc.sync()
     expect(got).toEqual([['taskOrder', '- 20261215-1200-aaaa\n- 20261215-1200-bbbb\n']])
     expect(taskOrderOf(pc)).toEqual(['20261215-1200-bbbb', '20261215-1200-aaaa'])
+  })
+})
+
+describe('エリアとテーマの並び', () => {
+  it('並べ替えると themes.yaml に書く(エリアはキーの順、テーマは並びの順)。同じ並びなら書かない', async () => {
+    const drive = new FakeDrive()
+    const pc = (await device(drive)).e
+    await pc.sync()
+    await addTheme(pc, 'university', '線形代数')
+    await addTheme(pc, 'university', '英語')
+    await addTheme(pc, 'study', 'TOEIC')
+    expect(await saveThemeOrder(pc, 'university', ['英語', '線形代数'])).toBe(true)
+    expect(await saveThemeOrder(pc, 'university', ['英語', '線形代数'])).toBe(false)
+    expect(await saveAreaOrder(pc, ['study', 'life', 'university', 'hobby'])).toBe(true)
+    expect(await saveAreaOrder(pc, ['study', 'life', 'university', 'hobby'])).toBe(false)
+    await pc.push()
+    expect(drive.find('themes.yaml')!.text).toBe('study:\n  - TOEIC\nlife: []\nuniversity:\n  - 英語\n  - 線形代数\nhobby: []\n')
+    expect(themesOf(pc).order).toEqual(['study', 'life', 'university', 'hobby'])
+  })
+
+  it('並べ替えの間に足したテーマは消さない', async () => {
+    const drive = new FakeDrive()
+    const pc = (await device(drive)).e
+    await pc.sync()
+    await addTheme(pc, 'hobby', 'a')
+    await addTheme(pc, 'hobby', 'b')
+    await addTheme(pc, 'hobby', 'c')
+    await saveThemeOrder(pc, 'hobby', ['b', 'a', 'gone'])
+    expect(themesOf(pc).hobby).toEqual(['b', 'a', 'c'])
+  })
+
+  it('もう1台の後からの直しに負けたら、テーマとして知らせ、並びはもう1台のもの', async () => {
+    const drive = new FakeDrive()
+    const pc = (await device(drive, () => new Date('2026-12-10T12:00:00+09:00'))).e
+    await pc.sync()
+    await addTheme(pc, 'university', '英語')
+    await pc.push()
+    const got: string[] = []
+    pc.onReplaced((kind) => got.push(kind))
+    await saveAreaOrder(pc, ['life', 'hobby', 'study', 'university'])
+    drive.touch('themes.yaml', 'hobby: []\nuniversity:\n  - 英語\n') // 手元の直しより後
+    await pc.sync()
+    expect(got).toEqual(['themes'])
+    // 書いていない study・life は、最初の順ですぐ前のエリアのあと
+    expect(themesOf(pc).order).toEqual(['hobby', 'life', 'university', 'study'])
   })
 })

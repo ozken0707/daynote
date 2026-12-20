@@ -36,6 +36,20 @@ describe('時期とエリアで分ける', () => {
     expect(v.periods.map((p) => p.name)).toEqual(['essential', 'soon'])
   })
 
+  it('エリアのまとまりは themes.yaml のエリアの順(study も)。no area はいつも最後', () => {
+    const tasks = [
+      task({ title: 'u', area: 'university' }),
+      task({ title: 's', area: 'study' }),
+      task({ title: 'n' }),
+      task({ title: 'h', area: 'hobby' }),
+      task({ title: 'l', area: 'life' }),
+    ]
+    const names = (v: AllView) => v.periods[0].groups.map((g) => g.name)
+    expect(names(all(tasks))).toEqual(['university', 'study', 'hobby', 'life', 'no area'])
+    const moved = buildAll({ now: NOW, tasks, repeats: [], areaOrder: ['life', 'study', 'hobby', 'university'] })
+    expect(names(moved)).toEqual(['life', 'study', 'hobby', 'university', 'no area'])
+  })
+
   it('エリアの中は締切 → やる日 → 作った順。締切のあるものが先', () => {
     const v = all([
       task({ title: 'none' }),

@@ -153,12 +153,33 @@
 }
 /* エリアの見出し。open は件数の上にそろえる(× の幅44だけ右をあける) */
 .tm-area-head {
+  position: relative;
   display: flex;
   justify-content: space-between;
   padding: 16px 44px 4px 0;
   font: 400 10px/13px var(--font-ja);
   color: var(--sub);
   white-space: nowrap;
+}
+/* 並べ替えのつまみ。シートの左の余白(20px)の中に出す(今日画面より狭いので幅も20) */
+/* 値は src/ui/media.ts の MOUSE と同じ */
+@media (hover: hover) and (pointer: fine) {
+  .tm-list .reorder-grip {
+    left: -20px;
+    width: 20px;
+  }
+  /* テーマの行は名前の行の、エリアは見出しの字の高さ */
+  .tm-item > .reorder-grip,
+  .tm-area-head > .reorder-grip {
+    top: 22px;
+  }
+  .tm-area-head:hover > .reorder-grip,
+  .tm-area.lifting > .tm-area-head > .reorder-grip {
+    opacity: 1;
+  }
+  .tm-area.lifting > .tm-area-head > .reorder-grip {
+    cursor: grabbing;
+  }
 }
 .tm-open {
   font-family: var(--font-mono);
