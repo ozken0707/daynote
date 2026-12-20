@@ -78,10 +78,9 @@ describe('エリアとテーマ', () => {
     const g = pickTheme(f, 'university', '複素解析')
     expect(pickArea(g, 'life', THEMES)).toMatchObject({ area: 'life', theme: undefined })
   })
-  it('エリアをもう一度押すか no area を押すと、エリアもテーマも外れる', () => {
+  it('エリアをもう一度押すと、エリアもテーマも外れる(no area のチップは無い)', () => {
     const g = pickTheme(emptyForm(), 'university', '複素解析')
     expect(pickArea(g, 'university', THEMES)).toMatchObject({ area: undefined, theme: undefined })
-    expect(pickArea(g, undefined, THEMES)).toMatchObject({ area: undefined, theme: undefined })
   })
   it('出すテーマ: エリアを選んでいればそのエリアだけ、なければ全部', () => {
     expect(themeChips(THEMES, 'university').map((c) => c.name)).toEqual(['複素解析', '論理回路'])
@@ -174,7 +173,7 @@ describe('repeat', () => {
     expect(pickSection({ ...base, area: 'university' }, 'hobbies').area).toBe('university')
     expect(pickSection(base, 'weekly').area).toBeUndefined()
     // hobby を外したあと別の見出しを経てまた hobbies にしたら、空なのでまた入る
-    expect(pickSection(pickArea(f, undefined, THEMES), 'hobbies').area).toBe('hobby')
+    expect(pickSection(pickArea(pickArea(f, 'life', THEMES), 'life', THEMES), 'hobbies').area).toBe('hobby')
   })
   it('区分は最初 main', () => {
     expect(emptyForm().tier).toBe('main')

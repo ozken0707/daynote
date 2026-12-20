@@ -95,7 +95,6 @@ export function AreaThemeLine({ form, setForm, engine, withKind }: FieldProps & 
           {themes.order.map((a) => (
             <Chip key={a} on={form.area === a} onClick={() => setForm((f) => pickArea(f, a, themes))} label={a} />
           ))}
-          <Chip on={!form.area} onClick={() => setForm((f) => pickArea(f, undefined, themes))} label="no area" />
         </div>
 
         {(chips.length > 0 || form.area) && (

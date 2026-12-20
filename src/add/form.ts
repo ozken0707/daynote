@@ -64,11 +64,11 @@ export function pickPriority(f: TaskForm, p: Priority): TaskForm {
 }
 
 /**
- * エリアを選ぶ。もう一度押すと外れて no area。
+ * エリアを選ぶ。もう一度押すと外れて no area(no area のチップは無い。外すボタンは作らない決まり)。
  * テーマはエリアの中のものなので、違うエリアにしたらテーマを外す
  */
-export function pickArea(f: TaskForm, area: Area | undefined, themes: Themes): TaskForm {
-  const next = area === undefined ? undefined : toggle(f.area, area)
+export function pickArea(f: TaskForm, area: Area, themes: Themes): TaskForm {
+  const next = toggle(f.area, area)
   const keepTheme = next !== undefined && f.theme !== undefined && themes[next].includes(f.theme)
   return { ...f, area: next, theme: keepTheme ? f.theme : undefined }
 }
