@@ -1,11 +1,9 @@
-// タブ(スマホは下の帯、パソコンは左の72pxの縦の列)。印(4pxの四角)は押したタブへすべって移る(約0.36秒)。
+// タブ(スマホは下の帯、600px 以上は左の72pxの縦の列)。印(4pxの四角)は押したタブへすべって移る(約0.36秒)。
 import { useLayoutEffect, useRef } from 'react'
 import { motionOK, MOVE_EASE } from '../today/motion'
 import { Icon } from '../ui/Icon'
+import { matches, SIDE } from '../ui/media'
 import { TABS, type Tab } from './tabOrder'
-
-
-const PC_QUERY = '(min-width: 900px)'
 
 type Props = { current: Tab; onPick: (t: Tab) => void; onSettings: () => void }
 
@@ -19,8 +17,8 @@ export function Tabs({ current, onPick, onSettings }: Props) {
       const mark = markRef.current
       const btn = navRef.current?.querySelector<HTMLElement>('.tab.current')
       if (!mark || !btn) return
-      // スマホはアイコンの下、パソコンはアイコンの左
-      const pc = matchMedia(PC_QUERY).matches
+      // スマホはアイコンの下、左の列ではアイコンの左
+      const pc = matches(SIDE)
       const x = btn.offsetLeft + (pc ? 6 : 20)
       const y = btn.offsetTop + (pc ? 20 : 36)
       mark.style.transition = animate && motionOK() ? `transform 360ms ${MOVE_EASE}` : 'none'

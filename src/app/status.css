@@ -74,10 +74,14 @@ body {
   position: absolute;
   inset: -8px -8px;
 }
-@media (min-width: 900px) {
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   .band {
     left: 72px;
   }
+}
+/* 長い文の続きは2列の幅のときだけ。値は src/ui/media.ts の COLS と同じ */
+@media (min-width: 900px) {
   .band-pc {
     display: inline;
   }
@@ -187,7 +191,8 @@ body {
   width: 1px;
   background: var(--line);
 }
-@media (min-width: 900px) {
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   .opening-cover::before {
     left: 20px;
   }

@@ -222,13 +222,10 @@
   color: var(--sub);
 }
 
-/* ---- パソコン ---- */
-/* ---- パソコン ---- */
-@media (min-width: 900px) {
+/* ---- 600px 以上(左のタブの列)。値は src/ui/media.ts の SIDE と同じ ---- */
+/* 600〜899px: 大きい日付と曜日は横に並べ(間20px、両端に分けない)、1週間の日付はその下に幅340pxで左にそろえる */
+@media (min-width: 600px) {
   .today-header {
-    flex-direction: row;
-    align-items: flex-end;
-    gap: 32px;
     padding: 44px 40px 22px;
   }
   .date-row {
@@ -237,13 +234,23 @@
   }
   .week-strip {
     width: 340px;
-    margin-left: auto;
   }
   .mini {
     left: 72px;
   }
   .mini div {
     padding-left: 40px;
+  }
+}
+/* ---- 900px 以上(2列)。値は src/ui/media.ts の COLS と同じ。1週間の日付は日付の右の端に ---- */
+@media (min-width: 900px) {
+  .today-header {
+    flex-direction: row;
+    align-items: flex-end;
+    gap: 32px;
+  }
+  .week-strip {
+    margin-left: auto;
   }
 }
 
@@ -285,8 +292,8 @@
   left: 0;
   top: 0;
 }
-/* スマホの曜日は右にそろっているので、抜けていく前の単語も右にそろえる */
-@media (max-width: 899px) {
+/* スマホの曜日は右にそろっているので、抜けていく前の単語も右にそろえる(600px 未満。src/ui/media.ts の SIDE の手前) */
+@media (max-width: 599px) {
   .weekday-name .roll-old {
     left: auto;
     right: 0;

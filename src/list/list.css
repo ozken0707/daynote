@@ -239,8 +239,8 @@
 }
 
 
-/* ---- パソコン ---- */
-@media (min-width: 900px) {
+/* ---- 600px 以上(左のタブの列)。値は src/ui/media.ts の SIDE と同じ ---- */
+@media (min-width: 600px) {
   .small-header {
     padding: 44px 40px 22px;
   }
@@ -279,10 +279,25 @@
   .screen-main {
     margin-left: 72px;
   }
+  /* 600〜899px: 中身は1列(並ぶ順はスマホと同じ)。左右40px、中身の幅は最大600pxで左に寄せる。
+     下は + (下から40px、高さ56px)の上に最後の行が出るだけあける */
+  .cols {
+    max-width: calc(600px + 2 * 40px);
+    padding: 4px 40px calc(40px + 56px + 16px);
+  }
+  .add-button {
+    right: 40px;
+    bottom: 40px;
+  }
+}
+
+/* ---- 900px 以上(2列)。値は src/ui/media.ts の COLS と同じ ---- */
+@media (min-width: 900px) {
   .cols {
     display: flex;
     align-items: flex-start;
     gap: 56px;
+    max-width: none;
     padding: 4px 40px 48px;
   }
   .col {
@@ -293,14 +308,10 @@
   .col-right > .section:first-child {
     padding-top: 4px;
   }
-  .add-button {
-    right: 40px;
-    bottom: 40px;
-  }
 }
 
-/* パソコンでアイコンにカーソルを0.5秒置くと英語の名前が出る(動きは付けない) */
-@media (hover: hover) and (min-width: 900px) {
+/* マウスで使うとき、アイコンにカーソルを0.5秒置くと英語の名前が出る(動きは付けない)。値は src/ui/media.ts の MOUSE と同じ */
+@media (hover: hover) and (pointer: fine) {
   /* 名前を出す所(.tab は relative、+ は fixed)にはもう位置の決まりがあるので、ここでは変えない */
   [data-tip]::before {
     content: attr(data-tip);
@@ -390,6 +401,7 @@
 .reorder-grip {
   display: none;
 }
+/* 値は src/ui/media.ts の MOUSE と同じ */
 @media (hover: hover) and (pointer: fine) {
   .reorder-grip {
     position: absolute;

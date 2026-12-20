@@ -27,7 +27,8 @@ html .band {
   padding-left: calc(16px + var(--safe-l));
   padding-right: calc(16px + var(--safe-r));
 }
-@media (min-width: 900px) {
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   /* 左のタブの列は、切り欠きの分だけ太くして中身は72pxのまま */
   html .tabs {
     width: calc(72px + var(--safe-l));

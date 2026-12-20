@@ -90,6 +90,7 @@
   white-space: nowrap;
 }
 
+/* 値は src/ui/media.ts の COLS と同じ */
 @media (min-width: 900px) {
   .col-right > .period:first-child {
     padding-top: 4px;

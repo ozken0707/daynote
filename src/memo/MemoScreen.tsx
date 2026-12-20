@@ -1,6 +1,7 @@
 // メモ画面(Figma「メモ画面 決定版」、決まりは仕様書「メモ画面」)。
 // 一番上に入力欄(1行目が題名)。一覧は新しい順で日付で区切り、全文を出す。パソコンは3列。
 // メモを押すと開いて、題名と本文を直す・消す(MemoSheet)。
+import { COLS, matches, SIDE } from '../ui/media'
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
@@ -22,7 +23,6 @@ import { groupMemos, memoBody, packColumns, splitMemo } from './build'
 import { Markdown } from './Markdown'
 import './memo.css'
 
-const PC_QUERY = '(min-width: 900px)'
 const DELETE_TEXT = 'メモを消しました'
 
 type Props = {
@@ -145,11 +145,12 @@ function MemoColumns({ memos, columns, onOpen }: { memos: Memo[]; columns: numbe
 function useColumnCount() {
   return useSyncExternalStore(
     (cb) => {
-      const q = matchMedia(PC_QUERY)
-      q.addEventListener('change', cb)
-      return () => q.removeEventListener('change', cb)
+      const qs = [matchMedia(COLS), matchMedia(SIDE)]
+      qs.forEach((q) => q.addEventListener('change', cb))
+      return () => qs.forEach((q) => q.removeEventListener('change', cb))
     },
-    () => (matchMedia(PC_QUERY).matches ? 3 : 1),
+    // 900px 以上は3列、600〜899px は2列、スマホは1列
+    () => (matches(COLS) ? 3 : matches(SIDE) ? 2 : 1),
   )
 }
 
@@ -206,8 +207,8 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          // Enter は改行。パソコンは ⌘/Ctrl+Enter でも送れる(変換を確定する Enter では送らない)
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && matchMedia(PC_QUERY).matches) {
+          // Enter は改行。⌘/Ctrl+Enter は幅に関係なくいつでも送れる(変換を確定する Enter では送らない)
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
             e.preventDefault()
             send()
           }

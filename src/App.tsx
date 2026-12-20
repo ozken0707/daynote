@@ -1,5 +1,6 @@
 // 画面の外枠: 方眼・方眼が光る所・タブを持ち、今日・すべて・メモの画面を入れ替える。#sync で同期を確かめる仮の画面を開く。
 // 一番下の settings は、どの画面の上にも設定シート(半分)を開く。
+import { matches, SIDE } from './ui/media'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import AllScreen from './all/AllScreen'
 import MemoScreen from './memo/MemoScreen'
@@ -20,7 +21,6 @@ import TodayScreen from './today/TodayScreen'
 // 安全域はほかの決まりより後に読む
 import './app/safe-area.css'
 
-const PC_QUERY = '(min-width: 900px)'
 
 export default function App() {
   return location.hash === '#sync' ? <SyncTest /> : <Shell />
@@ -87,7 +87,7 @@ function Shell() {
     const page = pageRef.current
     if (!page || !motionOK()) return
     const dir = Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))
-    slidesRef.current = slideTabs(page, ghost, dir, matchMedia(PC_QUERY).matches)
+    slidesRef.current = slideTabs(page, ghost, dir, matches(SIDE))
   }, [tab])
 
   const pick = (t: Tab) => {

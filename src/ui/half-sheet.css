@@ -46,8 +46,8 @@
   border-radius: 2px;
   background: var(--line);
 }
-/* パソコン: 真ん中の小窓(幅400、角14px、まわりに線)。つまみは出さない */
-@media (min-width: 900px) {
+/* 600px 以上: 真ん中の小窓(幅400、角14px、まわりに線)。つまみは出さない。値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   .half {
     left: 50%;
     top: 50%;

@@ -1,5 +1,6 @@
 // 趣味の時間のシート(Figma「趣味の時間・設定・ログイン 決定版」の趣味の時間)。画面の半分、パソコンは真ん中の小窓。
 // 今週の合計と目標・その日の分と取り消し・分の入力と ↑・edit hobby を置く。
+import { matches, MOUSE } from '../ui/media'
 import { useState } from 'react'
 import type { DateStr } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
@@ -24,7 +25,6 @@ type Props = {
   onEdit: (id: string) => void
 }
 
-const PC_QUERY = '(min-width: 900px)'
 
 export function HobbySheet({ row, engine, date, today, onClose, onAdd, onEdit }: Props) {
   // 閉じる間も中身を出しておく
@@ -103,7 +103,7 @@ function Body({ row, engine, date, today, onClose, onAdd, onEdit }: Omit<Props, 
           enterKeyHint="send"
           aria-label="minutes"
           placeholder="分"
-          autoFocus={matchMedia(PC_QUERY).matches}
+          autoFocus={matches(MOUSE)}
           value={text}
           onChange={(e) => setText(e.target.value.replace(/[^\d]/g, '').slice(0, 4))}
           onKeyDown={(e) => {

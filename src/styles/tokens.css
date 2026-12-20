@@ -99,7 +99,8 @@ button {
   background-size: var(--grid-size) var(--grid-size);
 }
 
-@media (min-width: 900px) {
+/* 左のタブの列の形では上の余白を足さない。値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   :root {
     --top-extra: 0px;
   }

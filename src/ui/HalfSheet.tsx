@@ -1,5 +1,6 @@
 // 半分のシート(趣味の時間・設定)。後ろを少し暗くし、外を押すか上のつまみを下へ引くと閉じる。
 // パソコンは真ん中の小窓。動きはスマホと同じく下から上がる(約0.32秒)、閉じるときは下へ下りる(約0.24秒)。
+import { matches, SIDE } from './media'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
@@ -16,9 +17,8 @@ type Props = {
   children: ReactNode
 }
 
-const PC_QUERY = '(min-width: 900px)'
-/** スマホは自分の高さ分、パソコンの小窓は画面の下まで */
-const away = () => (matchMedia(PC_QUERY).matches ? 'translateY(100vh)' : 'translateY(100%)')
+/** スマホは自分の高さ分、広い画面(600px 以上)の小窓は画面の下まで */
+const away = () => (matches(SIDE) ? 'translateY(100vh)' : 'translateY(100%)')
 
 export function HalfSheet({ open, onRequestClose, label, children }: Props) {
   const [mounted, setMounted] = useState(open)

@@ -1,4 +1,4 @@
-/* 全画面のシート。スマホは画面いっぱい、パソコンは真ん中の600pxの縦長(左右に線) */
+/* 全画面のシート。スマホは画面いっぱい、600px より広い画面は真ん中の600pxの縦長(左右に線) */
 .sheet {
   position: fixed;
   inset: 0;
@@ -13,7 +13,8 @@
   max-width: 600px;
   background: var(--bg);
 }
-@media (min-width: 900px) {
+/* 600px ちょうどでは線は画面の外になる。値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   .sheet-column {
     box-shadow:
       -1px 0 0 var(--line),

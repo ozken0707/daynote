@@ -153,7 +153,8 @@
   border-top: 1px solid var(--line);
 }
 
-@media (min-width: 900px) {
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
   .memo-list {
     padding: 0 40px 48px;
   }
@@ -169,12 +170,17 @@
   cursor: pointer;
 }
 
-/* パソコンの列。スマホは1列なのでそのまま縦に並ぶ */
-@media (min-width: 900px) {
+/* 列。スマホは1列なのでそのまま縦に並ぶ。600〜899px は2列、900px 以上は3列(src/ui/media.ts の SIDE・COLS と同じ値) */
+@media (min-width: 600px) {
   .memo-cols {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 32px;
     align-items: start;
+  }
+}
+@media (min-width: 900px) {
+  .memo-cols {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
