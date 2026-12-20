@@ -47,13 +47,13 @@ export function sectionOf(t: Task, c: Ctx): TaskSection | undefined {
 }
 
 /**
- * essential に出るもの(親子のまとまりは親)のうち、essential でやる日が今日のものは do today にも出す。
+ * essential に置かれたタスク(親が essential のまとまりの中の子も)のうち、やる日が今日のものは1件ずつ do today にも出す。
  * overdue・deadline に出るものは二重に出さない。写しの行は名前(key)に ~copy を付けて分ける
  */
 const copyToDoToday =
   (today: DateStr) =>
-  (head: Task, section: TaskSection): TaskSection | undefined =>
-    section === 'essential' && head.priority === 'essential' && head.do === today ? 'do today' : undefined
+  (t: Task, section: TaskSection): TaskSection | undefined =>
+    section === 'essential' && t.do === today ? 'do today' : undefined
 
 // ---- 表示用の形 ----
 
@@ -196,7 +196,7 @@ function placeTasks<S extends TaskSection | DaySection>(
   extraKid: (t: Task) => Entry<S> | undefined,
   rowOf: (t: Task, done: boolean, c: Ctx) => TaskRow,
   rank: Rank,
-  copyTo: (head: Task, section: S) => S | undefined = () => undefined,
+  copyTo: (t: Task, section: S) => S | undefined = () => undefined,
 ): { name: S; rows: TaskRow[] }[] {
   const byId = new Map(entries.map((e) => [e.t.id, e]))
   const kidsOf = new Map<string, Entry<S>[]>()
@@ -238,12 +238,13 @@ function placeTasks<S extends TaskSection | DaySection>(
     const counted = open.some((x) => x.section) ? open : group
     const section = kids.length ? order[Math.min(...counted.map((x) => idx(x.section)))] : e.section
     buckets.get(section)!.push(bucketOf(e, kids, section))
-    // 写し(essential でやる日が今日のものを do today にも)。行の名前を分ける
-    const also = copyTo(e.t, section)
-    if (also) {
-      const b = bucketOf(e, kids, also)
-      buckets.get(also)!.push({ ...b, rows: b.rows.map((r) => ({ ...r, key: copyKey(r.key) })) })
-    }
+    // 写し(essential でやる日が今日のものを do today にも)。1件ずつ決め、行の名前を分ける。
+    // 親も写すときは、写す子を親の下に字下げしてまとめる。子だけ写すときは1行ずつ(2行目に親の名前)
+    const copy = (b: Bucket): Bucket => ({ ...b, rows: b.rows.map((r) => ({ ...r, key: copyKey(r.key) })) })
+    const headTo = copyTo(e.t, section)
+    const kidCopies = kids.filter((k) => copyTo(k.t, section))
+    if (headTo) buckets.get(headTo)!.push(copy(bucketOf(e, kidCopies, headTo)))
+    else for (const k of kidCopies) buckets.get(copyTo(k.t, section)!)!.push(copy(bucketOf(k, [], copyTo(k.t, section)!)))
   }
   return order.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
 }

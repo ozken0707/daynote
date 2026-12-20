@@ -33,7 +33,7 @@ describe('essential でやる日が今日のものは do today にも出す', ()
     expect(taskIdOfKey(copy.key)).toBe(e.id)
   })
 
-  it('二重に出すのは essential だけ。overdue・deadline に出るもの、やる日が今日でないものは1回だけ', () => {
+  it('二重に出すのは essential に置かれたものだけ。overdue・deadline に出るもの、やる日が今日でないものは1回だけ', () => {
     const noDo = task({ title: 'noDo', priority: 'essential' })
     const other = task({ title: 'other', priority: 'essential', do: '2026-12-16' })
     const past = task({ title: 'past', priority: 'essential', do: '2026-12-14' })
@@ -69,18 +69,43 @@ describe('essential でやる日が今日のものは do today にも出す', ()
     expect(titles(rowsIn(today(tasks, order), 'do today'))).toEqual(['D', 'E'])
   })
 
-  it('親子のまとまり: 親が essential でやる日が今日なら、まとまりごと do today にも出す(子の名前も分ける)', () => {
+  it('親子のまとまり: 1件ずつ決める。親だけやる日が今日なら親だけ写す', () => {
     const p = task({ title: 'P', priority: 'essential', do: TODAY })
     const k1 = task({ title: 'k1', priority: 'essential', parent: p.id })
     const k2 = task({ title: 'k2', priority: 'essential', parent: p.id })
     const v = today([p, k1, k2])
     expect(titles(rowsIn(v, 'essential'))).toEqual(['P', 'k1', 'k2'])
     const copies = rowsIn(v, 'do today')
-    expect(titles(copies)).toEqual(['P', 'k1', 'k2'])
+    expect(titles(copies)).toEqual(['P'])
+    expect(copies[0].key).toBe(copyKey(`task:${p.id}`))
+  })
+
+  it('子だけやる日が今日なら子だけ写し、2行目に親の名前(親が essential のまとまりの中の子も対象)', () => {
+    const p = task({ title: 'P', priority: 'essential' })
+    const k1 = task({ title: 'k1', parent: p.id, do: TODAY })
+    const k2 = task({ title: 'k2', parent: p.id })
+    const d = task({ title: 'D', do: TODAY })
+    const v = today([p, k1, k2, d])
+    expect(titles(rowsIn(v, 'essential'))).toEqual(['P', 'k1', 'k2'])
+    const copies = rowsIn(v, 'do today')
+    expect(titles(copies)).toEqual(['k1', 'D'])
+    expect(copies[0]).toMatchObject({ key: copyKey(`task:${k1.id}`), sub: 'P', range: `do today|${TODAY}` })
+    expect(copies[0].child).toBeFalsy()
+  })
+
+  it('親も子もやる日が今日なら両方写し、子は親の下に字下げしてまとめる(写さない子は出さない)', () => {
+    const p = task({ title: 'P', priority: 'essential', do: TODAY })
+    const k1 = task({ title: 'k1', parent: p.id, do: TODAY })
+    const k2 = task({ title: 'k2', parent: p.id })
+    const k3 = task({ title: 'k3', parent: p.id, do: TODAY })
+    const v = today([p, k1, k2, k3])
+    const copies = rowsIn(v, 'do today')
+    expect(titles(copies)).toEqual(['P', 'k1', 'k3'])
     expect(copies.map((r) => r.child ?? false)).toEqual([false, true, true])
+    expect(copies[1].sub).toBeUndefined()
     const keys = [...rowsIn(v, 'essential'), ...copies].map((r) => r.key)
-    expect(new Set(keys).size).toBe(6)
-    expect(copies[1].range).toBe(`kids:${p.id}|9999-99-99`)
+    expect(new Set(keys).size).toBe(keys.length)
+    expect(copies[1].range).toBe(`kids:${p.id}|${TODAY}`)
   })
 
   it('ほかの日の一覧は今のまま(写しは出さない)', () => {
