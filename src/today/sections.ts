@@ -57,7 +57,8 @@ const copyToDoToday =
 
 // ---- 表示用の形 ----
 
-export type RowDate = { main: string; extra?: string; warn: boolean }
+/** 行の右の日付。doAt: やる日の段(その段の前に小さく薄い do を付ける)。締切には語を付けない */
+export type RowDate = { main: string; extra?: string; warn: boolean; doAt?: 'main' | 'extra' }
 
 export type TaskRow = {
   key: string
@@ -129,20 +130,47 @@ export function daysBetween(a: DateStr, b: DateStr) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86400_000)
 }
 
-/** 行の右の日付 */
-export function rowDate(t: Task, c: Ctx): RowDate | undefined {
+/** 締切・やる日の日の書き方。本当の今日(朝4時の決まり)なら today、明日なら tomorrow、ほかは 12/5 */
+export function dayWord(date: DateStr, today: DateStr): string {
+  if (date === today) return 'today'
+  if (date === addDays(today, 1)) return 'tomorrow'
+  return md(date)
+}
+
+/**
+ * 行の右の締切の字。today・tomorrow は締切が入る日(朝4時の決まり)で数え、時刻はそのあとに時計どおり(today 23:59)。
+ * 12/21 00:00 は今日の夜なら today 24:00、12/16 00:01 も 12/15 なら today 00:01。
+ * ほかの日は今どおり日付だけ(0時ちょうどは前の日の日付)
+ */
+export function dueText(t: Pick<Task, 'due' | 'due_time'>, today: DateStr): string | undefined {
   const shown = dueShown(t)
-  if (shown) {
+  if (!shown) return undefined
+  const day = deadlineDate(t)!
+  const word = dayWord(day, today)
+  if (word === md(day)) return md(shown.date)
+  return shown.time ? `${word} ${shown.time}` : word
+}
+
+/**
+ * 今日画面・ほかの日の一覧の行の右の日付。real は本当の今日(ほかの日を見ているときも today・tomorrow はここから数える)。
+ * essential: 締切とやる日の両方があれば、すべて画面と同じ2段(上が締切、下が do)。やる日が今日でも do today と出す。
+ * do today: やる日の段は出さない(締切があれば締切だけ)。ほかは締切があれば締切、無ければ見ている日でないやる日
+ */
+export function rowDate(t: Task, c: Ctx, real: DateStr, section?: string): RowDate | undefined {
+  const due = dueText(t, real)
+  const doText = t.do ? dayWord(t.do, real) : undefined
+  if (due) {
     const day = deadlineDate(t)!
     const over = isOverdue(t, c.at)
-    if (day === c.today) return { main: shown.time ?? md(shown.date), warn: true }
+    if (section === 'essential' && doText) return { main: due, extra: doText, doAt: 'extra', warn: day === c.today || over }
+    if (day === c.today) return { main: due, warn: true }
     if (over) {
       const late = daysBetween(day, logicalDate(c.at))
-      return { main: md(shown.date), extra: late > 0 ? `+${late}d` : undefined, warn: true }
+      return { main: due, extra: late > 0 ? `+${late}d` : undefined, warn: true }
     }
-    return { main: md(shown.date), warn: false }
+    return { main: due, warn: false }
   }
-  if (t.do && t.do !== c.today) return { main: md(t.do), warn: false }
+  if (doText && section !== 'do today' && (section === 'essential' || t.do !== c.today)) return { main: doText, doAt: 'main', warn: false }
   return undefined
 }
 
@@ -194,7 +222,7 @@ function placeTasks<S extends TaskSection | DaySection>(
   entries: Entry<S>[],
   all: Task[],
   extraKid: (t: Task) => Entry<S> | undefined,
-  rowOf: (t: Task, done: boolean, c: Ctx) => TaskRow,
+  rowOf: (t: Task, done: boolean, c: Ctx, section: S) => TaskRow,
   rank: Rank,
   copyTo: (t: Task, section: S) => S | undefined = () => undefined,
 ): { name: S; rows: TaskRow[] }[] {
@@ -211,12 +239,12 @@ function placeTasks<S extends TaskSection | DaySection>(
   const bucketOf = (e: Entry<S>, kids: Entry<S>[], section: S): Bucket => {
     if (!kids.length) {
       const range = e.done ? undefined : `${section}|${dayKey(e.t, section)}`
-      return { rows: [rowOf(e.t, e.done, e.ctx)], sort: sortKey(e.t, e.done, section, rank), range }
+      return { rows: [rowOf(e.t, e.done, e.ctx, section)], sort: sortKey(e.t, e.done, section, rank), range }
     }
     const open = [e, ...kids].filter((x) => !x.done)
     const kidItems = kids
       .map((k) => ({
-        row: { ...rowOf(k.t, k.done, k.ctx), sub: undefined, child: true } as TaskRow,
+        row: { ...rowOf(k.t, k.done, k.ctx, section), sub: undefined, child: true } as TaskRow,
         sort: sortKey(k.t, k.done, section, rank),
         range: k.done ? undefined : `kids:${e.t.id}|${dayKey(k.t, section)}`,
       }))
@@ -225,7 +253,7 @@ function placeTasks<S extends TaskSection | DaySection>(
     const first = open.map((x) => dayKey(x.t, section)).sort()[0]
     const sort = first !== undefined ? `0${first}${rank(e.t)}` : sortKey(e.t, true, section, rank)
     const range = first !== undefined ? `${section}|${first}` : undefined
-    return { rows: [rowOf(e.t, e.done, e.ctx), ...kidItems.map((k) => k.row)], sort, range }
+    return { rows: [rowOf(e.t, e.done, e.ctx, section), ...kidItems.map((k) => k.row)], sort, range }
   }
   for (const e of entries) {
     if (!e.section) continue
@@ -298,7 +326,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const isToday = date === today
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
   const rank = taskRank(input.taskOrder)
-  const taskRow = (t: Task, done: boolean, c: Ctx): TaskRow => ({
+  const taskRow = (t: Task, done: boolean, c: Ctx, section: string): TaskRow => ({
     key: `task:${t.id}`,
     kind: 'task',
     id: t.id,
@@ -306,7 +334,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     sub: subOf(t, byId),
     done,
     checkable: true,
-    date: rowDate(t, c),
+    date: rowDate(t, c, today, section),
   })
 
   let tasks: TodayView['tasks']

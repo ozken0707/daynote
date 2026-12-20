@@ -88,8 +88,16 @@ export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
       </div>
       {row.date && (
         <div className={`row-date${row.date.warn ? ' warn' : ''}`}>
-          <p className="row-date-main">{row.date.main}</p>
-          {row.date.extra && <p className="row-date-extra">{row.date.extra}</p>}
+          <p className="row-date-main">
+            {row.date.doAt === 'main' && <span className="row-date-do">do</span>}
+            {row.date.main}
+          </p>
+          {row.date.extra && (
+            <p className="row-date-extra">
+              {row.date.doAt === 'extra' && <span className="row-date-do">do</span>}
+              {row.date.extra}
+            </p>
+          )}
         </div>
       )}
     </div>

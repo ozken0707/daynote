@@ -163,6 +163,16 @@
   line-height: 13px;
   letter-spacing: 0.2px;
 }
+/* やる日の前の do(小さく薄く。締切の橙にも染めない) */
+.row-date-do {
+  margin-right: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--faint);
+}
+.row-date-extra .row-date-do {
+  font-size: 9px;
+}
 .row.done {
   opacity: 0.55;
 }

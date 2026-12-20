@@ -1,9 +1,9 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
-import { deadlineDate, dueShown, isOverdue, logicalDate, parseDateTime } from '../model/dates'
+import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/dates'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, hours, markRanges, md, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, dayWord, dueText, hours, markRanges, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -47,18 +47,17 @@ function visible(t: Task, today: DateStr) {
 }
 
 /**
- * 行の右の2段。上=期限、下=やる日(do 12/16)。下はいつもやる日。
- * 期限を過ぎた・今日までのときは上の期限を橙にするだけ(過ぎた日数は出さない)。今日までで時刻があれば期限の横に時刻を出す
+ * 行の右の2段。上=期限、下=やる日(前に小さく do)。下はいつもやる日。
+ * 期限を過ぎた・今日までのときは上の期限を橙にするだけ(過ぎた日数は出さない)。
+ * 今日・明日は日付の代わりに today・tomorrow と出し、時刻はそのあと(dueText)
  */
 export function allRowDate(t: Task, now: Date): RowDate | undefined {
   const today = logicalDate(now)
-  const doText = t.do ? `do ${md(t.do)}` : undefined
-  const shown = dueShown(t)
-  if (!shown) return doText ? { main: '\u00a0', extra: doText, warn: false } : undefined
-  const day = deadlineDate(t)!
-  const isToday = day === today
-  const main = isToday && shown.time ? `${md(shown.date)} ${shown.time}` : md(shown.date)
-  return { main, extra: doText, warn: isToday || isOverdue(t, now) }
+  const doText = t.do ? dayWord(t.do, today) : undefined
+  const due = dueText(t, today)
+  if (!due) return doText ? { main: '\u00a0', extra: doText, doAt: 'extra', warn: false } : undefined
+  const isToday = deadlineDate(t) === today
+  return { main: due, extra: doText, doAt: doText ? 'extra' : undefined, warn: isToday || isOverdue(t, now) }
 }
 
 function rowOf(t: Task, now: Date, sub: string | undefined): TaskRow {

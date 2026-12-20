@@ -29,7 +29,10 @@ describe('essential でやる日が今日のものは do today にも出す', ()
     const copy = rowsIn(v, 'do today')[0]
     expect(copy.key).toBe(copyKey(orig.key))
     expect(copy.key).not.toBe(orig.key)
-    expect({ ...copy, key: orig.key, range: orig.range }).toEqual(orig)
+    // 中身は同じ。右の日付だけ見出しの決まり(essential は do today、do today の中では do を出さない)
+    expect({ ...copy, key: orig.key, range: orig.range, date: orig.date }).toEqual(orig)
+    expect(orig.date).toEqual({ main: 'today', doAt: 'main', warn: false })
+    expect(copy.date).toBeUndefined()
     expect(taskIdOfKey(copy.key)).toBe(e.id)
   })
 

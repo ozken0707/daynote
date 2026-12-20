@@ -78,7 +78,7 @@ describe('行の中身', () => {
       ['c', '親', false],
     ])
   })
-  it('右の日付: 期限切れは日付と +日数(橙)、今日の締切は時刻(橙)、過ぎたやる日は日付', () => {
+  it('右の日付: 期限切れは日付と +日数(橙)、今日の締切は today と時刻(橙)、過ぎたやる日は do と日付', () => {
     const v = view({
       tasks: [
         task({ title: 'o', due: '2026-12-12' }),
@@ -90,9 +90,9 @@ describe('行の中身', () => {
     const dates = Object.fromEntries(v.tasks.flatMap((s) => s.rows).map((r) => [r.title, r.date]))
     expect(dates).toEqual({
       o: { main: '12/12', extra: '+3d', warn: true },
-      d: { main: '23:59', warn: true },
-      d2: { main: '12/15', warn: true },
-      c: { main: '12/14', warn: false },
+      d: { main: 'today 23:59', warn: true },
+      d2: { main: 'today', warn: true },
+      c: { main: '12/14', doAt: 'main', warn: false },
     })
   })
   it('月の日付は 0 を付けない', () => {
@@ -451,17 +451,18 @@ describe('親が出ているときの子', () => {
 
 describe('夜中0時ちょうどの締切', () => {
   const dateOf = (t: Task, now = NOW) => view({ now, tasks: [t] }).tasks.flatMap((s) => s.rows)[0].date
-  it('今日の締切なら 24:00、ほかの日は前の日の日付で出す(ファイルはそのまま)', () => {
+  it('今日の締切なら today 24:00、ほかの日は前の日の日付で出す(ファイルはそのまま)', () => {
     const t = task({ due: '2026-12-16', due_time: '00:00' })
-    expect(dateOf(t)).toEqual({ main: '24:00', warn: true })
+    expect(dateOf(t)).toEqual({ main: 'today 24:00', warn: true })
     expect(t.due).toBe('2026-12-16')
     expect(t.due_time).toBe('00:00')
     const later = buildDay({ now: NOW, tasks: [task({ due: '2026-12-18', due_time: '00:00' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
-    expect(later.tasks[0].rows[0].date).toEqual({ main: '24:00', warn: true })
+    // ほかの日を見ていても、today・tomorrow は本当の今日(12/15)から数える
+    expect(later.tasks[0].rows[0].date).toEqual({ main: '12/17', warn: true })
     expect(dateOf(task({ due: '2026-12-13', due_time: '00:00' }))).toEqual({ main: '12/12', extra: '+3d', warn: true })
   })
   it('00:01 と日付だけは時計どおり', () => {
-    expect(dateOf(task({ due: '2026-12-16', due_time: '00:01' }))).toEqual({ main: '00:01', warn: true })
-    expect(dateOf(task({ due: '2026-12-16', priority: 'essential' }))).toEqual({ main: '12/16', warn: false })
+    expect(dateOf(task({ due: '2026-12-16', due_time: '00:01' }))).toEqual({ main: 'today 00:01', warn: true })
+    expect(dateOf(task({ due: '2026-12-16', priority: 'essential' }))).toEqual({ main: 'tomorrow', warn: false })
   })
 })
