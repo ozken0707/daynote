@@ -17,7 +17,7 @@ import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn } from '../ui/motion'
-import { applyForm, childrenOf, formFromTask, hasErrors, sameForm, subtaskFields, taskErrors } from './form'
+import { applyForm, childrenOf, formFromTask, hasErrors, kidBase, sameForm, subtaskFields, taskErrors } from './form'
 import { SubtaskSheet } from './SubtaskSheet'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { useDiscardGuard } from '../ui/discardGuard'
@@ -200,7 +200,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
         {isSub ? kindAllowed(kindArea) && <KindLine form={form} setForm={setForm} /> : <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />}
         <MemoLine form={form} setForm={setForm} />
 
-        {!isSub && <Subtasks engine={engine} today={today} kids={kids} parent={task} form={form} onGo={onGo} />}
+        {!isSub && <Subtasks engine={engine} today={today} kids={kids} parent={task} onGo={onGo} />}
       </div>
 
       <SheetFoot onSave={onSave}>
@@ -232,12 +232,10 @@ type SubtasksProps = {
   today: DateStr
   kids: Task[]
   parent: Task
-  /** 子は、シートで今選んでいるエリア・テーマ・時期を引き継ぐ */
-  form: TaskForm
   onGo: (id: string) => void
 }
 
-function Subtasks({ engine, today, kids, parent, form, onGo }: SubtasksProps) {
+function Subtasks({ engine, today, kids, parent, onGo }: SubtasksProps) {
   const [title, setTitle] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   /** 足した子の id と、落ちてくるまでの待ち */
@@ -270,7 +268,7 @@ function Subtasks({ engine, today, kids, parent, form, onGo }: SubtasksProps) {
     dropKey.current = { id, delay }
     setTitle('')
     // 端末に書き終えたら次を足せる(送るのは待たない)
-    addSubtask(engine, { id: parent.id, priority: form.priority, area: form.area, theme: form.theme }, t, now, id, fields)
+    addSubtask(engine, kidBase(parent), t, now, id, fields)
       .finally(() => {
         sending.current = false
       })
@@ -321,8 +319,8 @@ function Subtasks({ engine, today, kids, parent, form, onGo }: SubtasksProps) {
       <SubtaskSheet
         open={detailOpen}
         title={title}
-        parentTitle={form.title.trim() || parent.title}
-        parentArea={form.area}
+        parentTitle={parent.title}
+        parentArea={parent.area}
         today={today}
         onCancel={(t) => {
           setTitle(t)
@@ -330,7 +328,7 @@ function Subtasks({ engine, today, kids, parent, form, onGo }: SubtasksProps) {
         }}
         onSave={(f) => {
           setDetailOpen(false)
-          add(f.title.trim(), subtaskFields(f, form.area), SHEET_CLOSE_MS)
+          add(f.title.trim(), subtaskFields(f, parent.area), SHEET_CLOSE_MS)
         }}
       />
     </Line>

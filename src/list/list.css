@@ -170,9 +170,6 @@
   font-size: 10px;
   color: var(--faint);
 }
-.row-date-extra .row-date-do {
-  font-size: 9px;
-}
 .row.done {
   opacity: 0.55;
 }

@@ -19,7 +19,7 @@ type Props = {
   /** 開いたときの題名(子タスクの欄に打っていた文字) */
   title: string
   parentTitle: string
-  /** 親のエリア(詳細シートで今選んでいるもの)。kind の行はこれが university・study のときだけ */
+  /** 親の保存済みのエリア(save していない変更は使わない)。kind の行はこれが university・study のときだけ */
   parentArea?: Area
   today: DateStr
   /** × で閉じた。打っていた題名を返す */

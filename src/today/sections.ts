@@ -154,6 +154,7 @@ export function dueText(t: Pick<Task, 'due' | 'due_time'>, today: DateStr): stri
 /**
  * 今日画面・ほかの日の一覧の行の右の日付。real は本当の今日(ほかの日を見ているときも today・tomorrow はここから数える)。
  * essential: 締切とやる日の両方があれば、すべて画面と同じ2段(上が締切、下が do)。やる日が今日でも do today と出す。
+ *   締切を過ぎていれば締切の横に遅れた日数(+3d)。
  * do today: やる日の段は出さない(締切があれば締切だけ)。ほかは締切があれば締切、無ければ見ている日でないやる日
  */
 export function rowDate(t: Task, c: Ctx, real: DateStr, section?: string): RowDate | undefined {
@@ -162,12 +163,12 @@ export function rowDate(t: Task, c: Ctx, real: DateStr, section?: string): RowDa
   if (due) {
     const day = deadlineDate(t)!
     const over = isOverdue(t, c.at)
-    if (section === 'essential' && doText) return { main: due, extra: doText, doAt: 'extra', warn: day === c.today || over }
+    const late = over ? daysBetween(day, logicalDate(c.at)) : 0
+    const lateText = late > 0 ? `+${late}d` : undefined
+    // essential は overdue に移らないので、2段でも遅れた日数を締切の横に出す(12/12 +3d)
+    if (section === 'essential' && doText) return { main: lateText ? `${due} ${lateText}` : due, extra: doText, doAt: 'extra', warn: day === c.today || over }
     if (day === c.today) return { main: due, warn: true }
-    if (over) {
-      const late = daysBetween(day, logicalDate(c.at))
-      return { main: due, extra: late > 0 ? `+${late}d` : undefined, warn: true }
-    }
+    if (over) return { main: due, extra: lateText, warn: true }
     return { main: due, warn: false }
   }
   if (doText && section !== 'do today' && (section === 'essential' || t.do !== c.today)) return { main: doText, doAt: 'main', warn: false }

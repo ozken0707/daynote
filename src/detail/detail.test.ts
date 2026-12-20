@@ -23,7 +23,7 @@ import {
   tasksOf,
 } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { applyForm, applyRepeatForm, childrenOf, ERROR_TEXT, formFromRepeat, formFromTask, hasErrors, hoursText, repeatErrors, sameForm, subtaskFields, subtaskForm, taskErrors } from './form'
+import { applyForm, applyRepeatForm, childrenOf, ERROR_TEXT, formFromRepeat, formFromTask, hasErrors, hoursText, kidBase, repeatErrors, sameForm, subtaskFields, subtaskForm, taskErrors } from './form'
 import { emptyForm, pickDue } from '../add/form'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
@@ -145,6 +145,20 @@ describe('子タスク', () => {
       body: '',
     })
     expect(c?.id).toBe('c1')
+  })
+
+  it('子に引き継ぐエリア・テーマ・priority は親の保存済みの値(詳細シートで save していない変更は使わない)', async () => {
+    const { e, drive } = await setup()
+    const p = await addTask(e, { title: '親', priority: 'essential', area: 'study', theme: 'TOEIC' }, NOW, 'p')
+    // 詳細シートで area を hobby・priority を someday に変えたが save していない(ファイルの親はそのまま)
+    const unsaved = applyForm(p, { ...formFromTask(p), area: 'hobby', theme: undefined, priority: 'someday' })
+    expect(unsaved.area).toBe('hobby')
+    expect(kidBase(p)).toEqual({ id: 'p', priority: 'essential', area: 'study', theme: 'TOEIC' })
+    await addSubtask(e, kidBase(p), '模試', NOW, 'c1', subtaskFields({ ...subtaskForm('模試'), kind: 'exam' }, p.area))
+    await e.push()
+    expect(parseTask(drive.find('tasks/c1.md')!.text)).toMatchObject({ priority: 'essential', area: 'study', theme: 'TOEIC', kind: 'exam', parent: 'p' })
+    // 親を × で捨てれば、親も子も study のまま(ずれない)
+    expect(tasksOf(e).find((t) => t.id === 'p')).toMatchObject({ area: 'study', priority: 'essential' })
   })
 
   it('子タスクのシート: 最初は全部空(do も今日を入れない)で、題名は子タスクの欄に打っていた文字', () => {

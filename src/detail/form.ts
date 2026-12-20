@@ -132,6 +132,14 @@ export function subtaskFields(f: TaskForm, parentArea: Area | undefined): Pick<T
   return { do: f.do, due: f.due, due_time: f.due ? f.due_time : undefined, kind: kindAllowed(parentArea) ? f.kind : undefined }
 }
 
+/**
+ * 子に引き継ぐもの(エリア・テーマ・priority)。親の保存済みの値で決める(詳細シートで save していない変更は使わない。
+ * 親を × で捨てても子と親がずれないように)。kind の行を出すかどうかも、この area で決める
+ */
+export function kidBase(parent: Task): Pick<Task, 'id' | 'priority' | 'area' | 'theme'> {
+  return { id: parent.id, priority: parent.priority, area: parent.area, theme: parent.theme }
+}
+
 /** 子タスクのシートの最初の中身。全部空(do も今日を入れない)で、題名は子タスクの欄に打っていた文字 */
 export function subtaskForm(title: string): TaskForm {
   return { ...emptyForm(undefined), title }

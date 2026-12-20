@@ -63,9 +63,14 @@ describe('今日画面の essential', () => {
     expect(dateOf(rows, 'b')).toEqual({ main: 'tomorrow', doAt: 'main', warn: false })
     expect(dateOf(rows, 'c')).toBeUndefined()
   })
-  it('期限を過ぎた essential も2段なら締切は橙で、過ぎた日数は出さない(すべて画面と同じ)', () => {
-    const v = today([task({ title: 'a', priority: 'essential', due: '2026-12-12', do: '2026-12-11' })])
-    expect(dateOf(rowsIn(v, 'essential'), 'a')).toEqual({ main: '12/12', extra: '12/11', doAt: 'extra', warn: true })
+  it('期限を過ぎた essential は2段でも締切の横に遅れた日数(+3d、橙)。1段なら今どおり下に +3d', () => {
+    const v = today([task({ title: 'a', priority: 'essential', due: '2026-12-12', do: '2026-12-11' }), task({ title: 'b', priority: 'essential', due: '2026-12-12' })])
+    expect(dateOf(rowsIn(v, 'essential'), 'a')).toEqual({ main: '12/12 +3d', extra: '12/11', doAt: 'extra', warn: true })
+    expect(dateOf(rowsIn(v, 'essential'), 'b')).toEqual({ main: '12/12', extra: '+3d', warn: true })
+  })
+  it('今日の時刻を過ぎただけ(日数は0)なら +0d は出さない', () => {
+    const v = today([task({ title: 'a', priority: 'essential', due: TODAY, due_time: '09:00', do: TODAY })])
+    expect(dateOf(rowsIn(v, 'essential'), 'a')).toEqual({ main: 'today 09:00', extra: 'today', doAt: 'extra', warn: true })
   })
 })
 
