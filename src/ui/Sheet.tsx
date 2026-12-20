@@ -47,7 +47,11 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
     const before = root.style.overflow
     root.style.overflow = 'hidden'
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onRequestClose()
+      if (e.key !== 'Escape') return
+      // シートが重なっているときは、一番上のシートだけ閉じる
+      const sheets = document.querySelectorAll('.sheet')
+      if (sheets[sheets.length - 1] !== ref.current) return
+      onRequestClose()
     }
     addEventListener('keydown', onKey)
     return () => {

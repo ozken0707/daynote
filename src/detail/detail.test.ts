@@ -23,7 +23,8 @@ import {
   tasksOf,
 } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { applyForm, applyRepeatForm, childrenOf, ERROR_TEXT, formFromRepeat, formFromTask, hasErrors, hoursText, repeatErrors, sameForm, taskErrors } from './form'
+import { applyForm, applyRepeatForm, childrenOf, ERROR_TEXT, formFromRepeat, formFromTask, hasErrors, hoursText, repeatErrors, sameForm, subtaskFields, subtaskForm, taskErrors } from './form'
+import { emptyForm, pickDue } from '../add/form'
 
 const NOW = new Date('2026-12-17T12:00:00+09:00')
 const LATER = new Date('2026-12-17T13:00:00+09:00')
@@ -144,6 +145,39 @@ describe('子タスク', () => {
       body: '',
     })
     expect(c?.id).toBe('c1')
+  })
+
+  it('子タスクのシート: 最初は全部空(do も今日を入れない)で、題名は子タスクの欄に打っていた文字', () => {
+    expect(subtaskForm('問2')).toEqual({ ...emptyForm(undefined), title: '問2' })
+    expect(subtaskForm('').do).toBeUndefined()
+    expect(sameForm(subtaskForm('問2'), subtaskForm('問2'))).toBe(true)
+    expect(sameForm(subtaskForm('問2'), { ...subtaskForm('問2'), do: '2026-12-17' })).toBe(false)
+    // 題名が空なら save で理由
+    expect(taskErrors(subtaskForm('  ')).title).toBe(ERROR_TEXT.title)
+  })
+
+  it('子タスクのシート: やる日・締切・時刻・種類を書く。kind は親のエリアが university・study のときだけ', () => {
+    const f = { ...pickDue({ ...subtaskForm('問2'), do: '2026-12-18' }, '2026-12-20'), due_time: '10:30', kind: 'exam' as const }
+    expect(subtaskFields(f, 'university')).toEqual({ do: '2026-12-18', due: '2026-12-20', due_time: '10:30', kind: 'exam' })
+    expect(subtaskFields(f, 'study').kind).toBe('exam')
+    expect(subtaskFields(f, 'hobby').kind).toBeUndefined()
+    expect(subtaskFields(f, undefined).kind).toBeUndefined()
+    // 締切を外したら時刻も書かない
+    expect(subtaskFields({ ...f, due: undefined }, 'university')).toEqual({ do: '2026-12-18', due: undefined, due_time: undefined, kind: 'exam' })
+  })
+
+  it('シートで決めたやる日・締切・時刻・種類を付けて子を作る(エリア・テーマ・priority は親から)', async () => {
+    const { e, drive } = await setup()
+    const p = await addTask(e, { title: '親', priority: 'essential', area: 'study', theme: 'TOEIC' }, NOW, 'p')
+    await addSubtask(e, p, '模試', NOW, 'c1', { do: '2026-12-18', due: '2026-12-20', due_time: '10:30', kind: 'exam' })
+    const h = await addTask(e, { title: '親2', priority: 'soon', area: 'hobby' }, NOW, 'h')
+    await addSubtask(e, h, '子', NOW, 'c2', { due_time: '10:30', kind: 'exam' })
+    await e.push()
+    expect(parseTask(drive.find('tasks/c1.md')!.text)).toMatchObject({ title: '模試', priority: 'essential', area: 'study', theme: 'TOEIC', do: '2026-12-18', due: '2026-12-20', due_time: '10:30', kind: 'exam', parent: 'p' })
+    // 締切が無ければ時刻は書かない。エリアが hobby なら kind は書かない
+    const c2 = parseTask(drive.find('tasks/c2.md')!.text)
+    expect(c2.due_time).toBeUndefined()
+    expect(c2.kind).toBeUndefined()
   })
 
   it('親のやる日・締切・種類を変えても子は変えない。前に写した子の値もそのまま', async () => {

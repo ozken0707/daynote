@@ -17,7 +17,9 @@ import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn } from '../ui/motion'
-import { applyForm, childrenOf, formFromTask, hasErrors, sameForm, taskErrors } from './form'
+import { applyForm, childrenOf, formFromTask, hasErrors, sameForm, subtaskFields, taskErrors } from './form'
+import { SubtaskSheet } from './SubtaskSheet'
+import { SHEET_CLOSE_MS } from '../ui/durations'
 import { useDiscardGuard } from '../ui/discardGuard'
 import { DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
@@ -198,7 +200,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
         {isSub ? kindAllowed(kindArea) && <KindLine form={form} setForm={setForm} /> : <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind />}
         <MemoLine form={form} setForm={setForm} />
 
-        {!isSub && <Subtasks engine={engine} kids={kids} parent={task} form={form} onGo={onGo} />}
+        {!isSub && <Subtasks engine={engine} today={today} kids={kids} parent={task} form={form} onGo={onGo} />}
       </div>
 
       <SheetFoot onSave={onSave}>
@@ -227,6 +229,7 @@ function StatusButton({ status, current, onClick }: { status: 'done' | 'dropped'
 
 type SubtasksProps = {
   engine: SyncEngine
+  today: DateStr
   kids: Task[]
   parent: Task
   /** 子は、シートで今選んでいるエリア・テーマ・時期を引き継ぐ */
@@ -234,10 +237,11 @@ type SubtasksProps = {
   onGo: (id: string) => void
 }
 
-function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
+function Subtasks({ engine, today, kids, parent, form, onGo }: SubtasksProps) {
   const [title, setTitle] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
-  const dropKey = useRef<string | null>(null)
+  /** 足した子の id と、落ちてくるまでの待ち */
+  const dropKey = useRef<{ id: string; delay: number } | null>(null)
   const sending = useRef(false)
   // 子どうしは締切に関係なく長押しで並べ替えられる(全部の画面に効く)。閉じた子は動かさないが、ほかの子はその上下へ動かせる
   const reorder = useReorder()
@@ -246,24 +250,27 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
 
   // 足した子は、シートの中で少し上から落ちて止まる
   useLayoutEffect(() => {
-    const key = dropKey.current
-    if (!key) return
-    const el = listRef.current?.querySelector<HTMLElement>(`[data-key="task:${key}"]`)
+    const drop = dropKey.current
+    if (!drop) return
+    const el = listRef.current?.querySelector<HTMLElement>(`[data-key="task:${drop.id}"]`)
     if (!el) return
     dropKey.current = null
-    dropIn(el, 0)
+    dropIn(el, drop.delay)
   })
 
-  const add = () => {
-    const t = title.trim()
+  // details で開く、やる日・締切・時刻・種類も決めて作るシート
+  const [detailOpen, setDetailOpen] = useState(false)
+
+  /** 子を作る。シートから作ったときは、シートが下りきってから落ちてくる */
+  const add = (t = title.trim(), fields: Parameters<typeof addSubtask>[5] = {}, delay = 0) => {
     if (!t || sending.current) return
     sending.current = true
     const now = new Date()
     const id = makeId(now)
-    dropKey.current = id
+    dropKey.current = { id, delay }
     setTitle('')
     // 端末に書き終えたら次を足せる(送るのは待たない)
-    addSubtask(engine, { id: parent.id, priority: form.priority, area: form.area, theme: form.theme }, t, now, id)
+    addSubtask(engine, { id: parent.id, priority: form.priority, area: form.area, theme: form.theme }, t, now, id, fields)
       .finally(() => {
         sending.current = false
       })
@@ -302,12 +309,30 @@ function Subtasks({ engine, kids, parent, form, onGo }: SubtasksProps) {
             add()
           }}
         />
-        <button className="detail-add-kid-send" aria-label="add subtask" disabled={!title.trim()} onClick={add}>
+        <button className="detail-add-kid-details" aria-label="details" title="details" onClick={() => setDetailOpen(true)}>
+          <Icon name="sliders-horizontal" color="sub" />
+        </button>
+        <button className="detail-add-kid-send" aria-label="add subtask" disabled={!title.trim()} onClick={() => add()}>
           <span className="detail-add-kid-box">
             <Icon name="up" color={title.trim() ? 'onink' : 'faint'} />
           </span>
         </button>
       </div>
+      <SubtaskSheet
+        open={detailOpen}
+        title={title}
+        parentTitle={form.title.trim() || parent.title}
+        parentArea={form.area}
+        today={today}
+        onCancel={(t) => {
+          setTitle(t)
+          setDetailOpen(false)
+        }}
+        onSave={(f) => {
+          setDetailOpen(false)
+          add(f.title.trim(), subtaskFields(f, form.area), SHEET_CLOSE_MS)
+        }}
+      />
     </Line>
   )
 }

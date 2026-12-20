@@ -15,6 +15,7 @@ import xSmall from '../assets/icons/x-small.svg'
 import grip from '../assets/icons/grip.svg'
 import ban from '../assets/icons/ban.svg'
 import cornerDownRight from '../assets/icons/corner-down-right.svg'
+import slidersHorizontal from '../assets/icons/sliders-horizontal.svg'
 import square from '../assets/icons/square.svg'
 import pause from '../assets/icons/pause.svg'
 import trash from '../assets/icons/trash.svg'
@@ -56,6 +57,7 @@ const ICONS = {
   'chevron-right': { src: chevronRight, size: 16 },
   // 詳細シート
   'corner-down-right': { src: cornerDownRight, size: 14 },
+  'sliders-horizontal': { src: slidersHorizontal, size: 15 },
   square: { src: square, size: 14 },
   'chevron-right-small': { src: chevronRightSmall, size: 14 },
   pause: { src: pause, size: 15 },

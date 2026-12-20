@@ -367,6 +367,8 @@ export async function addSubtask(
   title: string,
   now = new Date(),
   id = makeId(now),
+  /** 子タスクのシートで一緒に決めたもの(やる日・締切・時刻・種類)。↑ ですぐ作るときは空 */
+  fields: Pick<Task, 'do' | 'due' | 'due_time' | 'kind'> = {},
 ) {
   if (parent.parent) throw new Error('子タスクには子を付けられません')
   const t = title.trim()
@@ -379,6 +381,11 @@ export async function addSubtask(
     priority: parent.priority,
     area: parent.area,
     theme: parent.theme,
+    do: fields.do,
+    due: fields.due,
+    due_time: fields.due ? fields.due_time : undefined,
+    // kind はエリアが university・study のときだけ
+    kind: kindAllowed(parent.area) ? fields.kind : undefined,
     parent: parent.id,
     created: at,
     updated: at,

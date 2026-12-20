@@ -119,6 +119,14 @@
 .detail-add-kid-input::placeholder {
   color: var(--faint);
 }
+.detail-add-kid-details {
+  width: 36px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -8px;
+}
 .detail-add-kid-send {
   width: 44px;
   height: 44px;

@@ -1,7 +1,7 @@
 // 詳細・編集シートの決まり(仕様書「詳細・編集シート」「タスクの項目」)。画面から切り離して試せるようにする。
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { canSubmit, emptyForm, targetMinutes, toNewRepeat, type TaskForm } from '../add/form'
-import type { Repeat, Task } from '../model/types'
+import type { Area, Repeat, Task } from '../model/types'
 import { kindAllowed } from '../model/kind'
 
 /** 開いたときの中身。追加シートと同じ形を使い、同じ部品で直す */
@@ -127,6 +127,16 @@ export function repeatErrors(f: TaskForm): FormErrors {
 export const hasErrors = (e: FormErrors) => Object.keys(e).length > 0
 
 /** 開いたときから変えたか(変えていれば、× で閉じるときに捨ててよいか聞く) */
+/** 子タスクのシートの中身から、子に書くもの(やる日・締切・時刻・種類)。kind は親のエリアが university・study のときだけ */
+export function subtaskFields(f: TaskForm, parentArea: Area | undefined): Pick<Task, 'do' | 'due' | 'due_time' | 'kind'> {
+  return { do: f.do, due: f.due, due_time: f.due ? f.due_time : undefined, kind: kindAllowed(parentArea) ? f.kind : undefined }
+}
+
+/** 子タスクのシートの最初の中身。全部空(do も今日を入れない)で、題名は子タスクの欄に打っていた文字 */
+export function subtaskForm(title: string): TaskForm {
+  return { ...emptyForm(undefined), title }
+}
+
 export function sameForm(a: TaskForm, b: TaskForm) {
   return JSON.stringify(a) === JSON.stringify(b)
 }
