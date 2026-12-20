@@ -1,4 +1,4 @@
-// 一覧の行を長押しで並べ替える(今日画面・すべて画面の繰り返しとタスク、詳細シートの子)。動きは focus の並べ替えと同じ:
+// 行を並べ替える部品(今日画面・すべて画面の繰り返しとタスク、詳細シートの子、focus 編集シート)。
 // つまんだ行が少し浮き、ほかの行がよけ、離すとその場に収まる。
 // - 長押し(0.45秒)で持ち上がる。その前に 8px 動いたらスクロールとみなしてやめる。その前に離したら、ふだんのタップ(詳細を開く)
 // - 四角(完了)は長押しの対象にしない
@@ -7,17 +7,32 @@
 //   タスクは締切とやる日が同じ行)の中だけ。持ち上げたら、まとまりの外の行を薄くする
 // - すべて画面の親の行は、子といっしょに包み(data-move)ごと動く。今日画面の親の行は、下の子の行(data-child)を連れて動く
 // - パソコンは行の左の余白に出る grip をつかめばすぐ動かせる(↑↓キーでも動かせる)。マウスの長押しでも動かせる
+// - 端より先まで引いて離したら端へ入る。行き先は離したときの位置で決める(途中の動きを取りこぼしても合う)
+// - 持ち上げている間は、行の入れ物のスクロール(シートの中なら シート、ほかは画面)の上下の端に近づくと自動でスクロールする
 import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEvent as RPointerEvent } from 'react'
 import type { SyncEngine } from '../sync/engine'
 import { saveTaskOrder } from '../sync/ops'
-import { beginLift, clearLift, move, placeLift, returnLift, settleLift, type Lift } from './lift'
+import { beginLift, clearLift, edgeStep, move, placeLift, returnLift, settleLift, type Lift } from './lift'
 
 export const HOLD_MS = 450
 const SLOP_PX = 8
 const BUZZ_MS = 10
-/** 画面の上下の端からこの幅に入ったら、自動でスクロールする */
-const EDGE_PX = 64
-const EDGE_SPEED = 14
+
+/** 行の入れ物をスクロールさせているもの(シートの中ならシート)。無ければ画面(null) */
+function scrollerOf(el: HTMLElement): HTMLElement | null {
+  for (let n = el.parentElement; n && n !== document.body && n !== document.documentElement; n = n.parentElement) {
+    const y = getComputedStyle(n).overflowY
+    if ((y === 'auto' || y === 'scroll') && n.scrollHeight > n.clientHeight) return n
+  }
+  return null
+}
+const scrollTopOf = (s: HTMLElement | null) => (s ? s.scrollTop : scrollY)
+/** スクロールするものの、画面の中で見えている上下 */
+function viewOf(s: HTMLElement | null): [number, number] {
+  if (!s) return [0, innerHeight]
+  const r = s.getBoundingClientRect()
+  return [Math.max(0, r.top), Math.min(innerHeight, r.bottom)]
+}
 
 /** 並べ替えたあと、並びが新しい順になって描き直されたときに、つまんだ行だけを今の場所から収める(MovingItems が使う) */
 type Settle = { key: string; fromTop: number; expect: string[]; timer: number }
@@ -96,6 +111,8 @@ type Drag = {
   x0: number
   y0: number
   y: number
+  /** 行の入れ物をスクロールさせているもの(null は画面) */
+  scroller: HTMLElement | null
   scroll0: number
   timer: number
   raf: number
@@ -132,10 +149,21 @@ export function useReorder() {
   const lift = useRef<(d: Drag) => void>(() => {})
 
   useEffect(() => {
-    const finish = () => {
+    const place = () => {
       const d = drag.current
-      drag.current = null
+      if (d?.lift) placeLift(d.lift, d.y - d.y0 + (scrollTopOf(d.scroller) - d.scroll0))
+    }
+
+    /** 離した。y は離したときの位置(pointercancel では無い) */
+    const finish = (y?: number) => {
+      const d = drag.current
       if (!d) return
+      // 行き先は離したときの位置で決める(端より先で離したら端)
+      if (d.lift && y !== undefined) {
+        d.y = y
+        place()
+      }
+      drag.current = null
       clearTimeout(d.timer)
       cancelAnimationFrame(d.raf)
       d.undim()
@@ -157,20 +185,14 @@ export function useReorder() {
       d.onDrop(keys)
     }
 
-    const place = () => {
-      const d = drag.current
-      if (d?.lift) placeLift(d.lift, d.y - d.y0 + (scrollY - d.scroll0))
-    }
-
-    // 画面の上下の端に近づいたら自動でスクロールする
+    // 上下の端に近づいたら自動でスクロールする
     const edge = () => {
       const d = drag.current
       if (!d?.lift) return
-      const top = d.y - EDGE_PX
-      const bottom = d.y - (innerHeight - EDGE_PX)
-      const by = top < 0 ? Math.max(-EDGE_SPEED, top / 4) : bottom > 0 ? Math.min(EDGE_SPEED, bottom / 4) : 0
+      const by = edgeStep(d.y, ...viewOf(d.scroller))
       if (by) {
-        scrollBy(0, by)
+        if (d.scroller) d.scroller.scrollBy(0, by)
+        else scrollBy(0, by)
         place()
       }
       d.raf = requestAnimationFrame(edge)
@@ -192,7 +214,14 @@ export function useReorder() {
       place()
     }
     const onUp = (e: PointerEvent) => {
+      if (drag.current && e.pointerId === drag.current.pointerId) finish(e.clientY)
+    }
+    const onCancel = (e: PointerEvent) => {
       if (drag.current && e.pointerId === drag.current.pointerId) finish()
+    }
+    // 持ち上げている間は、文字の選択とドラッグを始めない
+    const onSelect = (e: Event) => {
+      if (drag.current?.lift) e.preventDefault()
     }
     // 持ち上げている間は、指でのスクロールを止める
     const onTouchMove = (e: TouchEvent) => {
@@ -201,13 +230,16 @@ export function useReorder() {
     const onScroll = () => place()
     addEventListener('pointermove', onMove, { passive: false })
     addEventListener('pointerup', onUp)
-    addEventListener('pointercancel', onUp)
-    addEventListener('scroll', onScroll, { passive: true })
+    addEventListener('pointercancel', onCancel)
+    // シートの中のスクロールも拾う
+    addEventListener('scroll', onScroll, { capture: true, passive: true })
     document.addEventListener('touchmove', onTouchMove, { passive: false })
+    document.addEventListener('selectstart', onSelect)
+    document.addEventListener('dragstart', onSelect)
     lift.current = (d: Drag) => {
       d.lift = beginLift(d.els, d.from, d.blocks)
       d.undim = dim(d.box, d.blocks)
-      d.scroll0 = scrollY
+      d.scroll0 = scrollTopOf(d.scroller)
       // 震わせられる端末だけ(iPhone は何もしない)。一度も画面に触れていないページでは Chrome が止めるので呼ばない
       if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(BUZZ_MS)
       d.raf = requestAnimationFrame(edge)
@@ -215,9 +247,11 @@ export function useReorder() {
     return () => {
       removeEventListener('pointermove', onMove)
       removeEventListener('pointerup', onUp)
-      removeEventListener('pointercancel', onUp)
-      removeEventListener('scroll', onScroll)
+      removeEventListener('pointercancel', onCancel)
+      removeEventListener('scroll', onScroll, { capture: true })
       document.removeEventListener('touchmove', onTouchMove)
+      document.removeEventListener('selectstart', onSelect)
+      document.removeEventListener('dragstart', onSelect)
       const d = drag.current
       if (d) {
         clearTimeout(d.timer)
@@ -249,7 +283,8 @@ export function useReorder() {
       x0: e.clientX,
       y0: e.clientY,
       y: e.clientY,
-      scroll0: scrollY,
+      scroller: scrollerOf(box),
+      scroll0: 0,
       timer: 0,
       raf: 0,
       onDrop,

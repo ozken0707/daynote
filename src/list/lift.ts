@@ -1,4 +1,4 @@
-// 行をつまんで並べ替える動き(focus の編集シートと今日画面の繰り返しで同じものを使う)。
+// 行をつまんで並べ替える動き(focus の編集シート・今日画面・すべて画面・詳細シートの子で同じものを使う)。
 // つまんだ行は少し浮き(.lifting)、ほかの行がよけ、離すとその場に収まる。動かせるのは渡した行の中だけ。
 import { motionOK, MOVE_EASE, MOVE_MS } from '../today/motion'
 
@@ -38,6 +38,18 @@ export function liftTarget(tops: number[], heights: number[], from: number, rawD
   const dy = Math.max(min, Math.min(max, rawDy))
   const to = dy >= max && max > 0 ? n - 1 : dy <= min && min < 0 ? 0 : dropIndex(tops, heights, from, dy)
   return { dy, to }
+}
+
+/**
+ * 持ち上げている間の自動スクロール。y が見えている範囲(top〜bottom)の端から edge の幅に入ったら、
+ * 端に近いほど速く(1回で speed まで)その向きへスクロールする量。外へ出ても speed のまま
+ */
+export function edgeStep(y: number, top: number, bottom: number, edge = 64, speed = 14): number {
+  const up = y - (top + edge)
+  const down = y - (bottom - edge)
+  if (up < 0) return Math.max(-speed, up / 4)
+  if (down > 0) return Math.min(speed, down / 4)
+  return 0
 }
 
 /**

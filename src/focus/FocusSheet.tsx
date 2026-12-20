@@ -2,7 +2,7 @@
 // 行はいつも入力欄。追加の欄は一番上で、足した行も一番上に入る。右の × で消し、左のつまみをドラッグして並べ替える。
 // # で始まる行は小見出し。save でまとめて focus.md に書いて閉じる(何も変えなければ書かない。全部消したら空の focus.md)。
 // × は変更を捨てる(変更があれば聞く)。必須の欄は無い。
-import { useLayoutEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { isCommitEnter } from '../add/form'
 import { makeId } from '../model/dates'
 import type { FocusLine } from '../model/types'
@@ -13,7 +13,7 @@ import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { dropIn, fadeOutGhost, motionOK } from '../ui/motion'
 import { fromRows, isHeading, isRowEnter, move, toRows } from './rows'
-import { beginLift, placeLift, settleLift, type Lift } from '../list/lift'
+import { takeSettle, useReorder } from '../list/reorder'
 import { useDiscardGuard } from '../ui/discardGuard'
 import { DiscardConfirm, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
@@ -85,16 +85,13 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
   // ---- 動き: 足した行は落ちて止まり、ほかの行はすべってよける(並べ替えで離した行は別) ----
   const tops = useRef(new Map<string, number>())
   const dropKey = useRef<string | null>(null)
-  const settle = useRef<{ key: string; fromTop: number } | null>(null)
   const focusGrip = useRef<string | null>(null)
   useLayoutEffect(() => {
     const list = listRef.current
     if (!list) return
     const els = [...list.querySelectorAll<HTMLElement>('.fs-row')]
-    // 並べ替えで離したとき: ほかの行はもうよけた位置にいるので、つまんだ行だけ今の場所から収める
-    const s = settle.current
-    settle.current = null
-    if (s) settleLift(els, s.key, s.fromTop)
+    // 並べ替えで離したとき: ほかの行はもうよけた位置にいるので、つまんだ行だけ今の場所から収める(今日画面などと同じ部品)
+    const s = takeSettle(list)
     const next = new Map<string, number>()
     for (const el of els) {
       const key = el.dataset.key!
@@ -130,43 +127,14 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
     setRows((rs) => rs.filter((r) => r.key !== key))
   }
 
-  // ---- つまみで並べ替え: つまんだ行は少し浮き、ほかの行がよける。離すとその場に収まる ----
-  const drag = useRef<{ key: string; y0: number; lift: Lift } | null>(null)
-
-  const onGripDown = (e: RPointerEvent<HTMLButtonElement>, index: number) => {
-    if (e.button !== 0) return
-    const list = listRef.current
-    if (!list) return
-    e.preventDefault()
-    try {
-      e.currentTarget.setPointerCapture(e.pointerId)
-    } catch {
-      /* 追えなくても動かせる */
-    }
-    const els = [...list.querySelectorAll<HTMLElement>('.fs-row')]
-    drag.current = { key: rows[index].key, y0: e.clientY, lift: beginLift(els, index) }
-  }
-
-  const onGripMove = (e: RPointerEvent) => {
-    const d = drag.current
-    if (d) placeLift(d.lift, e.clientY - d.y0)
-  }
-
-  const onGripUp = () => {
-    const d = drag.current
-    drag.current = null
-    if (!d) return
-    const { els, from, to } = d.lift
-    const el = els[from]
-    if (to === from) {
-      // 元の場所へ戻す
-      settle.current = { key: d.key, fromTop: el.getBoundingClientRect().top }
-      setRows((rs) => [...rs])
-      return
-    }
-    settle.current = { key: d.key, fromTop: el.getBoundingClientRect().top }
-    setRows((rs) => move(rs, from, to))
-  }
+  // ---- つまみで並べ替え: 今日画面・すべて画面と同じ部品(useReorder)。つまみをつかむとすぐ持ち上がる。
+  // 行は入力欄なので長押しでは持ち上げない。並びと ↑↓キーはこのシートのまま ----
+  const reorder = useReorder()
+  const onDrop = (keys: string[]) =>
+    setRows((rs) => {
+      const at = new Map(rs.map((r) => [r.key, r]))
+      return keys.map((k) => at.get(k)).filter((r): r is Row => !!r)
+    })
 
   return (
     <div className="fs">
@@ -200,14 +168,11 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
 
       <div className="fs-list" ref={listRef}>
         {rows.map((r, i) => (
-          <div key={r.key} className={`fs-row${isHeading(r.text) ? ' heading' : ''}`} data-key={r.key}>
+          <div key={r.key} className={`fs-row${isHeading(r.text) ? ' heading' : ''}`} data-key={r.key} data-group="focus">
             <button
               className="fs-grip"
               aria-label="並べ替え(↑↓キーでも動かせる)"
-              onPointerDown={(e) => onGripDown(e, i)}
-              onPointerMove={onGripMove}
-              onPointerUp={onGripUp}
-              onPointerCancel={onGripUp}
+              onPointerDown={reorder('focus', r.key, onDrop).grip?.onPointerDown}
               onKeyDown={(e) => {
                 const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1
                 if (to < 0 || to >= rows.length) return
