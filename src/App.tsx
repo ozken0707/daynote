@@ -18,9 +18,14 @@ import './list/list.css'
 import { attachFxCanvas, motionOK, setGridOffset } from './today/motion'
 import { captureGhost, slideTabs, type Ghost } from './app/tabSlide'
 import TodayScreen from './today/TodayScreen'
+import { isTypingTarget, listKey } from './app/keys'
+import { takeAddParam } from './app/launch'
 // 安全域はほかの決まりより後に読む
 import './app/safe-area.css'
 
+
+// ホーム画面のアイコンの「add」から開いた(読み込み画面のあとに今日画面の上で追加シートを開く)
+const LAUNCH_ADD = typeof location !== 'undefined' && takeAddParam(location, (url) => history.replaceState(history.state, '', url))
 
 export default function App() {
   return location.hash === '#sync' ? <SyncTest /> : <Shell />
@@ -46,6 +51,20 @@ function Shell() {
   // 押したときのスクロール位置(切り替えたあとは中身が短くなって位置が変わっていることがある)
   const scrollAtPick = useRef(0)
   const prevTab = useRef<Tab>(tab)
+  // 追加シートを開く合図(Control+N・アイコンの add)。今出ている画面が受け取って開く
+  const [addSeq, setAddSeq] = useState(0)
+  const [launchAdd, setLaunchAdd] = useState(LAUNCH_ADD)
+  const listing = !(opening.plain || (loading && !opening.cover))
+  // 読み込み画面・表紙が終わり、今日画面が出てから開く(出る前に合図を出すと、画面はその数から数え始めて開かない)
+  const launchReady = launchAdd && listing && !opening.cover
+  useEffect(() => {
+    if (!launchReady) return
+    const t = requestAnimationFrame(() => {
+      setLaunchAdd(false)
+      setAddSeq((n) => n + 1)
+    })
+    return () => cancelAnimationFrame(t)
+  }, [launchReady])
 
   // 方眼はスクロールで少し遅れてずれる(今日・すべてで同じ)
   useEffect(() => {
@@ -105,6 +124,26 @@ function Shell() {
     }
   }
 
+  // パソコンのキー: Control+N で追加、Control+T・A・M でタブ(押したときと同じ)。
+  // 字を打てる所・シートが開いている・表紙が出ている・変換中・押しっぱなしでは反応しない
+  const keyState = useRef({ pick, ready: false })
+  useLayoutEffect(() => {
+    keyState.current = { pick, ready: listing && !opening.cover }
+  })
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!keyState.current.ready) return
+      const sheetOpen = !!document.querySelector('.sheet, .half-root')
+      const k = listKey(e, { typing: isTypingTarget(document.activeElement), sheetOpen })
+      if (!k) return
+      e.preventDefault()
+      if (k === 'add') setAddSeq((n) => n + 1)
+      else keyState.current.pick(k)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
   // 2回目以降: 方眼の上の読み込み画面。字が着地してから今日画面(並ぶ動き)へ
   if (opening.plain || (loading && !opening.cover)) {
     return (
@@ -125,11 +164,11 @@ function Shell() {
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
       <div className="page" ref={pageRef}>
         {tab === 'today' ? (
-          <TodayScreen picked={picked} onPick={setPicked} />
+          <TodayScreen picked={picked} onPick={setPicked} addSeq={addSeq} />
         ) : tab === 'all' ? (
-          <AllScreen />
+          <AllScreen addSeq={addSeq} />
         ) : (
-          <MemoScreen focusSeq={memoFocus} />
+          <MemoScreen focusSeq={memoFocus} addSeq={addSeq} />
         )}
       </div>
       <SettingsSheet open={settingsOpen} engine={engine} onClose={closeSettings} />

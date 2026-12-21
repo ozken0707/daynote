@@ -203,7 +203,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
         {!isSub && <Subtasks engine={engine} today={today} kids={kids} parent={task} onGo={onGo} />}
       </div>
 
-      <SheetFoot onSave={onSave}>
+      <SheetFoot onSave={onSave} canSave={!hasErrors(errors)}>
         <StatusButton status="done" current={task.status} onClick={() => onState('done')} />
         <StatusButton status="dropped" current={task.status} onClick={() => onState('dropped')} />
       </SheetFoot>

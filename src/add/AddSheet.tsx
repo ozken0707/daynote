@@ -124,7 +124,7 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
             submit()
           }}
         />
-        <button className="add-send" aria-label="add" disabled={!canSubmit(form)} onClick={submit}>
+        <button className="add-send" aria-label="add" data-save disabled={!canSubmit(form)} onClick={submit}>
           <span className="add-send-box">
             <Icon name="up" color="onink" />
           </span>

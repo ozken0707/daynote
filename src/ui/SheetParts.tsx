@@ -20,9 +20,10 @@ export function SheetHead({ kicker, onClose, className = 'add' }: { kicker: stri
 
 /**
  * 一番下の段。中身が長くてもいつも見えるよう画面の下に固定する(キーボードが出ている間はそのすぐ上)。
- * delete は左端に置いて save から離す。children(done・dropped・pause)は delete の右に並ぶ
+ * delete は左端に置いて save から離す。children(done・dropped・pause)は delete の右に並ぶ。
+ * save は ⌘(Ctrl)+Enter でも押せる(Sheet.tsx)
  */
-export function SheetFoot({ onSave, onDelete, children }: { onSave: () => void; onDelete?: () => void; children?: ReactNode }) {
+export function SheetFoot({ onSave, onDelete, canSave = true, children }: { onSave: () => void; onDelete?: () => void; canSave?: boolean; children?: ReactNode }) {
   return (
     <div className="sheet-foot">
       <div className="sheet-foot-left">
@@ -34,7 +35,8 @@ export function SheetFoot({ onSave, onDelete, children }: { onSave: () => void; 
         )}
         {children}
       </div>
-      <button className="sheet-save" onClick={onSave}>
+      {/* canSave が false(必須の欄が欠けている)なら、押せば理由を出すが ⌘(Ctrl)+Enter では何もしない */}
+      <button className="sheet-save" data-save={canSave ? '' : 'blocked'} onClick={onSave}>
         save
       </button>
     </div>

@@ -3,6 +3,7 @@
 // 趣味の行を押すと時間のシート。繰り返しの詳細へは、時間のシートの edit hobby から行く。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AddSheet } from '../add/AddSheet'
+import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
@@ -83,9 +84,11 @@ type Props = {
   /** 選んだ曜日。タブを切り替えても覚えておくので外枠(App)が持つ。開き直したら null(今日) */
   picked: DateStr | null
   onPick: (d: DateStr) => void
+  /** 増えたら追加シートを開く(Control+N・アイコンの add) */
+  addSeq?: number
 }
 
-export default function TodayScreen({ picked, onPick }: Props) {
+export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
   const { engine, needLogin, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
@@ -124,6 +127,7 @@ export default function TodayScreen({ picked, onPick }: Props) {
   const taskReorder = taskReorderOf(engine, reorder)
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
+  useOpenOnSeq(addSeq, () => setAdding(true))
   const [detailId, setDetailId] = useState<string | null>(null)
   const closeDetail = useCallback(() => setDetailId(null), [])
   const [repeatId, setRepeatId] = useState<string | null>(null)

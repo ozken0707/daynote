@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
 import { useScrollLock } from './scrollLock'
+import { isSaveKey } from '../app/keys'
 import './sheet.css'
 
 /** これより小さい差はキーボードではない(アドレスバーの出入りなど) */
@@ -44,7 +45,7 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
   // 開いている間は後ろをスクロールさせない。パソコンは Esc で閉じる
   // 開いている間(閉じる動きの間も)は後ろをスクロールさせない。数え直すのは出し入れのときだけ
   useScrollLock(mounted)
-  // Esc で閉じる。onRequestClose が変わっても付け直さない(いつも今のものを呼ぶ)
+  // Esc で閉じる、⌘(Ctrl)+Enter で save(中の data-save のボタンを押す)。onRequestClose が変わっても付け直さない(いつも今のものを呼ぶ)
   const requestClose = useRef(onRequestClose)
   useLayoutEffect(() => {
     requestClose.current = onRequestClose
@@ -52,11 +53,18 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
   useEffect(() => {
     if (!mounted) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return
-      // シートが重なっているときは、一番上のシートだけ閉じる(閉じる動きの途中のシートは数えない)
+      const save = isSaveKey(e)
+      if (e.key !== 'Escape' && !save) return
+      // シートが重なっているときは、一番上のシートだけ(閉じる動きの途中のシートは数えない)
       const sheets = document.querySelectorAll('.sheet:not([data-closing])')
-      if (sheets[sheets.length - 1] !== ref.current) return
-      requestClose.current()
+      const el = ref.current
+      if (!el || sheets[sheets.length - 1] !== el) return
+      if (!save) return requestClose.current()
+      // ⌘(Ctrl)+Enter: save と同じ。保存できない状態(押せない・必須の欄が欠けている)と、捨てるかを聞いている間は何もしない
+      e.preventDefault()
+      const btn = el.querySelector<HTMLButtonElement>('[data-save]')
+      if (!btn || btn.disabled || btn.dataset.save === 'blocked' || el.querySelector('.discard-root')) return
+      btn.click()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)

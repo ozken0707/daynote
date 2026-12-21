@@ -3,6 +3,7 @@
 // 行・見出し・たたむ部品・2列の決まりは今日画面と同じものを使う。
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AddSheet } from '../add/AddSheet'
+import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { useEngine } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
@@ -60,7 +61,8 @@ function findPlace(v: AllView, key: string): (Place & { row: TaskRow }) | null {
   return null
 }
 
-export default function AllScreen() {
+/** addSeq: 増えたら追加シートを開く(Control+N) */
+export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
@@ -89,6 +91,7 @@ export default function AllScreen() {
   const { hold, release, order } = useHold()
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
+  useOpenOnSeq(addSeq, () => setAdding(true))
   const [detailId, setDetailId] = useState<string | null>(null)
   const closeDetail = useCallback(() => setDetailId(null), [])
   const [repeatId, setRepeatId] = useState<string | null>(null)

@@ -4,6 +4,7 @@
 import { COLS, matches, SIDE } from '../ui/media'
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AddSheet } from '../add/AddSheet'
+import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { useEngine } from '../app/sync'
 import { MovingItems } from '../list/Rows'
@@ -28,9 +29,11 @@ const DELETE_TEXT = 'メモを消しました'
 type Props = {
   /** 同じタブをもう一度押すたびに増える。一番上へ戻り、入力欄にカーソルを置く */
   focusSeq: number
+  /** 増えたら追加シートを開く(Control+N) */
+  addSeq?: number
 }
 
-export default function MemoScreen({ focusSeq }: Props) {
+export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
@@ -42,6 +45,7 @@ export default function MemoScreen({ focusSeq }: Props) {
   const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
+  useOpenOnSeq(addSeq, () => setAdding(true))
 
   return (
     <div className="memo">

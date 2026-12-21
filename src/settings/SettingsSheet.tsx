@@ -22,6 +22,8 @@ import { MarkdownPane } from './MarkdownPane'
 import { ThemesPane } from './ThemesPane'
 import './settings.css'
 import { FieldError } from '../ui/SheetParts'
+import { matches, MOUSE } from '../ui/media'
+import { KEY_GUIDE } from '../app/keys'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
 type Pane = 'main' | 'themes' | 'markdown'
@@ -208,6 +210,20 @@ function MainPane({ engine, onClose, onThemes, onMarkdown }: MainProps) {
           </span>
         </button>
       </section>
+      {matches(MOUSE) && (
+        // パソコン(マウスで使う画面)だけ。スマホでは出さない
+        <section className="st-group">
+          <p className="st-label">keys</p>
+          <dl className="st-keys">
+            {KEY_GUIDE.map((k) => (
+              <div className="st-key" key={k.keys}>
+                <dt className="st-key-name">{k.name}</dt>
+                <dd className="st-key-keys">{k.keys}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       <section className="st-group">
         <p className="st-label">storage</p>
         <div className="st-row">

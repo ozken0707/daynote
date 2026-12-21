@@ -1,0 +1,74 @@
+// パソコンのキー操作: 一覧の Control+N・T・A・M と、シートの ⌘(Ctrl)+Enter
+import { describe, expect, it } from 'vitest'
+import { isSaveKey, isTypingTarget, KEY_GUIDE, listKey, type KeyLike } from './keys'
+
+const key = (k: string, o: Partial<KeyLike> = {}): KeyLike => ({
+  key: k,
+  code: /^[a-z]$/.test(k) ? `Key${k.toUpperCase()}` : undefined,
+  ctrlKey: false,
+  metaKey: false,
+  altKey: false,
+  shiftKey: false,
+  ...o,
+})
+const free = { typing: false, sheetOpen: false }
+
+describe('一覧のキー', () => {
+  it('Control+N で追加、Control+T・A・M で今日・すべて・メモ', () => {
+    expect(['n', 't', 'a', 'm'].map((k) => listKey(key(k, { ctrlKey: true }), free))).toEqual(['add', 'today', 'all', 'memo'])
+  })
+  it('N だけ・⌘+N・Control+shift+N・Control+option+N では反応しない', () => {
+    expect(listKey(key('n'), free)).toBeNull()
+    expect(listKey(key('n', { metaKey: true }), free)).toBeNull()
+    expect(listKey(key('n', { ctrlKey: true, metaKey: true }), free)).toBeNull()
+    expect(listKey(key('N', { ctrlKey: true, shiftKey: true }), free)).toBeNull()
+    expect(listKey(key('n', { ctrlKey: true, altKey: true }), free)).toBeNull()
+    expect(listKey(key('x', { ctrlKey: true }), free)).toBeNull()
+  })
+  it('字を打てる所にカーソルがある・シートが開いている・変換中・押しっぱなしの2回目以降は反応しない', () => {
+    const n = key('n', { ctrlKey: true })
+    expect(listKey(n, { typing: true, sheetOpen: false })).toBeNull()
+    expect(listKey(n, { typing: false, sheetOpen: true })).toBeNull()
+    expect(listKey({ ...n, isComposing: true }, free)).toBeNull()
+    expect(listKey({ ...n, repeat: true }, free)).toBeNull()
+  })
+  it('日本語入力がオンで key が字でなくても、キーの場所(KeyN)で読む', () => {
+    expect(listKey(key('ｎ', { ctrlKey: true, code: 'KeyN' }), free)).toBe('add')
+    expect(listKey(key('Process', { ctrlKey: true, code: 'KeyM' }), free)).toBe('memo')
+  })
+})
+
+describe('シートの ⌘(Ctrl)+Enter', () => {
+  it('⌘+Enter と Control+Enter で save。Enter だけ・option 付きでは反応しない', () => {
+    expect(isSaveKey(key('Enter', { metaKey: true }))).toBe(true)
+    expect(isSaveKey(key('Enter', { ctrlKey: true }))).toBe(true)
+    expect(isSaveKey(key('Enter'))).toBe(false)
+    expect(isSaveKey(key('Enter', { metaKey: true, altKey: true }))).toBe(false)
+  })
+  it('日本語の変換中(Safari の確定の keyCode 229 も)と押しっぱなしでは反応しない', () => {
+    expect(isSaveKey(key('Enter', { metaKey: true, isComposing: true }))).toBe(false)
+    expect(isSaveKey(key('Enter', { metaKey: true, keyCode: 229 }))).toBe(false)
+    expect(isSaveKey(key('Enter', { metaKey: true, repeat: true }))).toBe(false)
+  })
+})
+
+describe('字を打てる所', () => {
+  const el = (tagName: string, o: Record<string, unknown> = {}) => ({ tagName, ...o }) as unknown as Element
+  it('入力欄・メモ欄・選ぶ欄・字を直せる所', () => {
+    expect(isTypingTarget(el('INPUT', { type: 'text' }))).toBe(true)
+    expect(isTypingTarget(el('INPUT', { type: 'time' }))).toBe(true)
+    expect(isTypingTarget(el('TEXTAREA'))).toBe(true)
+    expect(isTypingTarget(el('SELECT'))).toBe(true)
+    expect(isTypingTarget(el('DIV', { isContentEditable: true }))).toBe(true)
+  })
+  it('ボタン・四角・何も無いは打てる所ではない', () => {
+    expect(isTypingTarget(el('BUTTON'))).toBe(false)
+    expect(isTypingTarget(el('INPUT', { type: 'checkbox' }))).toBe(false)
+    expect(isTypingTarget(el('BODY', { isContentEditable: false }))).toBe(false)
+    expect(isTypingTarget(null)).toBe(false)
+  })
+})
+
+it('設定のキー操作の欄の並び', () => {
+  expect(KEY_GUIDE.map((k) => `${k.keys} ${k.name}`)).toEqual(['⌃N add', '⌃T today', '⌃A all', '⌃M memo', '⌘↩ save', 'esc close'])
+})

@@ -126,7 +126,7 @@ function SubtaskForm({ title, parentTitle, parentArea, today, onCancel, onSave, 
         {kindAllowed(parentArea) && <KindLine form={form} setForm={setForm} />}
       </div>
 
-      <SheetFoot onSave={save} />
+      <SheetFoot onSave={save} canSave={!errors.title} />
     </div>
   )
 }
