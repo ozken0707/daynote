@@ -10,6 +10,7 @@ import { REPLACED_TEXT, shownOrderChanged, shownTaskOrderChanged, type ShownRepe
 import { alignKids, repeatsOf, tasksOf } from '../sync/ops'
 import { taskIdOfKey } from '../list/rowKey'
 import { allowCoverAfterLogin, coverDue } from './opening'
+import { makeReturnGate } from './returnGate'
 
 /** 起動・戻ってきたときに、残りがこれより短ければ取り直す */
 const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
@@ -147,8 +148,18 @@ function hasCopy() {
   return engine.indexCount() > 0 || engine.liveDocs().length > 0
 }
 
-/** 起動したとき・戻ってきたときだけ、トークンを取り直して同期する */
+/** 戻ってきたときの同期を、前の同期から60秒たつまで飛ばす */
+const returnGate = makeReturnGate()
+const BACK = '戻ってきた'
+
+/**
+ * 起動したとき・戻ってきたとき(つながったときも)だけ、トークンを取り直して同期する。
+ * 戻ってきたは、前の同期(起動・戻ってきた・つながった・ログイン)から60秒たっていなければ飛ばす
+ */
 export async function connectAndSync(reason: string) {
+  if (reason === BACK) {
+    if (!returnGate.allow(Date.now())) return
+  } else returnGate.mark(Date.now())
   if (!getLoginHint()) {
     setNeedLogin(true)
     return
@@ -194,6 +205,8 @@ export async function connectAndSync(reason: string) {
 
 export async function loginAndSync() {
   try {
+    // ログインの窓が閉じて focus が戻っても、戻ってきたの同期を重ねない
+    returnGate.mark(Date.now())
     await login()
     setLoginHint(await getUserEmail())
     // その日まだ表紙を出していなければ、ログインのあとの読み込みで表紙を出してめくる
@@ -236,8 +249,12 @@ function start() {
     notify()
     return connectAndSync('起動')
   })
+  // 戻ってきた: スマホは裏から前に出たとき、パソコンはほかのウィンドウから戻ったとき(見えたままでも)。続けて来ても1回
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') connectAndSync('戻ってきた')
+    if (document.visibilityState === 'visible') connectAndSync(BACK)
+  })
+  window.addEventListener('focus', () => {
+    if (document.visibilityState === 'visible') connectAndSync(BACK)
   })
   window.addEventListener('online', () => {
     log('つながりました')
