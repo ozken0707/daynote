@@ -1,6 +1,6 @@
 // パソコンのキー操作: 一覧の Control+N・T・A・M と、シートの ⌘(Ctrl)+Enter
 import { describe, expect, it } from 'vitest'
-import { isSaveKey, isTypingTarget, KEY_GUIDE, listKey, type KeyLike } from './keys'
+import { isSaveKey, isTypingTarget, KEY_GUIDE, listKey, saveKeyPresses, type KeyLike } from './keys'
 
 const key = (k: string, o: Partial<KeyLike> = {}): KeyLike => ({
   key: k,
@@ -71,4 +71,15 @@ describe('字を打てる所', () => {
 
 it('設定のキー操作の欄の並び', () => {
   expect(KEY_GUIDE.map((k) => `${k.keys} ${k.name}`)).toEqual(['⌃N add', '⌃T today', '⌃A all', '⌃M memo', '⌘↩ save', 'esc close'])
+})
+
+describe('⌘(Ctrl)+Enter で save を押すか', () => {
+  it('必須の欄が欠けていても押す(save を押したときと同じく赤い字が出る)', () => {
+    expect(saveKeyPresses({ hasButton: true, disabled: false, confirming: false })).toBe(true)
+  })
+  it('押せないボタン(追加シートの題名が空)・捨てるかを聞いている間・save が無いシートでは押さない', () => {
+    expect(saveKeyPresses({ hasButton: true, disabled: true, confirming: false })).toBe(false)
+    expect(saveKeyPresses({ hasButton: true, disabled: false, confirming: true })).toBe(false)
+    expect(saveKeyPresses({ hasButton: false, disabled: false, confirming: false })).toBe(false)
+  })
 })

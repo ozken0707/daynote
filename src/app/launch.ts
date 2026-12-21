@@ -8,3 +8,12 @@ export function takeAddParam(loc: Pick<Location, 'search' | 'pathname' | 'hash'>
   replace(`${loc.pathname}${rest ? `?${rest}` : ''}${loc.hash}`)
   return true
 }
+
+/**
+ * アイコンの add から開いた追加シートを、今開いてよいか。
+ * 読み込み画面・表紙が終わり、ログインが要るなら先にログインを済ませ、そのあとの読み込み(同期)も終わってから。
+ * known: 端末の写しを読み終えた(それまではログインが要るかが分からないので開かない)
+ */
+export function launchAddReady(s: { pending: boolean; known: boolean; listing: boolean; cover: boolean; needLogin: boolean; syncing: boolean }) {
+  return s.pending && s.known && s.listing && !s.cover && !s.needLogin && !s.syncing
+}

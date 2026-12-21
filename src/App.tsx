@@ -19,7 +19,7 @@ import { attachFxCanvas, motionOK, setGridOffset } from './today/motion'
 import { captureGhost, slideTabs, type Ghost } from './app/tabSlide'
 import TodayScreen from './today/TodayScreen'
 import { isTypingTarget, listKey } from './app/keys'
-import { takeAddParam } from './app/launch'
+import { launchAddReady, takeAddParam } from './app/launch'
 // 安全域はほかの決まりより後に読む
 import './app/safe-area.css'
 
@@ -37,7 +37,7 @@ function Shell() {
   const [picked, setPicked] = useState<DateStr | null>(null)
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
-  const { band, loading, fixing, busy, needLogin } = useStatus()
+  const { band, loading, fixing, busy, needLogin, initDone } = useStatus()
   const opening = useOpening(loading, needLogin)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
@@ -55,8 +55,9 @@ function Shell() {
   const [addSeq, setAddSeq] = useState(0)
   const [launchAdd, setLaunchAdd] = useState(LAUNCH_ADD)
   const listing = !(opening.plain || (loading && !opening.cover))
-  // 読み込み画面・表紙が終わり、今日画面が出てから開く(出る前に合図を出すと、画面はその数から数え始めて開かない)
-  const launchReady = launchAdd && listing && !opening.cover
+  // 読み込み画面・表紙が終わり、ログインが要るならログインと読み込みも済んで、今日画面が出てから開く
+  // (出る前に合図を出すと、画面はその数から数え始めて開かない)
+  const launchReady = launchAddReady({ pending: launchAdd, known: initDone, listing, cover: opening.cover, needLogin, syncing: engine.getState().syncing })
   useEffect(() => {
     if (!launchReady) return
     const t = requestAnimationFrame(() => {

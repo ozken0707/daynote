@@ -1,6 +1,6 @@
 // パソコンのキー操作(仕様書の決まりは本人の依頼 2026-12-21)。
 // 一覧の画面: Control+N で追加シート、Control+T・A・M で今日・すべて・メモ(タブを押したときと同じ)。
-// シート: ⌘(Ctrl)+Enter で save と同じ(保存できない状態では何もしない)。
+// シート: ⌘(Ctrl)+Enter で save を押したのと同じ(必須の欄が欠けていれば赤い字)。
 // どれも日本語の変換中は反応しない。一覧のキーは、字を打てる所にカーソルがあるとき・シートが開いているとき・押しっぱなしの2回目以降も反応しない。
 import type { Tab } from '../list/tabOrder'
 
@@ -42,6 +42,14 @@ export function listKey(e: KeyLike, ctx: { typing: boolean; sheetOpen: boolean }
 /** シートの save: ⌘ か Control を押しながら Enter(メモ欄と同じ)。変換中と押しっぱなしの2回目以降は反応しない */
 export function isSaveKey(e: KeyLike) {
   return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.repeat && !composing(e)
+}
+
+/**
+ * ⌘(Ctrl)+Enter で save を押すか。押せないボタン(追加シートの題名が空など)と、捨てるかを聞いている間は押さない。
+ * 必須の欄が欠けているときは押す(save を押したときと同じく赤い字で理由が出る)
+ */
+export function saveKeyPresses(s: { hasButton: boolean; disabled: boolean; confirming: boolean }) {
+  return s.hasButton && !s.disabled && !s.confirming
 }
 
 /** 字を打てる所か(入力欄・メモ欄・選ぶ欄・字を直せる所) */

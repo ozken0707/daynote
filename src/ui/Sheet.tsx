@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
 import { useScrollLock } from './scrollLock'
-import { isSaveKey } from '../app/keys'
+import { isSaveKey, saveKeyPresses } from '../app/keys'
 import './sheet.css'
 
 /** これより小さい差はキーボードではない(アドレスバーの出入りなど) */
@@ -60,11 +60,10 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
       const el = ref.current
       if (!el || sheets[sheets.length - 1] !== el) return
       if (!save) return requestClose.current()
-      // ⌘(Ctrl)+Enter: save と同じ。保存できない状態(押せない・必須の欄が欠けている)と、捨てるかを聞いている間は何もしない
+      // ⌘(Ctrl)+Enter: save を押したのと同じ(必須の欄が欠けていれば赤い字で理由を出す)
       e.preventDefault()
       const btn = el.querySelector<HTMLButtonElement>('[data-save]')
-      if (!btn || btn.disabled || btn.dataset.save === 'blocked' || el.querySelector('.discard-root')) return
-      btn.click()
+      if (saveKeyPresses({ hasButton: !!btn, disabled: !!btn?.disabled, confirming: !!el.querySelector('.discard-root') })) btn!.click()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)

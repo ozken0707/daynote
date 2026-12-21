@@ -288,7 +288,8 @@ export function useStatus() {
   const loading = showLoading({ initDone, loggedIn: !!getLoginHint(), needLogin, loadingDone })
   // 裏で合わせている(戻ってきたとき)・書き込んでいる間。出すのは1秒続いてから(BusySpinner)
   const busy = busyNow({ syncing: st.syncing, loading })
-  return { band, loading, fixing, busy, needLogin }
+  // initDone: 端末の写しを読み終えた(ここまではログインが要るかがまだ分からない)
+  return { band, loading, fixing, busy, needLogin, initDone }
 }
 
 /**

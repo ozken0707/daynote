@@ -137,7 +137,7 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onA
         <MemoLine form={form} setForm={setForm} />
       </div>
 
-      <SheetFoot onSave={onSave} canSave={!hasErrors(errors)} onDelete={() => act('delete')}>
+      <SheetFoot onSave={onSave} onDelete={() => act('delete')}>
         {hobbies && (
           <button
             className={`detail-state${repeat.paused ? ' on' : ''}`}

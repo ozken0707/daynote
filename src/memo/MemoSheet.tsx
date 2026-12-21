@@ -122,7 +122,7 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
         }}
       />
 
-      <SheetFoot onSave={onSave} canSave={!error} onDelete={onDelete} />
+      <SheetFoot onSave={onSave} onDelete={onDelete} />
     </div>
   )
 }
