@@ -23,10 +23,10 @@ import { ThemesPane } from './ThemesPane'
 import './settings.css'
 import { FieldError } from '../ui/SheetParts'
 import { matches, MOUSE } from '../ui/media'
-import { KEY_GUIDE } from '../app/keys'
+import { KeysPane } from './KeysPane'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
-type Pane = 'main' | 'themes' | 'markdown'
+type Pane = 'main' | 'themes' | 'markdown' | 'keys'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
 const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
@@ -119,7 +119,9 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
 
   const render = (p: Pane) =>
     p === 'main' ? (
-      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} />
+      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} />
+    ) : p === 'keys' ? (
+      <KeysPane onBack={() => go('main')} onClose={onClose} />
     ) : p === 'markdown' ? (
       <MarkdownPane onBack={() => go('main')} onClose={onClose} />
     ) : (
@@ -147,8 +149,8 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
   )
 }
 
-type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void }
-function MainPane({ engine, onClose, onThemes, onMarkdown }: MainProps) {
+type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void; onKeys: () => void }
+function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys }: MainProps) {
   const [appearance, setLocal] = useState<Appearance>(getAppearance)
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | undefined>()
@@ -214,14 +216,12 @@ function MainPane({ engine, onClose, onThemes, onMarkdown }: MainProps) {
         // パソコン(マウスで使う画面)だけ。スマホでは出さない
         <section className="st-group">
           <p className="st-label">keys</p>
-          <dl className="st-keys">
-            {KEY_GUIDE.map((k) => (
-              <div className="st-key" key={k.keys}>
-                <dt className="st-key-name">{k.name}</dt>
-                <dd className="st-key-keys">{k.keys}</dd>
-              </div>
-            ))}
-          </dl>
+          <button className="st-row press" onClick={onKeys}>
+            <span className="st-row-text">キーで操作する</span>
+            <span className="st-row-end">
+              <Icon name="chevron-right-thin" color="sub" />
+            </span>
+          </button>
         </section>
       )}
       <section className="st-group">

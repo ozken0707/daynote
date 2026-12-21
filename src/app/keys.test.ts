@@ -69,8 +69,11 @@ describe('字を打てる所', () => {
   })
 })
 
-it('設定のキー操作の欄の並び', () => {
-  expect(KEY_GUIDE.map((k) => `${k.keys} ${k.name}`)).toEqual(['⌃N add', '⌃T today', '⌃A all', '⌃M memo', '⌘↩ save', 'esc close'])
+it('設定の keys のページ: lists(一覧の画面)と sheets(シートの中)に分けて並べる', () => {
+  expect(KEY_GUIDE.map((g) => [g.heading, g.keys.map((k) => `${k.keys} ${k.name}`)])).toEqual([
+    ['lists', ['⌃N add', '⌃T today', '⌃A all', '⌃M memo']],
+    ['sheets', ['⌘↩ save', 'esc close']],
+  ])
 })
 
 describe('⌘(Ctrl)+Enter で save を押すか', () => {

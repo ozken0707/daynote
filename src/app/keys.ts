@@ -64,12 +64,22 @@ export function isTypingTarget(el: Element | null): boolean {
   return (el as HTMLElement).isContentEditable === true
 }
 
-/** 設定の「キー操作」に並べる(パソコンだけ) */
-export const KEY_GUIDE: { keys: string; name: string }[] = [
-  { keys: '⌃N', name: 'add' },
-  { keys: '⌃T', name: 'today' },
-  { keys: '⌃A', name: 'all' },
-  { keys: '⌃M', name: 'memo' },
-  { keys: '⌘↩', name: 'save' },
-  { keys: 'esc', name: 'close' },
+/** 設定の keys のページに並べる(パソコンだけ)。lists は一覧の画面、sheets はシートの中で効く */
+export const KEY_GUIDE: { heading: string; keys: { keys: string; name: string }[] }[] = [
+  {
+    heading: 'lists',
+    keys: [
+      { keys: '⌃N', name: 'add' },
+      { keys: '⌃T', name: 'today' },
+      { keys: '⌃A', name: 'all' },
+      { keys: '⌃M', name: 'memo' },
+    ],
+  },
+  {
+    heading: 'sheets',
+    keys: [
+      { keys: '⌘↩', name: 'save' },
+      { keys: 'esc', name: 'close' },
+    ],
+  },
 ]

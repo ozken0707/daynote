@@ -129,29 +129,6 @@
   color: var(--sub);
   white-space: nowrap;
 }
-/* キー操作(パソコンだけ): 左に名前、右にキー。行はほかの行と同じ字で、マウス向けなので低め */
-.st-keys {
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-}
-.st-key {
-  min-height: 32px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.st-key-name {
-  flex: 1 0 0;
-  font: 400 14px/20px var(--font-ja);
-  color: var(--ink);
-}
-.st-key-keys {
-  margin: 0;
-  font: 400 12px/16px var(--font-mono);
-  color: var(--sub);
-  white-space: nowrap;
-}
 .st-about {
   min-height: 44px;
   display: flex;
@@ -322,4 +299,19 @@
 .md-out {
   min-width: 0;
   word-break: break-all;
+}
+
+/* ---- キー操作(設定の keys から。パソコンだけ) ---- */
+/* 行は themes のページと同じ線と字。マウス向けなので高さは32px。右にキーを件数と同じ字で */
+.tm-row.ky-row {
+  min-height: 32px;
+}
+.ky-name {
+  align-self: center;
+}
+.ky-keys {
+  flex-shrink: 0;
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
 }
