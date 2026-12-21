@@ -217,7 +217,7 @@ function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys }: MainProps) 
         <section className="st-group">
           <p className="st-label">keys</p>
           <button className="st-row press" onClick={onKeys}>
-            <span className="st-row-text">キーで操作する</span>
+            <span className="st-row-text">使えるキーの一覧</span>
             <span className="st-row-end">
               <Icon name="chevron-right-thin" color="sub" />
             </span>

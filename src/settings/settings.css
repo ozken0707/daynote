@@ -302,7 +302,8 @@
 }
 
 /* ---- キー操作(設定の keys から。パソコンだけ) ---- */
-/* 行は themes のページと同じ線と字。マウス向けなので高さは32px。右にキーを件数と同じ字で */
+/* 行は themes のページと同じ線と字。マウス向けなので高さは32px。右のキーは名前と同じ濃さの13px。
+   DM Mono には ⌃⌥⌘↩ が無く、別の字で出て ↩ が小さく下に寄るので、キーは普段の字(Zen Kaku Gothic New と system-ui)で出す */
 .tm-row.ky-row {
   min-height: 32px;
 }
@@ -311,7 +312,6 @@
 }
 .ky-keys {
   flex-shrink: 0;
-  font: 400 11px/14px var(--font-mono);
-  letter-spacing: 0.33px;
-  color: var(--sub);
+  font: 400 13px/20px var(--font-ja);
+  color: var(--ink);
 }
