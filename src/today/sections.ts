@@ -137,17 +137,24 @@ export function daysBetween(a: DateStr, b: DateStr) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86400_000)
 }
 
-/** 締切・やる日の日の書き方。本当の今日(朝4時の決まり)なら today、明日なら tomorrow、ほかは 12/5 */
+const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+/**
+ * 締切・やる日の日の書き方。本当の今日(朝4時の決まり)から数えて、今日なら today、明日なら tomorrow、
+ * 2〜6日先なら曜日(wednesday)、7日以上先と過ぎた日は 12/5
+ */
 export function dayWord(date: DateStr, today: DateStr): string {
-  if (date === today) return 'today'
-  if (date === addDays(today, 1)) return 'tomorrow'
+  const ahead = daysBetween(today, date)
+  if (ahead === 0) return 'today'
+  if (ahead === 1) return 'tomorrow'
+  if (ahead >= 2 && ahead <= 6) return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]
   return md(date)
 }
 
 /**
- * 行の右の締切の字。today・tomorrow は締切が入る日(朝4時の決まり)で数え、時刻はそのあとに時計どおり(today 23:59)。
- * 12/21 00:00 は今日の夜なら today 24:00、12/16 00:01 も 12/15 なら today 00:01。
- * ほかの日は今どおり日付だけ(0時ちょうどは前の日の日付)
+ * 行の右の締切の字。today・tomorrow・曜日(6日先まで)は締切が入る日(朝4時の決まり)で数え、時刻はそのあとに時計どおり(today 23:59・wednesday 23:59)。
+ * 12/21 00:00 は今日の夜なら today 24:00、12/16 00:01 も 12/15 なら today 00:01。0時ちょうどは前の日の曜日で 24:00。
+ * 7日以上先と過ぎた日は日付だけ(0時ちょうどは前の日の日付)
  */
 export function dueText(t: Pick<Task, 'due' | 'due_time'>, today: DateStr): string | undefined {
   const shown = dueShown(t)

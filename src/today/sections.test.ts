@@ -458,7 +458,7 @@ describe('夜中0時ちょうどの締切', () => {
     expect(t.due_time).toBe('00:00')
     const later = buildDay({ now: NOW, tasks: [task({ due: '2026-12-18', due_time: '00:00' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
     // ほかの日を見ていても、today・tomorrow は本当の今日(12/15)から数える
-    expect(later.tasks[0].rows[0].date).toEqual({ main: '12/17', warn: true })
+    expect(later.tasks[0].rows[0].date).toEqual({ main: 'thursday 24:00', warn: true })
     expect(dateOf(task({ due: '2026-12-13', due_time: '00:00' }))).toEqual({ main: '12/12', extra: '+3d', warn: true })
   })
   it('00:01 と日付だけは時計どおり', () => {
