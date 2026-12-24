@@ -10,7 +10,9 @@ import {
   isSelectableDay,
   monthGrid,
   pickArea,
+  pickDo,
   pickDue,
+  pickProgress,
   pickPriority,
   pickSection,
   pickTheme,
@@ -204,5 +206,26 @@ describe('repeat', () => {
   it('送る形', () => {
     const f = { ...base, section: 'hobbies' as const, targetHours: '3', goal: '1曲', tier: 'sub' as const, area: 'hobby' as const, theme: 'ギター' }
     expect(toNewRepeat(f)).toMatchObject({ title: '筋トレ', section: 'hobbies', target_min: 180, goal: '1曲', tier: 'sub', area: 'hobby', theme: 'ギター' })
+  })
+})
+
+describe('進める日', () => {
+  it('最初は空。何日でも選べ、もう一度押すと外れる。並びは古い順', () => {
+    const a = pickProgress(pickProgress(emptyForm('2026-12-24'), '2026-12-30'), '2026-12-26')
+    expect(emptyForm('2026-12-24').progress).toEqual([])
+    expect(a.progress).toEqual(['2026-12-26', '2026-12-30'])
+    expect(pickProgress(a, '2026-12-26').progress).toEqual(['2026-12-30'])
+  })
+  it('やる日と同じ日は選べず、やる日に選んだ日は進める日から外れる', () => {
+    const a = pickProgress(emptyForm('2026-12-24'), '2026-12-24')
+    expect(a.progress).toEqual([])
+    const b = pickDo(pickProgress(a, '2026-12-26'), '2026-12-26')
+    expect([b.do, b.progress]).toEqual(['2026-12-26', []])
+    // やる日を外しただけなら進める日はそのまま
+    expect(pickDo(pickProgress(a, '2026-12-26'), '2026-12-24')).toMatchObject({ do: undefined, progress: ['2026-12-26'] })
+  })
+  it('足すタスクに入る。空なら書かない', () => {
+    expect(toNewTask({ ...emptyForm(), title: 'a' }).progress).toBeUndefined()
+    expect(toNewTask({ ...emptyForm(), title: 'a', progress: ['2026-12-26'] }).progress).toEqual(['2026-12-26'])
   })
 })

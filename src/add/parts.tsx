@@ -86,6 +86,7 @@ export function DateChips({ today, values, locked, onPick, calendarOpen, onToggl
       </div>
       <Fold open={calendarOpen}>
         <Calendar today={today} values={values} onPick={onPick} ring={locked} locked={locked} />
+        {locked?.length ? <p className="cal-note">枠は do {datesText(locked)}</p> : null}
       </Fold>
     </>
   )

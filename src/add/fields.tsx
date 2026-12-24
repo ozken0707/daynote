@@ -1,17 +1,55 @@
-// 追加シートと詳細シートで同じ並びの行(repeat の行、area & theme、memo)。中身は TaskForm で持つ。
-import { useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
-import type { Kind, Section } from '../model/types'
+// 追加シートと詳細シートで同じ並びの行(do date・progress・deadline、repeat の行、area & theme、memo)。中身は TaskForm で持つ。
+import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
+import type { DateStr, Kind, Section } from '../model/types'
 import { KINDS, SECTIONS, TIERS, WEEKDAYS } from '../model/types'
 import { kindAllowed } from '../model/kind'
 import type { SyncEngine } from '../sync/engine'
 import { addTheme, themesOf } from '../sync/ops'
-import { pickArea, pickSection, pickTheme, themeChips, toggle, toggleDay, type TaskForm } from './form'
-import { Chip, Line, ThemeChips } from './parts'
+import { pickArea, pickDo, pickDue, pickProgress, pickSection, pickTheme, themeChips, toggle, toggleDay, type TaskForm } from './form'
+import { Chip, DateChips, Line, ThemeChips, TimeChip } from './parts'
 import type { FormErrors } from '../detail/form'
 import { FieldError } from '../ui/SheetParts'
-import { grow } from './text'
+import { grow, md } from './text'
 
 type FieldProps = { form: TaskForm; setForm: Dispatch<SetStateAction<TaskForm>> }
+
+/**
+ * do date・progress・deadline の行。カレンダーは1つずつ開く。progress は何日でも選べ、do の日は選べない。
+ * progressed: 進めた日(詳細シートだけ)。progress の行の下に小さく1行で出す
+ */
+export function DateLines({ form, setForm, today, progressed }: FieldProps & { today: DateStr; progressed?: DateStr[] }) {
+  const [calendar, setCalendar] = useState<'do' | 'progress' | 'due' | null>(null)
+  const row = (which: 'do' | 'progress' | 'due') => {
+    const pick = { do: pickDo, progress: pickProgress, due: pickDue }[which]
+    return (
+      <DateChips
+        today={today}
+        values={[form[which] ?? []].flat()}
+        locked={which === 'progress' && form.do ? [form.do] : undefined}
+        onPick={(d) => setForm((f) => pick(f, d))}
+        calendarOpen={calendar === which}
+        onToggleCalendar={() => setCalendar((c) => (c === which ? null : which))}
+      />
+    )
+  }
+  return (
+    <>
+      <Line icon="row-calendar" name="do date">
+        {row('do')}
+      </Line>
+
+      <Line icon="chevrons-right" name="progress">
+        {row('progress')}
+        {!!progressed?.length && <p className="add-progressed">進めた日 {progressed.map(md).join(' · ')}</p>}
+      </Line>
+
+      <Line icon="flag" name="deadline">
+        {row('due')}
+        {form.due && <TimeChip value={form.due_time} onChange={(t) => setForm((f) => ({ ...f, due_time: t }))} />}
+      </Line>
+    </>
+  )
+}
 
 /** 見出しを選んだときの説明。weekly・hobbies は Figma の文、everyday・other は仮 */
 const SECTION_HINT: Record<Section, string> = {

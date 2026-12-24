@@ -3,6 +3,7 @@ import all from '../assets/icons/all.svg'
 import calendar from '../assets/icons/calendar.svg'
 import chevronLeft from '../assets/icons/chevron-left.svg'
 import chevronRight from '../assets/icons/chevron-right.svg'
+import chevronsRight from '../assets/icons/chevrons-right.svg'
 import flag from '../assets/icons/flag.svg'
 import layers from '../assets/icons/layers.svg'
 import repeat from '../assets/icons/repeat.svg'
@@ -46,6 +47,7 @@ const ICONS = {
   // 追加シート
   calendar: { src: calendar, size: 15 },
   'row-calendar': { src: rowCalendar, size: 14 },
+  'chevrons-right': { src: chevronsRight, size: 14 },
   flag: { src: flag, size: 14 },
   layers: { src: layers, size: 14 },
   tag: { src: tag, size: 14 },

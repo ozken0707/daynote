@@ -502,3 +502,16 @@ describe('種類(kind)はエリアが university・study のときだけ', () =>
     expect(get(e, 'c3')).toMatchObject({ area: 'university', kind: 'assignment' })
   })
 })
+
+describe('進める日(詳細シート)', () => {
+  const t = { ...base, do: undefined, progress: ['2026-12-10', '2026-12-26', '2026-12-30'], progressed: ['2026-12-10'] }
+  it('過ぎた進める日は出さない。直したら残りだけになり、進めた日はそのまま', () => {
+    const f = formFromTask(t, '2026-12-24')
+    expect(f.progress).toEqual(['2026-12-26', '2026-12-30'])
+    expect(applyForm(t, { ...f, progress: ['2026-12-30'] })).toMatchObject({ progress: ['2026-12-30'], progressed: ['2026-12-10'] })
+    expect('progress' in applyForm(t, { ...f, progress: [] })).toBe(false)
+  })
+  it('子にも子だけの進める日を付けられる', () => {
+    expect(subtaskFields({ ...subtaskForm('a'), progress: ['2026-12-26'] }, undefined).progress).toEqual(['2026-12-26'])
+  })
+})

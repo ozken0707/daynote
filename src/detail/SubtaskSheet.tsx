@@ -1,12 +1,12 @@
-// 子タスクを、やる日・締切・時刻・種類と一緒に作るシート。詳細シートの子タスクの欄の details から、詳細シートの上に重ねて開く。
-// 追加シートの子タスク用の形: 見出しは subtask、task / repeat の切り替えは無し、題名の下に親の名前(押せない)、行は do・due・time・kind だけ。
+// 子タスクを、やる日・進める日・締切・時刻・種類と一緒に作るシート。詳細シートの子タスクの欄の details から、詳細シートの上に重ねて開く。
+// 追加シートの子タスク用の形: 見出しは subtask、task / repeat の切り替えは無し、題名の下に親の名前(押せない)、行は do・progress・due・time・kind だけ。
 // 一番下の save で作って閉じる(題名が無ければ題名の下に理由)。× は作らずに閉じ、打った題名は子タスクの欄に戻す(変更があれば聞く)。
 // 子を作るのは押した時点で効き、親の詳細シートの save とは別
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { KindLine } from '../add/fields'
-import { pickDue, toggle, type TaskForm } from '../add/form'
-import { DateChips, Line, TimeChip } from '../add/parts'
+import { DateLines, KindLine } from '../add/fields'
+import type { TaskForm } from '../add/form'
+import { Line } from '../add/parts'
 import { kindAllowed } from '../model/kind'
 import type { Area, DateStr } from '../model/types'
 import { Sheet } from '../ui/Sheet'
@@ -49,7 +49,6 @@ function SubtaskForm({ title, parentTitle, parentArea, today, onCancel, onSave, 
   const [initial] = useState(() => subtaskForm(title))
   const [form, setForm] = useState<TaskForm>(initial)
   const [tried, setTried] = useState(false)
-  const [calendar, setCalendar] = useState<'do' | 'due' | null>(null)
   const errors = taskErrors(form)
   const discard = useDiscardGuard(!sameForm(form, initial))
   const titleRef = useRef<HTMLInputElement>(null)
@@ -75,16 +74,6 @@ function SubtaskForm({ title, parentTitle, parentArea, today, onCancel, onSave, 
     done.current = true
     onSave(form)
   }
-
-  const dateRow = (which: 'do' | 'due') => (
-    <DateChips
-      today={today}
-      values={[form[which] ?? []].flat()}
-      onPick={(d) => setForm((f) => (which === 'due' ? pickDue(f, d) : { ...f, do: toggle(f.do, d) }))}
-      calendarOpen={calendar === which}
-      onToggleCalendar={() => setCalendar((c) => (c === which ? null : which))}
-    />
-  )
 
   return (
     <div className="add detail">
@@ -114,14 +103,7 @@ function SubtaskForm({ title, parentTitle, parentArea, today, onCancel, onSave, 
           </div>
         </Line>
 
-        <Line icon="row-calendar" name="do date">
-          {dateRow('do')}
-        </Line>
-
-        <Line icon="flag" name="deadline">
-          {dateRow('due')}
-          {form.due && <TimeChip value={form.due_time} onChange={(t) => setForm((f) => ({ ...f, due_time: t }))} />}
-        </Line>
+        <DateLines form={form} setForm={setForm} today={today} />
 
         {kindAllowed(parentArea) && <KindLine form={form} setForm={setForm} />}
       </div>

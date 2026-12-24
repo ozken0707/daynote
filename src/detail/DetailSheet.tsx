@@ -2,10 +2,10 @@
 // save で保存して閉じる(題名が無ければ閉じずに題名の下に理由)。× は変更を捨てる(変更があれば聞く)。何も変えずに保存したら書かない。
 // 下の done / dropped と子タスクの ↑ は、保存を待たず押した時点で効く。
 import { useLayoutEffect, useRef, useState } from 'react'
-import { AreaThemeLine, KindLine, MemoLine } from '../add/fields'
+import { AreaThemeLine, DateLines, KindLine, MemoLine } from '../add/fields'
 import { kindAllowed } from '../model/kind'
-import { isCommitEnter, pickDue, pickPriority, toggle, type TaskForm } from '../add/form'
-import { Chip, DateChips, Line, TimeChip } from '../add/parts'
+import { isCommitEnter, pickPriority, type TaskForm } from '../add/form'
+import { Chip, Line } from '../add/parts'
 import { makeId } from '../model/dates'
 import type { DateStr, Status, Task } from '../model/types'
 import { PRIORITIES } from '../model/types'
@@ -95,14 +95,13 @@ type DetailProps = {
 }
 
 function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, onGo, onStatus }: DetailProps) {
-  const [initial] = useState<TaskForm>(() => formFromTask(task))
+  const [initial] = useState<TaskForm>(() => formFromTask(task, today))
   const [form, setForm] = useState<TaskForm>(initial)
   // save を押して足りない欄があったら、その欄の下に理由を出す(直すと消える)
   const [tried, setTried] = useState(false)
   const errors = taskErrors(form)
   const dirty = !sameForm(form, initial)
   const discard = useDiscardGuard(dirty)
-  const [calendar, setCalendar] = useState<'do' | 'due' | null>(null)
   const isSub = !!task.parent
   const all = tasksOf(engine)
   const parent = isSub ? all.find((t) => t.id === task.parent) : undefined
@@ -137,16 +136,6 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
     onStatus(s)
   }
 
-  const dateRow = (which: 'do' | 'due') => (
-    <DateChips
-      today={today}
-      values={[form[which] ?? []].flat()}
-      onPick={(d) => setForm((f) => (which === 'due' ? pickDue(f, d) : { ...f, do: toggle(f.do, d) }))}
-      calendarOpen={calendar === which}
-      onToggleCalendar={() => setCalendar((c) => (c === which ? null : which))}
-    />
-  )
-
   return (
     <div className="add detail">
       <SheetHead kicker={isSub ? 'subtask' : 'task'} onClose={onClose} />
@@ -177,14 +166,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
           </Line>
         )}
 
-        <Line icon="row-calendar" name="do date">
-          {dateRow('do')}
-        </Line>
-
-        <Line icon="flag" name="deadline">
-          {dateRow('due')}
-          {form.due && <TimeChip value={form.due_time} onChange={(t) => setForm((f) => ({ ...f, due_time: t }))} />}
-        </Line>
+        <DateLines form={form} setForm={setForm} today={today} progressed={task.progressed} />
 
         {!isSub && (
           <Line icon="layers" name="priority">

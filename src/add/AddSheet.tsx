@@ -13,16 +13,14 @@ import {
   canSubmit,
   emptyForm,
   isCommitEnter,
-  pickDue,
   pickPriority,
-  toggle,
   toNewRepeat,
   toNewTask,
   type Mode,
   type TaskForm,
 } from './form'
-import { AreaThemeLine, MemoLine, RepeatFields } from './fields'
-import { Chip, DateChips, Line, TimeChip } from './parts'
+import { AreaThemeLine, DateLines, MemoLine, RepeatFields } from './fields'
+import { Chip, Line } from './parts'
 import './add.css'
 
 type Props = {
@@ -52,7 +50,6 @@ export function AddSheet({ open, onClose, engine, today, initialDo }: Props) {
 
 function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
   const [form, setForm] = useState<TaskForm>(() => emptyForm(initialDo))
-  const [calendar, setCalendar] = useState<'do' | 'due' | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
   // task / repeat の下線: 押した方へ横にすべる(チップと同じ0.35秒)
   const modesRef = useRef<HTMLDivElement>(null)
@@ -75,16 +72,6 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
     op.then(() => engine.push())
       .catch((e) => console.error(e))
   }
-
-  const dateRow = (which: 'do' | 'due') => (
-    <DateChips
-      today={today}
-      values={[form[which] ?? []].flat()}
-      onPick={(d) => setForm((f) => (which === 'due' ? pickDue(f, d) : { ...f, do: toggle(f.do, d) }))}
-      calendarOpen={calendar === which}
-      onToggleCalendar={() => setCalendar((c) => (c === which ? null : which))}
-    />
-  )
 
   return (
     <div className="add">
@@ -136,14 +123,7 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
 
         {form.mode === 'task' && (
           <>
-        <Line icon="row-calendar" name="do date">
-          {dateRow('do')}
-        </Line>
-
-        <Line icon="flag" name="deadline">
-          {dateRow('due')}
-          {form.due && <TimeChip value={form.due_time} onChange={(t) => setForm((f) => ({ ...f, due_time: t }))} />}
-        </Line>
+        <DateLines form={form} setForm={setForm} today={today} />
 
         <Line icon="layers" name="priority">
           <div className="add-chips">

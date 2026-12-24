@@ -1,13 +1,16 @@
 // 詳細・編集シートの決まり(仕様書「詳細・編集シート」「タスクの項目」)。画面から切り離して試せるようにする。
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { canSubmit, emptyForm, targetMinutes, toNewRepeat, type TaskForm } from '../add/form'
+import { logicalDate } from '../model/dates'
+import { openProgress } from '../model/progress'
 import type { Area, Repeat, Task } from '../model/types'
 import { kindAllowed } from '../model/kind'
 
-/** 開いたときの中身。追加シートと同じ形を使い、同じ部品で直す */
-export function formFromTask(t: Task): TaskForm {
+/** 開いたときの中身。追加シートと同じ形を使い、同じ部品で直す。過ぎた進める日は出さない */
+export function formFromTask(t: Task, today = logicalDate(new Date())): TaskForm {
   return {
     ...emptyForm(t.do),
+    progress: openProgress(t, today),
     title: t.title,
     due: t.due,
     due_time: t.due ? t.due_time : undefined,
@@ -26,6 +29,7 @@ export function applyForm(t: Task, f: TaskForm): Task {
     title: f.title.trim() || t.title,
     priority: f.priority,
     do: f.do,
+    progress: f.progress.length ? f.progress : undefined,
     due: f.due,
     due_time: f.due ? f.due_time || undefined : undefined,
     area: f.area,
@@ -127,9 +131,9 @@ export function repeatErrors(f: TaskForm): FormErrors {
 export const hasErrors = (e: FormErrors) => Object.keys(e).length > 0
 
 /** 開いたときから変えたか(変えていれば、× で閉じるときに捨ててよいか聞く) */
-/** 子タスクのシートの中身から、子に書くもの(やる日・締切・時刻・種類)。kind は親のエリアが university・study のときだけ */
-export function subtaskFields(f: TaskForm, parentArea: Area | undefined): Pick<Task, 'do' | 'due' | 'due_time' | 'kind'> {
-  return { do: f.do, due: f.due, due_time: f.due ? f.due_time : undefined, kind: kindAllowed(parentArea) ? f.kind : undefined }
+/** 子タスクのシートの中身から、子に書くもの(やる日・進める日・締切・時刻・種類)。kind は親のエリアが university・study のときだけ */
+export function subtaskFields(f: TaskForm, parentArea: Area | undefined): Pick<Task, 'do' | 'progress' | 'due' | 'due_time' | 'kind'> {
+  return { do: f.do, progress: f.progress.length ? f.progress : undefined, due: f.due, due_time: f.due ? f.due_time : undefined, kind: kindAllowed(parentArea) ? f.kind : undefined }
 }
 
 /**

@@ -2,6 +2,7 @@
 import { addDays } from '../model/dates'
 import type { Area, DateStr, Kind, Priority, Section, Themes, Tier, TimeStr, Weekday } from '../model/types'
 import { WEEKDAYS } from '../model/types'
+import { toggleDate } from '../model/progress'
 import { kindAllowed } from '../model/kind'
 import type { NewRepeat, NewTask } from '../sync/ops'
 
@@ -15,6 +16,8 @@ export type TaskForm = {
   mode: Mode
   title: string
   do?: DateStr
+  /** 進める日。何日でも(古い順)。最初は空 */
+  progress: DateStr[]
   due?: DateStr
   due_time?: TimeStr
   /** 必須。最初は soon */
@@ -45,12 +48,23 @@ export function defaultDo(screen: 'today' | 'all' | 'memo', viewing?: DateStr): 
 
 
 export function emptyForm(doDate?: DateStr): TaskForm {
-  return { mode: 'task', title: '', do: doDate, priority: 'soon', body: '', days: [], targetHours: '', goal: '', tier: 'main' }
+  return { mode: 'task', title: '', do: doDate, progress: [], priority: 'soon', body: '', days: [], targetHours: '', goal: '', tier: 'main' }
 }
 
 /** チップはもう一度押すと外れる */
 export function toggle<T>(current: T | undefined, picked: T): T | undefined {
   return current === picked ? undefined : picked
+}
+
+/** やる日を選ぶ。もう一度押すと外れる。選んだ日が進める日だったら、進める日から外す */
+export function pickDo(f: TaskForm, date: DateStr): TaskForm {
+  const next = toggle(f.do, date)
+  return { ...f, do: next, progress: f.progress.filter((d) => d !== next) }
+}
+
+/** 進める日を足す・外す。やる日と同じ日は選べない */
+export function pickProgress(f: TaskForm, date: DateStr): TaskForm {
+  return date === f.do ? f : { ...f, progress: toggleDate(f.progress, date) }
 }
 
 /** 締切の日付を変える。日付を外したら時刻も外す */
@@ -139,6 +153,7 @@ export function toNewTask(f: TaskForm): NewTask {
     title: f.title.trim(),
     priority: f.priority,
     do: f.do,
+    progress: f.progress.length ? f.progress : undefined,
     due: f.due,
     due_time: f.due ? f.due_time : undefined,
     area: f.area,
