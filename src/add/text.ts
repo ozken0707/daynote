@@ -18,3 +18,8 @@ export function datesText(dates: readonly DateStr[]): string {
   const rest = dates.length - 2
   return dates.slice(0, 2).map(md).join(' · ') + (rest > 0 ? ` +${rest}` : '')
 }
+
+/** 詳細シートの進めた日。新しい順(1行に入らないとき、古い方から切れるように) */
+export function progressedText(dates: readonly DateStr[]): string {
+  return `進めた日 ${[...dates].sort().reverse().map(md).join(' · ')}`
+}

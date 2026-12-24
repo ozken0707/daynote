@@ -78,6 +78,15 @@ describe('essential', () => {
     expect(orig.date).toEqual({ main: 'sunday', extra: 'thursday', progressAt: 'extra', warn: false })
     expect(copy.date).toEqual({ main: 'sunday', extra: 'today', progressAt: 'extra', warn: false })
   })
+  it('締切が今日か過ぎていれば、進める日が今日でも写さない。やる日が今日なら今までどおり写す', () => {
+    for (const due of [TODAY, '2026-12-14']) {
+      const v = today([task({ title: 'e', priority: 'essential', due, progress: [TODAY] })])
+      expect(names(v)).toEqual({ essential: ['e'] })
+      expect(rowsIn(v, 'essential')[0].progress).toBeUndefined()
+      expect(rowsIn(v, 'essential')[0].date?.progressAt).toBeUndefined()
+      expect(names(today([task({ title: 'e', priority: 'essential', due, do: TODAY })]))).toEqual({ essential: ['e'], 'do today': ['e'] })
+    }
+  })
 })
 
 describe('親子', () => {
@@ -93,11 +102,50 @@ describe('親子', () => {
     expect(names(v)).toEqual({ 'do today': ['P', '>k1', '>k2'] })
     expect(rowsIn(v, 'do today').map((r) => r.progress)).toEqual([undefined, 'todo', undefined])
   })
-  it('essential の親: 進める日だけで写すときは親だけ。子の写しは子の日付で1行ずつ', () => {
+  it('essential の親: 進める日だけで写すときは親だけ。子は写さず、親の下で今日の分の四角になる', () => {
     const p = task({ title: 'P', priority: 'essential', progress: [TODAY] })
     const v = today([p, task({ title: 'k1', parent: p.id, progress: [TODAY] }), task({ title: 'k2', parent: p.id })])
-    expect(names(v)).toEqual({ essential: ['P', '>k1', '>k2'], 'do today': ['P', 'k1'] })
-    expect(rowsIn(v, 'do today')[1].sub).toBe('P')
+    expect(names(v)).toEqual({ essential: ['P', '>k1', '>k2'], 'do today': ['P'] })
+    expect(rowsIn(v, 'essential').map((r) => r.progress)).toEqual([undefined, 'todo', undefined])
+  })
+  it('締切・期限切れ・essential の親の下の子: 場所はそのままで progress today、四角は今日の分。do today に写さない', () => {
+    for (const [section, over] of [['deadline', { due: TODAY }], ['overdue', { due: '2026-12-14' }], ['essential', { priority: 'essential' }]] as const) {
+      const p = task({ title: 'P', ...over })
+      const k = task({ title: 'k1', parent: p.id, progress: [TODAY] })
+      const v = today([p, k, task({ title: 'k2', parent: p.id })])
+      expect(names(v)).toEqual({ [section]: ['P', '>k1', '>k2'] })
+      expect(rowsIn(v, section)[1]).toMatchObject({ progress: 'todo', checkable: true, date: { main: 'today', progressAt: 'main' } })
+      const did = today([p, { ...k, progressed: [TODAY] }, task({ title: 'k2', parent: p.id })])
+      expect(names(did)).toEqual({ [section]: ['P', '>k2', '>k1'] })
+      expect(rowsIn(did, section)[2]).toMatchObject({ progress: 'done', done: false })
+      expect(rowsIn(did, section)[2].date).toBeUndefined()
+    }
+  })
+  it('子自身の締切が今日か過ぎていれば、親の下でも四角は完了のままで progress today も出さない', () => {
+    for (const due of [TODAY, '2026-12-14']) {
+      const p = task({ title: 'P', priority: 'essential' })
+      const v = today([p, task({ title: 'k', parent: p.id, due, progress: [TODAY] })])
+      expect(names(v)).toEqual({ essential: ['P', '>k'] })
+      expect(rowsIn(v, 'essential')[1].progress).toBeUndefined()
+      expect(rowsIn(v, 'essential')[1].date?.progressAt).toBeUndefined()
+    }
+  })
+  it('essential の親の下で、やる日が今日の子は今までどおり do today にも写す', () => {
+    const p = task({ title: 'P', priority: 'essential' })
+    expect(names(today([p, task({ title: 'k', parent: p.id, do: TODAY })]))).toEqual({ essential: ['P', '>k'], 'do today': ['k'] })
+  })
+  it('子を進めても、親のまとまりは見出しの中で動かない', () => {
+    const a = task({ title: 'A', priority: 'essential' })
+    const b = task({ title: 'B', priority: 'essential', due: '2026-12-22' })
+    const k = task({ title: 'k', parent: a.id, due: '2026-12-20', progress: [TODAY] })
+    expect(names(today([a, b, k]))).toEqual({ essential: ['A', '>k', 'B'] })
+    expect(names(today([a, b, { ...k, progressed: [TODAY] }]))).toEqual({ essential: ['A', '>k', 'B'] })
+  })
+  it('過ぎた日の deadline の親の下でも、進めた子は「進めた」の形で見るだけ', () => {
+    const p = task({ title: 'P', due: '2026-12-14' })
+    const v = day([p, task({ title: 'k', parent: p.id, progressed: ['2026-12-14'] })], '2026-12-14')
+    expect(names(v)).toEqual({ deadline: ['P', '>k'] })
+    expect(rowsIn(v, 'deadline')[1]).toMatchObject({ progress: 'done', checkable: false })
   })
 })
 
@@ -130,6 +178,17 @@ describe('ほかの日', () => {
     const past = day([task({ title: 'did', progressed: ['2026-12-14'] }), task({ title: 'missed', progress: ['2026-12-14'] }), task({ title: 'later', progressed: ['2026-12-14'], status: 'done', closed: CLOSED })], '2026-12-14')
     expect(names(past)).toEqual({ do: ['did', 'later'] })
     expect(rowsIn(past, 'do').every((r) => r.progress === 'done' && !r.done && !r.checkable)).toBe(true)
+  })
+  it('進めた日と同じ日に本体を完了したら、その日の一覧では完了の形で1回だけ', () => {
+    // 12/15 の朝3時は、朝4時の決まりで 12/14 のうち
+    for (const closed of ['2026-12-14T20:00:00+09:00', '2026-12-15T03:00:00+09:00']) {
+      for (const p of [{}, { priority: 'essential' }, { due: '2026-12-14' }, { do: '2026-12-14' }, { do: '2026-12-13' }] as Partial<Task>[]) {
+        const v = day([task({ title: 'a', status: 'done', closed, progress: ['2026-12-14'], progressed: ['2026-12-14'], ...p })], '2026-12-14')
+        const rows = v.tasks.flatMap((s) => s.rows)
+        expect(titles(rows)).toEqual(['a'])
+        expect(rows[0]).toMatchObject({ done: true, progress: undefined })
+      }
+    }
   })
   it('同じ日が deadline でもあれば deadline だけ', () => {
     expect(names(day([task({ title: 'a', due: '2026-12-19', progress: ['2026-12-19'] })], '2026-12-19'))).toEqual({ deadline: ['a'] })

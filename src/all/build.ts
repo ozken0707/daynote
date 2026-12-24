@@ -1,9 +1,9 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
-import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/dates'
+import { logicalDate, parseDateTime } from '../model/dates'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, nextDay, progressMark, subLine, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, nextDay, progressMark, subLine, urgentAt, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -47,7 +47,7 @@ function visible(t: Task, today: DateStr) {
 }
 
 /** 締切が今日か過ぎている(進める日が今日でも、四角は完了のまま) */
-const urgent = (t: Task, now: Date) => deadlineDate(t) === logicalDate(now) || isOverdue(t, now)
+const urgent = (t: Task, now: Date) => urgentAt(t, { today: logicalDate(now), at: now })
 
 /** 四角が「今日の分は進めた」の意味になる行か。締切が今日か過ぎたもの・閉じたものは完了のまま */
 function allMark(t: Task, now: Date): ProgressMark | undefined {

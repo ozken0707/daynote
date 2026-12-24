@@ -22,7 +22,7 @@ import { subText, type SubParts } from '../list/subFit'
 
 /**
  * 左の列(パソコン)。上から順に当てはめ、最初に当てはまった見出しに1回だけ出す。
- * ただし essential でやる日か進める日が今日のものは、do today にも写しを出す(copyToDoToday)
+ * ただし essential でやる日か進める日が今日のものは、do today にも写しを出す(copyTo)
  */
 export const TASK_SECTIONS = ['essential', 'overdue', 'deadline', 'do today', 'carried over'] as const
 /** 右の列(パソコン) */
@@ -50,8 +50,11 @@ export function progressMark(t: Task, date: DateStr, real: DateStr): ProgressMar
   return date === real || t.status === 'todo' ? 'todo' : undefined
 }
 
-/** 進める日のタスクを混ぜて出す見出し。ここでだけ、四角が「今日の分は進めた」になる */
+/** 進める日のタスクを混ぜて出す見出し。四角が「今日の分は進めた」になるのは、ここの行と、親の下に字下げして出す子だけ */
 const PROGRESS_SECTIONS: readonly string[] = ['do today', 'do']
+
+/** 締切が今日か過ぎたもの。進める日が今日でも進める行にはせず、四角は完了のまま */
+export const urgentAt = (t: Task, c: Ctx) => deadlineDate(t) === c.today || isOverdue(t, c.at)
 
 const TASK_RULES: Record<TaskSection, (t: Task, c: Ctx) => boolean> = {
   essential: (t) => t.priority === 'essential',
@@ -66,13 +69,12 @@ export function sectionOf(t: Task, c: Ctx): TaskSection | undefined {
 }
 
 /**
- * essential に置かれたタスク(親が essential のまとまりの中の子も)のうち、やる日か進める日が今日のものは1件ずつ do today にも出す。
+ * essential に置かれたタスク(親が essential のまとまりの中の子も)のうち、やる日が今日のものは1件ずつ do today にも出す。
+ * 進める日が今日のもの(mark。締切が今日か過ぎたものには付かない)も写すが、親の下の子は写さず、その場で進める行にする。
  * overdue・deadline に出るものは二重に出さない。写しの行は名前(key)に ~copy を付けて分ける
  */
-const copyToDoToday =
-  (today: DateStr) =>
-  (t: Task, section: TaskSection): TaskSection | undefined =>
-    section === 'essential' && (t.do === today || progressMark(t, today, today)) ? 'do today' : undefined
+const copyToDoToday = (e: Entry<TaskSection>, section: TaskSection, child: boolean): TaskSection | undefined =>
+  section === 'essential' && (e.t.do === e.ctx.today || (e.mark && !child)) ? 'do today' : undefined
 
 // ---- 表示用の形 ----
 
@@ -272,17 +274,17 @@ export function markRanges<T extends { range?: string }>(list: T[], set: (x: T, 
   for (const x of list) if (x.range && count.get(x.range)! > 1) set(x, x.range)
 }
 
-/** その日の一覧に出すタスク1つ(見出しが無いのは、出ている親の下にだけ出す子)。mark: その日が進める日 */
+/** その日の一覧に出すタスク1つ(見出しが無いのは、出ている親の下にだけ出す子)。mark: その日が進める日(締切が先に立つものには付けない) */
 type Entry<S extends string> = { t: Task; done: boolean; section?: S; ctx: Ctx; mark?: ProgressMark }
 
-/** その見出しの中で、進める行として扱うか */
-const markIn = (e: Entry<string>, section: string) => (PROGRESS_SECTIONS.includes(section) ? e.mark : undefined)
+/** その見出しの中で、進める行として扱うか。親の下の子(child)は、どの見出しでも自分の進める日で決まる */
+const markIn = (e: Entry<string>, section: string, child = false) => (child || PROGRESS_SECTIONS.includes(section) ? e.mark : undefined)
 
 /** 子を下に並べる親か。進める日だけで出ている親の下には並べず、子は自分の日付のときだけ1行で出す */
 const leads = (e: Entry<string> | undefined) => !!e?.section && !markIn(e, e.section)
 
 /** 見出しの中の段: まだ → 今日の分は進めた → 完了 */
-const levelOf = (e: Entry<string>, section: string) => (e.done ? 2 : markIn(e, section) === 'done' ? 1 : 0)
+const levelOf = (e: Entry<string>, section: string, child = false) => (e.done ? 2 : markIn(e, section, child) === 'done' ? 1 : 0)
 
 /**
  * 見出しごとに並べる。親が出ているときは、残っている子を全部(日付が無い子も)親の下に字下げして出す。
@@ -295,9 +297,9 @@ function placeTasks<S extends TaskSection | DaySection>(
   entries: Entry<S>[],
   all: Task[],
   extraKid: (t: Task) => Entry<S> | undefined,
-  rowOf: (e: Entry<S>, section: S) => TaskRow,
+  rowOf: (e: Entry<S>, section: S, child?: boolean) => TaskRow,
   rank: Rank,
-  copyTo: (t: Task, section: S) => S | undefined = () => undefined,
+  copyTo: (e: Entry<S>, section: S, child: boolean) => S | undefined = () => undefined,
 ): { name: S; rows: TaskRow[] }[] {
   const byId = new Map(entries.map((e) => [e.t.id, e]))
   const kidsOf = new Map<string, Entry<S>[]>()
@@ -310,27 +312,28 @@ function placeTasks<S extends TaskSection | DaySection>(
   const idx = (s?: S) => (s ? order.indexOf(s) : Infinity)
   /** e(と子)を section の中に置く形。並びと並べ替えの範囲は section の決まり */
   const bucketOf = (e: Entry<S>, kids: Entry<S>[], section: S): Bucket => {
-    const dayOf = (x: Entry<S>) => dayKey(x.t, section, markIn(x, section))
-    const sortOf = (x: Entry<S>) => {
-      const level = levelOf(x, section)
-      return `${level}${level === 2 ? x.t.closed : level === 1 ? '' : dayOf(x)}${rank(x.t)}`
+    const dayOf = (x: Entry<S>, child = false) => dayKey(x.t, section, markIn(x, section, child))
+    const sortOf = (x: Entry<S>, child = false) => {
+      const level = levelOf(x, section, child)
+      return `${level}${level === 2 ? x.t.closed : level === 1 ? '' : dayOf(x, child)}${rank(x.t)}`
     }
     if (!kids.length) {
       const range = levelOf(e, section) ? undefined : `${section}|${dayOf(e)}`
       return { rows: [rowOf(e, section)], sort: sortOf(e), range }
     }
+    // まとまりの位置は見出しの決まりで数える(締切の見出しでは、子を進めても親ごと動かない)
     const group = [e, ...kids]
     const open = group.filter((x) => levelOf(x, section) === 0)
     const kidItems = kids
       .map((k) => ({
         // 親の下に字下げして並ぶ子は、種類があるときだけ2行目に種類
-        row: { ...rowOf(k, section), ...subLine(undefined, [k.t.kind]), child: true } as TaskRow,
-        sort: sortOf(k),
-        range: levelOf(k, section) ? undefined : `kids:${e.t.id}|${dayOf(k)}`,
+        row: { ...rowOf(k, section, true), ...subLine(undefined, [k.t.kind]), child: true } as TaskRow,
+        sort: sortOf(k, true),
+        range: levelOf(k, section, true) ? undefined : `kids:${e.t.id}|${dayOf(k, true)}`,
       }))
       .sort((a, b) => a.sort.localeCompare(b.sort))
     markRanges(kidItems, (k, range) => (k.row = { ...k.row, range }))
-    const first = open.map(dayOf).sort()[0]
+    const first = open.map((x) => dayOf(x)).sort()[0]
     // 残りが進めた行だけなら進めた行の段、全部完了なら一番下
     const half = group.some((x) => levelOf(x, section) === 1)
     const sort = first !== undefined ? `0${first}${rank(e.t)}` : half ? `1${rank(e.t)}` : `2${e.t.closed}${rank(e.t)}`
@@ -351,11 +354,11 @@ function placeTasks<S extends TaskSection | DaySection>(
     // 写し(essential でやる日か進める日が今日のものを do today にも)。1件ずつ決め、行の名前を分ける。
     // 親もやる日が今日なら、写す子を親の下に字下げしてまとめる。子だけ写すとき・親は進める日だけのときは1行ずつ(2行目に親の名前)
     const copy = (b: Bucket): Bucket => ({ ...b, rows: b.rows.map((r) => ({ ...r, key: copyKey(r.key) })) })
-    const headTo = copyTo(e.t, section)
-    const kidCopies = kids.filter((k) => copyTo(k.t, section))
+    const headTo = copyTo(e, section, false)
+    const kidCopies = kids.filter((k) => copyTo(k, section, true))
     const together = headTo && !markIn(e, headTo)
     if (headTo) buckets.get(headTo)!.push(copy(bucketOf(e, together ? kidCopies : [], headTo)))
-    if (!together) for (const k of kidCopies) buckets.get(copyTo(k.t, section)!)!.push(copy(bucketOf(k, [], copyTo(k.t, section)!)))
+    if (!together) for (const k of kidCopies) buckets.get(copyTo(k, section, true)!)!.push(copy(bucketOf(k, [], copyTo(k, section, true)!)))
   }
   return order.map((name) => ({ name, rows: sortRows(buckets.get(name)!) })).filter((s) => s.rows.length)
 }
@@ -381,8 +384,8 @@ const BY_DEADLINE: readonly string[] = ['essential', 'overdue', 'deadline']
  * やる日だけ(締切では区切らない)。同じ値の行どうしが、長押しで並べ替えられる範囲
  */
 function dayKey(t: Task, section: TaskSection | DaySection, mark?: ProgressMark) {
-  if (mark) return PROGRESS_DAY
-  return BY_DEADLINE.includes(section) ? `${deadlineKey(t)}${doKey(t)}` : doKey(t)
+  const day = mark ? PROGRESS_DAY : doKey(t)
+  return BY_DEADLINE.includes(section) ? `${deadlineKey(t)}${day}` : day
 }
 
 /** すべて画面のエリアの中の並び: 締切 → やる日 → task-order.yaml の順(無ければ作った順) */
@@ -403,9 +406,9 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const isToday = date === today
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
   const rank = taskRank(input.taskOrder)
-  const taskRow = (e: Entry<TaskSection | DaySection>, section: string): TaskRow => {
+  const taskRow = (e: Entry<TaskSection | DaySection>, section: string, child = false): TaskRow => {
     const { t, done } = e
-    const progress = done ? undefined : markIn(e, section)
+    const progress = done ? undefined : markIn(e, section, child)
     return {
       key: `task:${t.id}`,
       kind: 'task',
@@ -429,20 +432,21 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       const done = closedToday(t, today)
       if (t.status !== 'todo' && !done) continue
       const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
-      entries.push({ t, done, section: sectionOf(t, c), ctx: c, mark: progressMark(t, today, today) })
+      entries.push({ t, done, section: sectionOf(t, c), ctx: c, mark: urgentAt(t, c) ? undefined : progressMark(t, today, today) })
     }
-    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank, copyToDoToday(today))
+    tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank, copyToDoToday)
   } else {
     // その日が期限・やる日・進める日のもの。完了したものは線を引いて出す(やめたものは出さない)
     const c: Ctx = { today: date, at: now }
     const entries: Entry<DaySection>[] = []
     for (const t of input.tasks) {
       if (t.status === 'dropped') continue
-      const mark = progressMark(t, date, today)
-      const s: DaySection | undefined = deadlineDate(t) === date ? 'deadline' : t.do === date || mark ? 'do' : undefined
+      const due = deadlineDate(t) === date
+      const mark = due ? undefined : progressMark(t, date, today)
+      const s: DaySection | undefined = due ? 'deadline' : t.do === date || mark ? 'do' : undefined
       if (!s) continue
       // 進めた日の行は、その日に完了したのでなければ、あとで完了にしていても「進めた」の形
-      const done = mark && s === 'do' ? closedToday(t, date) : t.status === 'done'
+      const done = mark ? closedToday(t, date) : t.status === 'done'
       entries.push({ t, done, section: s, ctx: c, mark })
     }
     // 親が出ている日は、その日に当てはまらない子も残っていれば親の下に出す

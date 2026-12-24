@@ -9,13 +9,13 @@ import { pickArea, pickDo, pickDue, pickProgress, pickSection, pickTheme, themeC
 import { Chip, DateChips, Line, ThemeChips, TimeChip } from './parts'
 import type { FormErrors } from '../detail/form'
 import { FieldError } from '../ui/SheetParts'
-import { grow, md } from './text'
+import { grow, progressedText } from './text'
 
 type FieldProps = { form: TaskForm; setForm: Dispatch<SetStateAction<TaskForm>> }
 
 /**
  * do date・progress・deadline の行。カレンダーは1つずつ開く。progress は何日でも選べ、do の日は選べない。
- * progressed: 進めた日(詳細シートだけ)。progress の行の下に小さく1行で出す
+ * progressed: 進めた日(詳細シートだけ)。progress の行の下に小さく1行で、新しい順に出す(入らない古い分は CSS で …)
  */
 export function DateLines({ form, setForm, today, progressed }: FieldProps & { today: DateStr; progressed?: DateStr[] }) {
   const [calendar, setCalendar] = useState<'do' | 'progress' | 'due' | null>(null)
@@ -40,7 +40,7 @@ export function DateLines({ form, setForm, today, progressed }: FieldProps & { t
 
       <Line icon="chevrons-right" name="progress">
         {row('progress')}
-        {!!progressed?.length && <p className="add-progressed">進めた日 {progressed.map(md).join(' · ')}</p>}
+        {!!progressed?.length && <p className="add-progressed">{progressedText(progressed)}</p>}
       </Line>
 
       <Line icon="flag" name="deadline">
