@@ -6,7 +6,11 @@ import AllScreen from './all/AllScreen'
 import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
-import { useBackup } from './app/backup'
+import { backup, useBackup } from './app/backup'
+import { FIX_FAILED } from './app/status'
+import { frontBand } from './backup/control'
+import type { BackupFailure } from './backup/plan'
+import { showNotice } from './ui/notice'
 import { BusySpinner } from './app/BusySpinner'
 import { engine, loginAndSync, useStatus } from './app/sync'
 import { Loading } from './app/Loading'
@@ -29,6 +33,16 @@ import './app/safe-area.css'
 // ホーム画面のアイコンの「add」から開いた(読み込み画面のあとに今日画面の上で追加シートを開く)
 const LAUNCH_ADD = typeof location !== 'undefined' && takeAddParam(location, (url) => history.replaceState(history.state, '', url))
 
+/** バックアップの帯のボタン。許可とフォルダの窓は押した直後にしか開けないので、何も待たずに呼ぶ */
+function fixBackup(reason: BackupFailure['reason']) {
+  if (reason === 'permission') void backup.allow()
+  else if (reason === 'notFound') void backup.choose()
+  else
+    void backup.retry().then((r) => {
+      if (r?.kind !== 'saved') showNotice(FIX_FAILED.drive)
+    })
+}
+
 export default function App() {
   return location.hash === '#sync' ? <SyncTest /> : <Shell />
 }
@@ -40,7 +54,7 @@ function Shell() {
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
   const { band, loading, fixing, busy, needLogin, initDone } = useStatus()
-  useBackup()
+  const backupState = useBackup()
   const opening = useOpening(loading, needLogin)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
@@ -162,7 +176,7 @@ function Shell() {
   return (
     <div className="screen">
       <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
-      <StatusBand band={band} fixing={fixing} />
+      <StatusBand band={frontBand(band, backupState)} fixing={band ? fixing : backupState.saving} onFixBackup={fixBackup} />
       <BusySpinner busy={busy} />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />

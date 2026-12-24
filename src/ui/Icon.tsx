@@ -33,6 +33,7 @@ import back from '../assets/icons/back.svg'
 import cloudOff from '../assets/icons/cloud-off.svg'
 import triangleAlert from '../assets/icons/triangle-alert.svg'
 import chevronRightThin from '../assets/icons/chevron-right-thin.svg'
+import archive from '../assets/icons/archive.svg'
 import refreshCw from '../assets/icons/refresh-cw.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
@@ -76,6 +77,7 @@ const ICONS = {
   'chevron-right-thin': { src: chevronRightThin, size: 14 },
   // 状態表示の帯
   'cloud-off': { src: cloudOff, size: 14 },
+  archive: { src: archive, size: 14 },
   'triangle-alert': { src: triangleAlert, size: 14 },
   'refresh-cw': { src: refreshCw, size: 16 },
 } as const

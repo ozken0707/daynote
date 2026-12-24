@@ -74,6 +74,14 @@ body {
   position: absolute;
   inset: -8px -8px;
 }
+/* バックアップの帯: 形も色も電波なしと同じで、直すボタンだけ付く */
+.band.quiet .band-text,
+.band.quiet .band-fix {
+  color: var(--sub);
+}
+.band.quiet .band-fix {
+  border-color: currentColor;
+}
 /* 左のタブの列の形では帯は列の右から。長い文の続きも出す(カーソルは関係なく、幅だけで決める)。値は src/ui/media.ts の SIDE と同じ */
 @media (min-width: 600px) {
   .band {

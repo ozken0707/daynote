@@ -5,17 +5,25 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../ui/Icon'
 import { motionOK } from '../ui/motion'
 import { failText, fixLabel, offlineText, type Band } from './status'
+import { bandText, fixWord, type BackupBand } from '../backup/plan'
 import { fixSaving } from './sync'
 import './status.css'
 
 const BAND_MS = 200
 
-export function StatusBand({ band, fixing }: { band: Band | null; fixing: boolean }) {
+type Props = {
+  band: Band | BackupBand | null
+  fixing: boolean
+  /** バックアップの帯のボタン(押した直後に許可の窓・フォルダを選ぶ窓を開くので、待たずに呼ぶ) */
+  onFixBackup?: (reason: BackupBand['reason']) => void
+}
+
+export function StatusBand({ band, fixing, onFixBackup }: Props) {
   // 消える動きの間も中身を出しておく
   const [shown, setShown] = useState(band)
   const [leaving, setLeaving] = useState(false)
   if (band && (band !== shown || leaving)) {
-    if (!shown || band.kind !== shown.kind || band.pending !== shown.pending || ('reason' in band && 'reason' in shown && band.reason !== shown.reason)) setShown(band)
+    if (JSON.stringify(band) !== JSON.stringify(shown)) setShown(band)
     if (leaving) setLeaving(false)
   }
   if (!band && shown && !leaving) setLeaving(true)
@@ -52,6 +60,18 @@ export function StatusBand({ band, fixing }: { band: Band | null; fixing: boolea
       <div className="band" ref={ref} role="status">
         <Icon name="cloud-off" color="sub" />
         <p className="band-text mono">{offlineText(shown.pending)}</p>
+      </div>
+    )
+  }
+  // バックアップが止まっている: 元のデータはドライブで無事なので、電波なしと同じ灰色
+  if (shown.kind === 'backup') {
+    return (
+      <div className="band quiet" ref={ref} role="status">
+        <Icon name="archive" color="sub" />
+        <p className="band-text">{bandText(shown)}</p>
+        <button className="band-fix" onClick={() => onFixBackup?.(shown.reason)} disabled={fixing} aria-busy={fixing}>
+          {fixing ? '…' : fixWord(shown.reason)}
+        </button>
       </div>
     )
   }
