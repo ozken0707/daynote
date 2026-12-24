@@ -1,7 +1,7 @@
 // week の画面で、何をどの日のどの見出しに出すか(仕様書「week 画面」)。決まりはこのファイルだけにまとめる。
 // 今日から7日間に、締切・やる日・進める日のある未完了のタスクを出す(同じタスクが別の日に何回出てもよい)。日の決まっていないものは no day。
 import { placeKey } from '../list/rowKey'
-import { addDays, deadlineDate, dueColor, dueShown, isOverdue, logicalDate } from '../model/dates'
+import { addDays, deadlineDate, dueColor, dueKey, dueShown, isOverdue, logicalDate } from '../model/dates'
 import { openProgress } from '../model/progress'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import type { DateStr, Task } from '../model/types'
@@ -76,9 +76,6 @@ function dayLines(t: Task, section: WeekSection, date: DateStr, c: Ctx): RowDate
 }
 
 // ---- 並び(変えるときはここだけ)。同じもの同士は task-order.yaml の順 ----
-
-/** 締切の早い順。同じ日の中は時刻の早い順(0:00〜3:59 は前の日の最後)、時刻なしは後 */
-const dueKey = (t: Task) => `${deadlineDate(t)} ${t.due_time ? `${t.due} ${t.due_time}` : '9999'}`
 
 /** no day の段: 過ぎた締切(古い順)→ 過ぎたやる日(古い順)→ 先の締切(近い順)→ 日付なし */
 function noDayKey(t: Task, c: Ctx) {

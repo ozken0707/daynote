@@ -7,6 +7,7 @@ import {
   addDays,
   deadlineDate,
   dueColor,
+  dueKey,
   dueShown,
   isOverdue,
   logicalDate,
@@ -379,8 +380,6 @@ function placeTasks<S extends TaskSection | DaySection>(
 const NO_DAY = '9999-99-99'
 /** 進める行の位置: やる日が今日の行のあと、日付の無い子の前。進める行どうしだけが並べ替えの範囲になる */
 const PROGRESS_DAY = '9998-99-99'
-/** 締切の近い順。同じ日は時刻つきを時刻順に先へ、締切なしは最後 */
-const deadlineKey = (t: Task) => `${deadlineDate(t) ?? NO_DAY}${t.due_time ?? '99:99'}`
 /** やる日の古い順。やる日なしは最後 */
 const doKey = (t: Task) => t.do ?? NO_DAY
 /** 締切・やる日が同じもの同士の順(task-order.yaml の位置。無ければ作った順) */
@@ -396,7 +395,7 @@ const BY_DEADLINE: readonly string[] = ['essential', 'overdue', 'deadline']
  */
 function dayKey(t: Task, section: TaskSection | DaySection, mark?: ProgressMark) {
   const day = mark ? PROGRESS_DAY : doKey(t)
-  return BY_DEADLINE.includes(section) ? `${deadlineKey(t)}${day}` : day
+  return BY_DEADLINE.includes(section) ? `${dueKey(t)}${day}` : day
 }
 
 /** すべて画面のエリアの中の並び: 締切 → やる日 → task-order.yaml の順(無ければ作った順) */
@@ -407,7 +406,7 @@ export function allSortKey(t: Task, done: boolean, rank: Rank = createdRank) {
 
 /** すべて画面で、長押しで並べ替えられる範囲(締切とやる日が同じ) */
 export function allDayKey(t: Task) {
-  return `${deadlineKey(t)}${doKey(t)}`
+  return `${dueKey(t)}${doKey(t)}`
 }
 
 /** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */

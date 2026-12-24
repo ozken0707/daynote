@@ -336,6 +336,23 @@ describe('見出しの中の並び', () => {
     expect(names(v).deadline).toEqual(['dead 13:00', 'dead 18:00'])
     expect(names(v).overdue).toEqual(['over 05', 'over 10'])
   })
+  it('夜中の締切(0:00〜3:59)は、前の日の時刻つきの最後。時刻なしはその後', () => {
+    const night = (due: string, next: string, priority: Task['priority'] = 'soon') => [
+      task({ title: 'なし', due, priority }),
+      task({ title: '3:00', due: next, due_time: '03:00', priority }),
+      task({ title: '24:00', due: next, due_time: '00:00', priority }),
+      task({ title: '23:59', due, due_time: '23:59', priority }),
+      task({ title: '4:00', due, due_time: '04:00', priority }),
+    ]
+    const order = ['4:00', '23:59', '24:00', '3:00', 'なし']
+    const early = at('2026-12-15T04:00:00+09:00')
+    expect(names(view({ now: early, tasks: night('2026-12-15', '2026-12-16') })).deadline).toEqual(order)
+    expect(names(view({ now: early, tasks: night('2026-12-15', '2026-12-16', 'essential') })).essential).toEqual(order)
+    expect(names(view({ tasks: night('2026-12-10', '2026-12-11') })).overdue).toEqual(order)
+    // ほかの日
+    const other = buildDay({ now: NOW, tasks: night('2026-12-17', '2026-12-18'), repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    expect(names(other).deadline).toEqual(order)
+  })
   it('do today・carried over はやる日が古い順、同じなら作った順', () => {
     const v = view({
       tasks: [

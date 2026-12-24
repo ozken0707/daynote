@@ -145,6 +145,14 @@ export function dueShown(task: Pick<Task, 'due' | 'due_time'>): { date: DateStr;
   return { date: task.due, time: task.due_time }
 }
 
+/**
+ * 締切の早い順に並べるための字(どの画面でも同じ)。同じ日の中は時刻の早い順で、0:00〜3:59 はその日の時刻つきの最後、時刻なしはその後。
+ * 締切なしは一番後
+ */
+export function dueKey(task: Pick<Task, 'due' | 'due_time'>): string {
+  return `${deadlineDate(task) ?? '9999-99-99'} ${task.due_time ? `${task.due} ${task.due_time}` : '9999'}`
+}
+
 /** 締切の字の色(色の変数の名前)。warn は橙、accent は青 */
 export type DueColor = 'warn' | 'accent'
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, Task } from '../model/types'
+import { allSortKey } from '../today/sections'
 import { allRowDate, buildAll, repeatGroups, repeatSub, rowsOfGroup, type AllView } from './build'
 
 const titles = (gs: ReturnType<typeof repeatGroups>) => Object.fromEntries(gs.map((g) => [g.name, g.lines.map((l) => l.title)]))
@@ -199,5 +200,10 @@ describe('夜中0時ちょうどの締切(すべて画面の行の右)', () => {
     expect(allRowDate(task({ due: '2026-12-20', due_time: '00:00' }), NOW)).toEqual({ main: 'saturday 24:00', extra: undefined, doAt: undefined, color: 'accent' })
     expect(allRowDate(task({ due: '2026-12-16', due_time: '00:01' }), NOW)).toEqual({ main: 'today 00:01', extra: undefined, doAt: undefined, color: 'warn' })
     expect(allRowDate(task({ due: '2026-12-16' }), NOW)).toEqual({ main: 'tomorrow', extra: undefined, doAt: undefined, color: 'accent' })
+  })
+  it('並びは、同じ日の時刻つきの最後。時刻なしはその後', () => {
+    const list = [task({ title: 'なし', due: '2026-12-17' }), task({ title: '3:00', due: '2026-12-18', due_time: '03:00' }), task({ title: '24:00', due: '2026-12-18', due_time: '00:00' }), task({ title: '23:59', due: '2026-12-17', due_time: '23:59' }), task({ title: '締切なし' })]
+    const sorted = list.map((t) => ({ t, k: allSortKey(t, false) })).sort((a, b) => a.k.localeCompare(b.k))
+    expect(sorted.map((x) => x.t.title)).toEqual(['23:59', '24:00', '3:00', 'なし', '締切なし'])
   })
 })
