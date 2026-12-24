@@ -12,3 +12,9 @@ export function grow(el: HTMLTextAreaElement | null) {
   el.style.height = 'auto'
   el.style.height = `${Math.max(72, el.scrollHeight + 2)}px`
 }
+
+/** 日の並びを短く: 2つまで出し、残りは +1(12/26 · 12/30 +1) */
+export function datesText(dates: readonly DateStr[]): string {
+  const rest = dates.length - 2
+  return dates.slice(0, 2).map(md).join(' · ') + (rest > 0 ? ` +${rest}` : '')
+}

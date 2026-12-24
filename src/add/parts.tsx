@@ -5,7 +5,7 @@ import type { Area, DateStr } from '../model/types'
 import { Fold } from '../ui/Fold'
 import { ChipFace } from '../ui/ChipFace'
 import { Icon, type IconName } from '../ui/Icon'
-import { md } from './text'
+import { datesText, md } from './text'
 import { canGoPrevMonth, isCalendarDate, isCommitEnter, isSelectableDay, monthGrid, shiftMonth, type ThemeChip } from './form'
 
 /** 大きい行(アイコンと名前つき) */
@@ -21,9 +21,9 @@ export function Line({ icon, name, children }: { icon: IconName; name: string; c
   )
 }
 
-export function Chip({ on, onClick, label, date }: { on: boolean; onClick: () => void; label: string; date?: string }) {
+export function Chip({ on, onClick, label, date, disabled }: { on: boolean; onClick: () => void; label: string; date?: string; disabled?: boolean }) {
   return (
-    <button className={`add-chip${on ? ' on' : ''}`} aria-pressed={on} onClick={onClick}>
+    <button className={`add-chip${on ? ' on' : ''}`} aria-pressed={on} disabled={disabled} onClick={onClick}>
       <ChipFace
         face={() => (
           <>
@@ -36,9 +36,24 @@ export function Chip({ on, onClick, label, date }: { on: boolean; onClick: () =>
   )
 }
 
+type DayChipsProps = { today: DateStr; values: DateStr[]; locked?: DateStr[]; onPick: (d: DateStr) => void }
+
+/** today / tomorrow のチップ。locked の日(進める日のときのやる日)は選べない */
+export function DayChips({ today, values, locked, onPick }: DayChipsProps) {
+  return [
+    { label: 'today', day: today },
+    { label: 'tomorrow', day: addDays(today, 1) },
+  ].map(({ label, day }) => (
+    <Chip key={label} on={values.includes(day)} disabled={locked?.includes(day)} onClick={() => onPick(day)} label={label} date={md(day)} />
+  ))
+}
+
 type DateChipsProps = {
   today: DateStr
-  value?: DateStr
+  /** 選んである日。do・deadline は1つまで、進める日は何日でも */
+  values: DateStr[]
+  /** 選べない日。カレンダーでは枠で示す(進める日のときのやる日) */
+  locked?: DateStr[]
   /** 押した日(もう一度押したら外すかは呼ぶ側で決める) */
   onPick: (d: DateStr) => void
   calendarOpen: boolean
@@ -46,14 +61,14 @@ type DateChipsProps = {
 }
 
 /** today / tomorrow / calendar。カレンダーはその場で下に開き、日を押しても閉じない */
-export function DateChips({ today, value, onPick, calendarOpen, onToggleCalendar }: DateChipsProps) {
-  const tomorrow = addDays(today, 1)
-  const onCalendar = isCalendarDate(value, today)
+export function DateChips({ today, values, locked, onPick, calendarOpen, onToggleCalendar }: DateChipsProps) {
+  // カレンダーのチップには today・tomorrow 以外の選んだ日を出す
+  const others = values.filter((d) => isCalendarDate(d, today))
+  const onCalendar = others.length > 0
   return (
     <>
       <div className="add-chips">
-        <Chip on={value === today} onClick={() => onPick(today)} label="today" date={md(today)} />
-        <Chip on={value === tomorrow} onClick={() => onPick(tomorrow)} label="tomorrow" date={md(tomorrow)} />
+        <DayChips today={today} values={values} locked={locked} onPick={onPick} />
         <button
           className={`add-chip${onCalendar ? ' on' : ''}${calendarOpen ? ' open' : ''}`}
           aria-expanded={calendarOpen}
@@ -63,14 +78,14 @@ export function DateChips({ today, value, onPick, calendarOpen, onToggleCalendar
             face={(onFill) => (
               <>
                 <Icon name="calendar" color={onFill ? 'onink' : 'ink'} />
-                <span className="add-chip-label">{onCalendar && value ? md(value) : 'calendar'}</span>
+                <span className="add-chip-label">{onCalendar ? datesText(others) : 'calendar'}</span>
               </>
             )}
           />
         </button>
       </div>
       <Fold open={calendarOpen}>
-        <Calendar today={today} value={value} onPick={onPick} />
+        <Calendar today={today} values={values} onPick={onPick} ring={locked} locked={locked} />
       </Fold>
     </>
   )
@@ -207,14 +222,17 @@ export function TimeChip({ value, onChange }: { value?: string; onChange: (t: st
   )
 }
 
+type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: DateStr }
+
 const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 /**
  * 月のカレンダー。日曜始まり。日を押しても閉じない。
- * 今日より前の日は選べない。ただし今入っている日だけは、外せるように押せる
+ * 今日より前の日は選べない。ただし今入っている日だけは、外せるように押せる。
+ * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字を橙にする締切の日
  */
-export function Calendar({ today, value, onPick }: { today: DateStr; value?: DateStr; onPick: (d: DateStr) => void }) {
-  const start = value ?? today
+export function Calendar({ today, values, onPick, ring, locked, due }: CalendarProps) {
+  const start = values[0] ?? today
   const [ym, setYm] = useState<[number, number]>([Number(start.slice(0, 4)), Number(start.slice(5, 7))])
   const [y, m] = ym
   return (
@@ -248,10 +266,10 @@ export function Calendar({ today, value, onPick }: { today: DateStr; value?: Dat
             d ? (
               <button
                 key={d}
-                className={`cal-cell cal-day${d === value ? ' on' : ''}`}
-                aria-pressed={d === value}
+                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${d === due ? ' due' : ''}`}
+                aria-pressed={values.includes(d)}
                 aria-label={d}
-                disabled={!isSelectableDay(d, today) && d !== value}
+                disabled={!!locked?.includes(d) || (!isSelectableDay(d, today) && !values.includes(d))}
                 onClick={() => onPick(d)}
               >
                 <span className="cal-box">

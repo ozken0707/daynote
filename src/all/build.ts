@@ -3,7 +3,7 @@ import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/da
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, dayWord, dueText, hours, markRanges, nextDay, progressMark, subLine, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, nextDay, progressMark, subLine, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -174,6 +174,19 @@ export function repeatGroups(repeats: Repeat[], order?: RepeatOrder): RepeatGrou
     }))
     return { name, lines }
   }).filter((g) => g.lines.length)
+}
+
+/** 日を決めてから並び直すまでの一覧(今日画面と同じ)。並びは決める前のまま、決めたタスクの右の日付と四角の意味だけ新しくする */
+export function withPicked(input: AllInput, held: Parameters<typeof beforePick>[1]): AllView {
+  if (!held.size) return buildAll(input)
+  const old = buildAll({ ...input, tasks: beforePick(input.tasks, held) })
+  const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  const patch = (r: TaskRow): TaskRow => {
+    const t = held.has(r.id) ? byId.get(r.id) : undefined
+    return t ? { ...r, date: allRowDate(t, input.now), progress: allMark(t, input.now) } : r
+  }
+  const periods = old.periods.map((p) => ({ ...p, groups: p.groups.map((g) => ({ ...g, items: g.items.map((i) => ({ row: patch(i.row), kids: i.kids.map(patch) })) })) }))
+  return { ...old, periods }
 }
 
 /** 時期・エリアの中の行を全部(子もふくめて)並べる */

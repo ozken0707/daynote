@@ -140,7 +140,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
   const dateRow = (which: 'do' | 'due') => (
     <DateChips
       today={today}
-      value={form[which]}
+      values={[form[which] ?? []].flat()}
       onPick={(d) => setForm((f) => (which === 'due' ? pickDue(f, d) : { ...f, do: toggle(f.do, d) }))}
       calendarOpen={calendar === which}
       onToggleCalendar={() => setCalendar((c) => (c === which ? null : which))}

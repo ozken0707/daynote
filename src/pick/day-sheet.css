@@ -1,0 +1,53 @@
+/* 日を選ぶシートの中身。頭は趣味の時間のシート(hobby-sheet.css)、save は sheet-parts.css と同じ形(仮。Figma に無い) */
+.ds {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ds-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ds-name {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ds-kind {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+.ds-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+.ds-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-right: -13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ds .cal {
+  align-self: center;
+}
+/* 左に枠と橙の意味、右端に save */
+.ds-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.ds-note {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}

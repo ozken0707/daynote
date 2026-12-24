@@ -37,10 +37,12 @@ import { FocusSheet } from '../focus/FocusSheet'
 import { InlineMarkdown } from '../memo/Markdown'
 import { addedText, reachedGoal } from '../hobby/time'
 import { Icon } from '../ui/Icon'
-import { fadeOutGhost } from '../ui/motion'
+import { expectDrop, fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
 import { MovingItems, ReorderGrip, Row, Section } from '../list/Rows'
+import { DaySheet } from '../pick/DaySheet'
+import { useDayPick, type Held } from '../pick/useDayPick'
 import { useReorder, taskReorderOf, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
 import { useColumns } from '../list/useColumns'
@@ -50,7 +52,7 @@ import { useNow } from '../list/useNow'
 import { RollText } from './RollText'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { buildDay, focusSummary, glowOf, groupsOf, placesOf, selectedDay, hours, withLinger, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
+import { focusSummary, glowOf, groupsOf, movedRows, placesOf, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -96,21 +98,25 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
   const selected = selectedDay(today, picked)
   // やめたにした行は一覧から消えるので、ペンの線と輪を見せる間だけ完了の形で残す(ファイルはすぐ書く)
   const [lingering, setLingering] = useState<{ date: DateStr; item: Linger }[]>([])
-  const view = withLinger(
-    buildDay(
-      {
-        now,
-        tasks: tasksOf(engine),
-        repeats: repeatsOf(engine),
-        repeatDones: repeatDonesOf(engine),
-        focus: focusOf(engine),
-        repeatOrder: repeatOrderOf(engine),
-        taskOrder: taskOrderOf(engine),
-      },
-      selected,
-    ),
-    lingering.filter((l) => l.date === selected).map((l) => l.item),
-  )
+  const picking = useDayPick(engine)
+  const build = (held: Held) =>
+    withLinger(
+      withPicked(
+        {
+          now,
+          tasks: tasksOf(engine),
+          repeats: repeatsOf(engine),
+          repeatDones: repeatDonesOf(engine),
+          focus: focusOf(engine),
+          repeatOrder: repeatOrderOf(engine),
+          taskOrder: taskOrderOf(engine),
+        },
+        selected,
+        held,
+      ),
+      lingering.filter((l) => l.date === selected).map((l) => l.item),
+    )
+  const view = build(picking.held)
   const { hold, release, order } = useHold()
   const reorder = useReorder()
   /** 繰り返しの見出し(everyday・weekly・hobbies・other)だけ、長押しで並べ替えられる。並びは repeat-order.yaml に書く */
@@ -158,9 +164,20 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
 
   // 詳細シートの done / dropped は、シートが下りてから一覧の行で動かす。そのとき一覧は直したあとの形
   const viewRef = useRef(view)
+  const buildRef = useRef(build)
   useLayoutEffect(() => {
     viewRef.current = view
+    buildRef.current = build
   })
+  /** 日を決めたあとの並び直し: 外れる行は0.2秒で薄くなり、別の見出しへ移る行は落ちてきて止まる */
+  const settleRows = (next: Held) => {
+    const { gone, added } = movedRows(viewRef.current, buildRef.current(next))
+    for (const g of gone) {
+      const el = document.querySelector<HTMLElement>(`[data-section="${g.section}"] [data-key="${g.key}"]`)
+      if (el) fadeOutGhost(el)
+    }
+    if (added.length) expectDrop(added[0].key)
+  }
   const onDetailStatus = (id: string, status: 'done' | 'dropped') => {
     const before = tasksOf(engine).find((t) => t.id === id)?.status
     if (!before) return
@@ -433,6 +450,7 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
+      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
   )

@@ -1,5 +1,6 @@
 // 半分のシート(趣味の時間・設定)。後ろを少し暗くし、外を押すか上のつまみを下へ引くと閉じる。
 // パソコンは真ん中の小窓。動きはスマホと同じく下から上がる(約0.32秒)、閉じるときは下へ下りる(約0.24秒)。
+import { isSaveKey, saveKeyPresses } from '../app/keys'
 import { matches, SIDE } from './media'
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
@@ -52,15 +53,21 @@ export function HalfSheet({ open, onRequestClose, label, children }: Props) {
 
   // 開いている間(閉じる動きの間も)は後ろをスクロールさせない。数え直すのは出し入れのときだけ
   useScrollLock(mounted)
-  // パソコンは Esc で閉じる。onRequestClose が変わっても付け直さない(いつも今のものを呼ぶ)
+  // パソコンは Esc で閉じ、⌘(Ctrl)+Enter で save(data-save のボタンがあるときだけ)。onRequestClose が変わっても付け直さない(いつも今のものを呼ぶ)
   const requestClose = useRef(onRequestClose)
+  const openRef = useRef(open)
   useLayoutEffect(() => {
     requestClose.current = onRequestClose
+    openRef.current = open
   })
   useEffect(() => {
     if (!mounted) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestClose.current()
+      if (e.key === 'Escape') return requestClose.current()
+      const btn = isSaveKey(e) ? sheetRef.current?.querySelector<HTMLButtonElement>('[data-save]') : null
+      if (!btn || !openRef.current) return
+      e.preventDefault()
+      if (saveKeyPresses({ hasButton: true, disabled: btn.disabled, confirming: false })) btn.click()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)

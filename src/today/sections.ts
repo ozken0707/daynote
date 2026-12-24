@@ -591,3 +591,38 @@ export function withLinger(v: TodayView, list: Linger[]): TodayView {
     .filter((s) => s.rows.length)
   return { ...v, tasks, empty: false }
 }
+
+// ---- 日を決めた直後 ----
+
+/** 並びを止めているタスクの、決める前の日(id ごと) */
+type HeldDays = ReadonlyMap<string, Pick<Task, 'do' | 'progress'>>
+
+/** 止めているタスクだけ、決める前の日に戻した並び */
+export const beforePick = (tasks: Task[], held: HeldDays) => tasks.map((t) => (held.has(t.id) ? { ...t, ...held.get(t.id) } : t))
+
+/**
+ * 日を決めてから並び直すまでの一覧。並びと見出しは決める前のまま、決めたタスクの右の日付と四角の意味だけ新しくする。
+ * 見出しから外れる行の日付は、行き先での形(progress today)か、締切と次の日の形にする
+ */
+export function withPicked(input: TodayInput, date: DateStr, held: HeldDays): TodayView {
+  const next = buildDay(input, date)
+  if (!held.size) return next
+  const old = buildDay({ ...input, tasks: beforePick(input.tasks, held) }, date)
+  const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  const patch = (section: string, r: TaskRow): TaskRow => {
+    if (!held.has(r.id) || r.done) return r
+    const places = placesOf(next, r)
+    const to = places.find((p) => p.section === section && p.row.key === r.key) ?? places.find((p) => p.row.progress)
+    if (to) return { ...r, date: to.row.date, progress: to.row.progress, checkable: to.row.checkable }
+    return { ...r, date: rowDate(byId.get(r.id)!, { today: date, at: input.now }, next.today, 'essential'), progress: undefined }
+  }
+  return { ...old, tasks: old.tasks.map((s) => ({ ...s, rows: s.rows.map((r) => patch(s.name, r)) })) }
+}
+
+/** 並び直しで外れる行と新しく出る行(見出しと行の名前) */
+export function movedRows(from: TodayView, to: TodayView) {
+  const list = (v: TodayView) => v.tasks.flatMap((s) => s.rows.map((r) => ({ section: s.name, key: r.key })))
+  const has = (l: ReturnType<typeof list>, x: { section: string; key: string }) => l.some((o) => o.section === x.section && o.key === x.key)
+  const [a, b] = [list(from), list(to)]
+  return { gone: a.filter((x) => !has(b, x)), added: b.filter((x) => !has(a, x)) }
+}

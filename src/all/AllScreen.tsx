@@ -17,6 +17,8 @@ import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
 import type { Priority, Section as RepeatSection } from '../model/types'
+import { DaySheet } from '../pick/DaySheet'
+import { useDayPick } from '../pick/useDayPick'
 import {
   closeTask,
   deleteRepeat,
@@ -39,7 +41,7 @@ import { Icon } from '../ui/Icon'
 import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { buildAll, FOLD_DEFAULT_CLOSED, rowsOfGroup, type AllGroup, type AllView, type Foldable, type RepeatGroup } from './build'
+import { FOLD_DEFAULT_CLOSED, rowsOfGroup, withPicked, type AllGroup, type AllView, type Foldable, type RepeatGroup } from './build'
 import './all.css'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
@@ -67,14 +69,16 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
-  const view = buildAll({
+  const picking = useDayPick(engine)
+  const input = {
     now,
     tasks: tasksOf(engine),
     repeats: repeatsOf(engine),
     repeatOrder: repeatOrderOf(engine),
     taskOrder: taskOrderOf(engine),
     areaOrder: themesOf(engine).order,
-  })
+  }
+  const view = withPicked(input, picking.held)
   const reorder = useReorder()
   /** エリアの中のタスク・親の下の子は、締切とやる日が同じ行(range)の中だけ長押しで並べ替えられる(今日画面と同じ並び) */
   const taskReorder = taskReorderOf(engine, reorder)
@@ -265,6 +269,7 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
+      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>
   )

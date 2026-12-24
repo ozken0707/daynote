@@ -20,5 +20,10 @@ export const DROP_EASE = 'cubic-bezier(.2,.8,.3,1)'
 /** 消すとき(メモ・focus の行・テーマ・繰り返し): 0.2秒で薄くなる */
 export const FADE_OUT_MS = 200
 
+/** 日を選ぶシートの do: 押した日の塗りが見えてから閉じるまで */
+export const PICK_CLOSE_MS = 220
+/** 日を決めて行の日付が変わってから、並び直すまで(仕様書「進める日」の約0.9秒) */
+export const PICK_SETTLE_MS = 900
+
 /** 趣味の時間を足したとき、一覧の行で数字が数え上がり棒が伸びる時間 */
 export const COUNT_MS = 600
