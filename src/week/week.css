@@ -1,0 +1,61 @@
+/* week の画面。Figma にまだ無いので、値は仕様書「week 画面」の「見た目」から。行・見出しの字は list.css・all.css */
+
+/* ---- no day ---- */
+.no-day .period-head {
+  width: 100%;
+}
+.no-day-count {
+  font: 400 12px/16px var(--font-mono);
+  color: var(--sub);
+}
+.no-day .chevron {
+  margin-left: auto;
+}
+
+/* ---- 7日 ---- */
+/* 日と日の間は24px */
+.week-day {
+  padding-top: 24px;
+}
+.week-date {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  height: 36px;
+}
+.week-weekday {
+  font: 500 12px/16px var(--font-mono);
+  letter-spacing: 0.36px;
+  white-space: nowrap;
+}
+/* 今日の印。曜日の字の真ん中の高さに */
+.week-today {
+  align-self: center;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+/* 何も無い日は日付だけを灰色で */
+.week-day.none :is(.period-title, .week-weekday) {
+  color: var(--sub);
+}
+/* 見出しは名前の左の列(68px)。1行目の名前の字の下の線にそろえる */
+.week-group {
+  display: flex;
+  align-items: baseline;
+}
+.week-label {
+  flex: 0 0 68px;
+  margin: 0;
+  font: 400 11px/14px var(--font-mono);
+  color: var(--sub);
+}
+.week-group > .items {
+  flex: 1 0 0;
+  min-width: 0;
+}
+/* スライドした名前を、左の見出しに重ねない */
+.week-group .row[data-slid] {
+  clip-path: inset(0 -20px 0 0);
+}

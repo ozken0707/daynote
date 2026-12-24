@@ -1,4 +1,4 @@
-/* 今日・すべてで同じもの: 方眼・行・見出し・タブ・+(Figma「今日画面 決定版」)。画面ごとの形は today.css・all.css */
+/* 今日・week・すべてで同じもの: 方眼・行・見出し・タブ・+(Figma「今日画面 決定版」)。画面ごとの形は today.css・all.css */
 
 .screen {
   min-height: 100vh;
@@ -27,7 +27,7 @@
   z-index: 1;
 }
 
-/* すべて・メモの上: 小さい灰色の all / memo だけ(大きいのは今日の日付だけ) */
+/* week・すべて・メモの上: 小さい灰色の week / all / memo だけ(大きいのは今日の日付だけ) */
 .small-header {
   padding: calc(20px + var(--top-extra) + env(safe-area-inset-top, 0px)) 20px 4px;
 }
@@ -224,6 +224,9 @@
   font-family: var(--font-mono);
   font-size: 10px;
   color: var(--faint);
+}
+.row-date-do.alone {
+  margin-right: 0;
 }
 .row.done {
   opacity: 0.55;

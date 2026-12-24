@@ -1,4 +1,4 @@
-// 今日・すべてで使う行と見出し(Figma「今日画面 決定版」のタスク行・見出し)。
+// 今日・week・すべてで使う行と見出し(Figma「今日画面 決定版」のタスク行・見出し)。
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { RowDate, TaskRow } from '../today/sections'
 import { motionOK, MOVE_EASE, MOVE_MS } from '../today/motion'
@@ -7,6 +7,7 @@ import { dropIn, takeDrop } from '../ui/motion'
 import { FitSub } from './FitSub'
 import type { DayKind } from '../pick/days'
 import { pressable } from './pressable'
+import { baseKey } from './rowKey'
 import { closeSlide } from './slide'
 import { takeSettle, type ReorderBind } from './reorder'
 
@@ -31,7 +32,8 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
       if (settled) continue
       const before = prev.current.get(key)
       // 追加した行は少し上から落ちてきて止まる
-      const drop = before === undefined ? takeDrop(key) : null
+      // (追加シートはタスクの名前だけを知っているので、week 画面の行は日付を外した名前でも見る)
+      const drop = before === undefined ? (takeDrop(key) ?? takeDrop(baseKey(key))) : null
       if (drop !== null) dropIn(item, drop)
       if (before !== undefined && before !== item.offsetTop && motionOK()) {
         item.animate([{ transform: `translateY(${before - item.offsetTop}px)` }, { transform: 'none' }], {
@@ -62,18 +64,19 @@ export function Section({ title, rowsKey, children }: { title: string; rowsKey: 
   )
 }
 
-type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void }
+type RowProps = { row: TaskRow; everyday?: boolean; onToggle?: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void }
 
 /** やる日・進める日の前の、小さく薄い do・progress */
 function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
   const word = date.doAt === at ? 'do' : date.progressAt === at ? 'progress' : null
-  return word && <span className="row-date-do">{word}</span>
+  // 語だけの段(week 画面の deadline)は、右端にそろえる
+  return word && <span className={`row-date-do${date[at] ? '' : ' alone'}`}>{word}</span>
 }
 
 /** 締切の段だけに付ける色(橙・青)。やる日・進める日の段は灰色のまま */
 const dueClass = (date: RowDate, at: 'main' | 'extra') => (date.color && date.doAt !== at && date.progressAt !== at ? ` due-${date.color}` : '')
 
-/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる */
+/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。onToggle が無ければ四角なし(week 画面)。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる */
 export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: RowProps) {
   // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
   const progressed = !row.done && row.progress === 'done'
@@ -86,15 +89,17 @@ export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: Row
     >
       {reorder?.grip && <ReorderGrip {...reorder.grip} />}
       <div className="row-slide">
-        <button
-          className="check"
-          aria-pressed={row.done || progressed}
-          aria-label={!row.done && row.progress ? `${row.title}(今日の分)` : row.title}
-          disabled={!row.checkable}
-          onClick={(e) => onToggle(e.currentTarget)}
-        >
-          <Icon name={everyday ? 'check' : 'check-task'} color={progressed ? 'sub' : 'onink'} className="mark" />
-        </button>
+        {onToggle && (
+          <button
+            className="check"
+            aria-pressed={row.done || progressed}
+            aria-label={!row.done && row.progress ? `${row.title}(今日の分)` : row.title}
+            disabled={!row.checkable}
+            onClick={(e) => onToggle(e.currentTarget)}
+          >
+            <Icon name={everyday ? 'check' : 'check-task'} color={progressed ? 'sub' : 'onink'} className="mark" />
+          </button>
+        )}
         <div className="row-text press" {...pressable(onOpen)}>
           <p className="row-title">
             <span>{row.title}</span>
@@ -107,7 +112,7 @@ export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: Row
               <DateWord date={row.date} at="main" />
               {row.date.main}
             </p>
-            {row.date.extra && (
+            {row.date.extra !== undefined && (
               <p className={`row-date-extra${dueClass(row.date, 'extra')}`}>
                 <DateWord date={row.date} at="extra" />
                 {row.date.extra}

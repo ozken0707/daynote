@@ -166,7 +166,10 @@ export function daysBetween(a: DateStr, b: DateStr) {
   return Math.round((Date.parse(b) - Date.parse(a)) / 86400_000)
 }
 
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+const WEEKDAY_WORDS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
+
+/** 省略しない小文字の曜日(wednesday) */
+export const weekdayWord = (date: DateStr) => WEEKDAY_WORDS[new Date(`${date}T00:00:00Z`).getUTCDay()]
 
 /**
  * 締切・やる日の日の書き方。本当の今日(朝4時の決まり)から数えて、今日なら today、明日なら tomorrow、
@@ -176,7 +179,7 @@ export function dayWord(date: DateStr, today: DateStr): string {
   const ahead = daysBetween(today, date)
   if (ahead === 0) return 'today'
   if (ahead === 1) return 'tomorrow'
-  if (ahead >= 2 && ahead <= 6) return WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()]
+  if (ahead >= 2 && ahead <= 6) return weekdayWord(date)
   return md(date)
 }
 

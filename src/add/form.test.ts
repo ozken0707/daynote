@@ -36,6 +36,7 @@ describe('最初の値', () => {
     expect(defaultDo('today', '2026-12-17')).toBe('2026-12-17')
     expect(defaultDo('today', '2026-12-19')).toBe('2026-12-19')
     expect(defaultDo('memo', '2026-12-19')).toBeUndefined()
+    expect(defaultDo('week', '2026-12-19')).toBeUndefined()
     expect(emptyForm(defaultDo('today', '2026-12-19')).do).toBe('2026-12-19')
   })
   it('名前が空なら追加できない', () => {

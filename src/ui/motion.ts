@@ -11,19 +11,21 @@ export function motionOK() {
 
 // 追加したものが「少し上から落ちてきて行の位置で止まる」ための目印。
 // 追加した側が行の key を置き、一覧がその行を初めて描いたときに受け取って落とす。
-let pendingDrop: { key: string; delay: number; until: number } | null = null
+let pendingDrop: { keys: string[]; delay: number; until: number } | null = null
 
-/** delay: シートが閉じ終わるまで待つ時間(ms) */
-export function expectDrop(key: string, delay = 0) {
-  pendingDrop = { key, delay, until: Date.now() + 5000 }
+/** keys: 落とす行(week 画面では1度に何行も出る)。delay: シートが閉じ終わるまで待つ時間(ms) */
+export function expectDrop(keys: string | string[], delay = 0) {
+  pendingDrop = { keys: [keys].flat(), delay, until: Date.now() + 5000 }
 }
 
-/** その行を落とすなら待つ時間を返す(1回だけ) */
+/** その行を落とすなら待つ時間を返す(1回だけ。同じ描き直しで出た行は、まとめて落とす) */
 export function takeDrop(key: string): number | null {
-  if (!pendingDrop || pendingDrop.key !== key) return null
-  const { delay, until } = pendingDrop
-  pendingDrop = null
-  return Date.now() > until ? null : delay
+  const p = pendingDrop
+  if (!p?.keys.includes(key)) return null
+  queueMicrotask(() => {
+    if (pendingDrop === p) pendingDrop = null
+  })
+  return Date.now() > p.until ? null : p.delay
 }
 
 /** 行を少し上から落として止める(視差効果を減らす設定なら何もしない) */
