@@ -332,12 +332,15 @@
   font: 400 11px/15px var(--font-ja);
   color: var(--sub);
 }
-/* もう片方の日(do なら進める日、progress ならやる日)は枠、締切の日は数字を橙に */
+/* もう片方の日(do なら進める日、progress ならやる日)は枠、締切の日は数字を締切の色に(過ぎた・今日は橙、先は青) */
 .cal-day.ring .cal-box {
   box-shadow: inset 0 0 0 1px var(--sub);
 }
-.cal-day.due .cal-num {
+.cal-day.due-warn .cal-num {
   color: var(--warn);
+}
+.cal-day.due-accent .cal-num {
+  color: var(--accent);
 }
 .cal-day:disabled .cal-num {
   opacity: 0.4;

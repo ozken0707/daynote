@@ -75,8 +75,8 @@ describe('essential', () => {
     expect(copy.key).toBe(copyKey(orig.key))
     expect([orig.progress, copy.progress]).toEqual([undefined, 'todo'])
     // essential は次の日付、写しは progress today
-    expect(orig.date).toEqual({ main: 'sunday', extra: 'thursday', progressAt: 'extra', warn: false })
-    expect(copy.date).toEqual({ main: 'sunday', extra: 'today', progressAt: 'extra', warn: false })
+    expect(orig.date).toEqual({ main: 'sunday', extra: 'thursday', progressAt: 'extra', color: 'accent' })
+    expect(copy.date).toEqual({ main: 'sunday', extra: 'today', progressAt: 'extra', color: 'accent' })
   })
   it('締切が今日か過ぎていれば、進める日が今日でも写さない。やる日が今日なら今までどおり写す', () => {
     for (const due of [TODAY, '2026-12-14']) {
@@ -152,11 +152,11 @@ describe('親子', () => {
 describe('右下の日付', () => {
   const dateOf = (p: Partial<Task>) => today([task(p)]).tasks[0].rows[0].date
   it('do today の進める行: progress today。締切があれば2段。進めたあとは次の日付', () => {
-    expect(dateOf({ progress: [TODAY] })).toEqual({ main: 'today', progressAt: 'main', warn: false })
-    expect(dateOf({ progress: [TODAY], due: '2026-12-20' })).toEqual({ main: 'sunday', extra: 'today', progressAt: 'extra', warn: false })
+    expect(dateOf({ progress: [TODAY] })).toEqual({ main: 'today', progressAt: 'main' })
+    expect(dateOf({ progress: [TODAY], due: '2026-12-20' })).toEqual({ main: 'sunday', extra: 'today', progressAt: 'extra', color: 'accent' })
     expect(dateOf({ progress: [TODAY], progressed: [TODAY] })).toBeUndefined()
-    expect(dateOf({ progress: [TODAY, '2026-12-17'], progressed: [TODAY], do: '2026-12-19' })).toEqual({ main: 'thursday', progressAt: 'main', warn: false })
-    expect(dateOf({ progress: [TODAY], progressed: [TODAY], do: '2026-12-16' })).toEqual({ main: 'tomorrow', doAt: 'main', warn: false })
+    expect(dateOf({ progress: [TODAY, '2026-12-17'], progressed: [TODAY], do: '2026-12-19' })).toEqual({ main: 'thursday', progressAt: 'main' })
+    expect(dateOf({ progress: [TODAY], progressed: [TODAY], do: '2026-12-16' })).toEqual({ main: 'tomorrow', doAt: 'main' })
   })
   it('すべて画面: do と progress の早いほう。過ぎた do は先。progress today のときだけ四角も今日の分', () => {
     const at = (p: Partial<Task>) => allRowDate(task(p), NOW)

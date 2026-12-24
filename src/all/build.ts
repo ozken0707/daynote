@@ -1,5 +1,5 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
-import { logicalDate, parseDateTime } from '../model/dates'
+import { dueColor, logicalDate, parseDateTime } from '../model/dates'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
@@ -58,7 +58,7 @@ function allMark(t: Task, now: Date): ProgressMark | undefined {
 /**
  * 行の右の2段。上=期限、下=やる日と進める日の早いほう(前に小さく do・progress)。
  * 今日が進める日なら progress today(締切が今日か過ぎたものには出さず、その次の日付)。
- * 期限を過ぎた・今日までのときは上の期限を橙にするだけ(過ぎた日数は出さない)。
+ * 期限の色は dueColor(過ぎた・今日は橙、先は青)。過ぎた日数は出さない。
  * 今日・明日は日付の代わりに today・tomorrow と出し、時刻はそのあと(dueText)
  */
 export function allRowDate(t: Task, now: Date): RowDate | undefined {
@@ -66,8 +66,8 @@ export function allRowDate(t: Task, now: Date): RowDate | undefined {
   const next = nextDay(t, today, allMark(t, now) === 'todo' ? today : undefined)
   const lower = next ? { extra: dayWord(next.date, today), ...wordAt(next, 'extra') } : undefined
   const due = dueText(t, today)
-  if (!due) return lower ? { main: '\u00a0', ...lower, warn: false } : undefined
-  return { main: due, ...lower, warn: urgent(t, now) }
+  if (!due) return lower ? { main: '\u00a0', ...lower } : undefined
+  return { main: due, ...lower, color: dueColor(t, today) }
 }
 
 function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subParts'>): TaskRow {

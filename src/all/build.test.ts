@@ -121,22 +121,22 @@ describe('完了・やめたにしたもの', () => {
 
 describe('行の右の2段(期限とやる日)', () => {
   it('期限だけ・やる日だけ・両方', () => {
-    expect(allRowDate(task({ due: '2026-12-22' }), NOW)).toEqual({ main: '12/22', extra: undefined, doAt: undefined, warn: false })
-    expect(allRowDate(task({ do: '2026-12-16' }), NOW)).toEqual({ main: ' ', extra: 'tomorrow', doAt: 'extra', warn: false })
-    expect(allRowDate(task({ due: '2026-12-19', do: '2026-12-18' }), NOW)).toEqual({ main: 'saturday', extra: 'friday', doAt: 'extra', warn: false })
+    expect(allRowDate(task({ due: '2026-12-22' }), NOW)).toEqual({ main: '12/22', extra: undefined, doAt: undefined, color: 'accent' })
+    expect(allRowDate(task({ do: '2026-12-16' }), NOW)).toEqual({ main: ' ', extra: 'tomorrow', doAt: 'extra' })
+    expect(allRowDate(task({ due: '2026-12-19', do: '2026-12-18' }), NOW)).toEqual({ main: 'saturday', extra: 'friday', doAt: 'extra', color: 'accent' })
     expect(allRowDate(task({}), NOW)).toBeUndefined()
   })
   it('期限を過ぎたら上の期限を橙にするだけで、下はやる日のまま(過ぎた日数は出さない)', () => {
-    expect(allRowDate(task({ due: '2026-12-12', do: '2026-12-11' }), NOW)).toEqual({ main: '12/12', extra: '12/11', doAt: 'extra', warn: true })
-    expect(allRowDate(task({ due: '2026-12-12' }), NOW)).toEqual({ main: '12/12', extra: undefined, doAt: undefined, warn: true })
+    expect(allRowDate(task({ due: '2026-12-12', do: '2026-12-11' }), NOW)).toEqual({ main: '12/12', extra: '12/11', doAt: 'extra', color: 'warn' })
+    expect(allRowDate(task({ due: '2026-12-12' }), NOW)).toEqual({ main: '12/12', extra: undefined, doAt: undefined, color: 'warn' })
   })
   it('今日までなら橙。時刻つきなら期限の横に時刻、下はやる日', () => {
-    expect(allRowDate(task({ due: '2026-12-15', due_time: '23:59', do: '2026-12-14' }), NOW)).toEqual({ main: 'today 23:59', extra: '12/14', doAt: 'extra', warn: true })
-    expect(allRowDate(task({ due: '2026-12-15', do: '2026-12-14' }), NOW)).toEqual({ main: 'today', extra: '12/14', doAt: 'extra', warn: true })
+    expect(allRowDate(task({ due: '2026-12-15', due_time: '23:59', do: '2026-12-14' }), NOW)).toEqual({ main: 'today 23:59', extra: '12/14', doAt: 'extra', color: 'warn' })
+    expect(allRowDate(task({ due: '2026-12-15', do: '2026-12-14' }), NOW)).toEqual({ main: 'today', extra: '12/14', doAt: 'extra', color: 'warn' })
     // 時刻を過ぎても同じ日のうちは同じ形
-    expect(allRowDate(task({ due: '2026-12-15', due_time: '09:00' }), NOW)).toEqual({ main: 'today 09:00', extra: undefined, doAt: undefined, warn: true })
+    expect(allRowDate(task({ due: '2026-12-15', due_time: '09:00' }), NOW)).toEqual({ main: 'today 09:00', extra: undefined, doAt: undefined, color: 'warn' })
     // 先の日の時刻は出さない
-    expect(allRowDate(task({ due: '2026-12-20', due_time: '10:00' }), NOW)).toEqual({ main: 'sunday 10:00', extra: undefined, doAt: undefined, warn: false })
+    expect(allRowDate(task({ due: '2026-12-20', due_time: '10:00' }), NOW)).toEqual({ main: 'sunday 10:00', extra: undefined, doAt: undefined, color: 'accent' })
   })
 })
 
@@ -195,9 +195,9 @@ describe('repeats の並び', () => {
 
 describe('夜中0時ちょうどの締切(すべて画面の行の右)', () => {
   it('前の日の 24:00 と出す。00:01 と日付だけは時計どおり', () => {
-    expect(allRowDate(task({ due: '2026-12-16', due_time: '00:00' }), NOW)).toEqual({ main: 'today 24:00', extra: undefined, doAt: undefined, warn: true })
-    expect(allRowDate(task({ due: '2026-12-20', due_time: '00:00' }), NOW)).toEqual({ main: 'saturday 24:00', extra: undefined, doAt: undefined, warn: false })
-    expect(allRowDate(task({ due: '2026-12-16', due_time: '00:01' }), NOW)).toEqual({ main: 'today 00:01', extra: undefined, doAt: undefined, warn: true })
-    expect(allRowDate(task({ due: '2026-12-16' }), NOW)).toEqual({ main: 'tomorrow', extra: undefined, doAt: undefined, warn: false })
+    expect(allRowDate(task({ due: '2026-12-16', due_time: '00:00' }), NOW)).toEqual({ main: 'today 24:00', extra: undefined, doAt: undefined, color: 'warn' })
+    expect(allRowDate(task({ due: '2026-12-20', due_time: '00:00' }), NOW)).toEqual({ main: 'saturday 24:00', extra: undefined, doAt: undefined, color: 'accent' })
+    expect(allRowDate(task({ due: '2026-12-16', due_time: '00:01' }), NOW)).toEqual({ main: 'today 00:01', extra: undefined, doAt: undefined, color: 'warn' })
+    expect(allRowDate(task({ due: '2026-12-16' }), NOW)).toEqual({ main: 'tomorrow', extra: undefined, doAt: undefined, color: 'accent' })
   })
 })

@@ -6,6 +6,7 @@ import { inlineText, parseInline } from '../memo/mdParse'
 import {
   addDays,
   deadlineDate,
+  dueColor,
   dueShown,
   isOverdue,
   logicalDate,
@@ -13,6 +14,7 @@ import {
   weekDates,
   weekStart,
   weekdayOf,
+  type DueColor,
 } from '../model/dates'
 import type { DateStr, FocusLine, Repeat, RepeatDone, Task, Tier } from '../model/types'
 import { copyKey } from '../list/rowKey'
@@ -78,8 +80,11 @@ const copyToDoToday = (e: Entry<TaskSection>, section: TaskSection, child: boole
 
 // ---- 表示用の形 ----
 
-/** 行の右の日付。doAt・progressAt: やる日・進める日の段(その段の前に小さく薄い do・progress を付ける)。締切には語を付けない */
-export type RowDate = { main: string; extra?: string; warn: boolean; doAt?: 'main' | 'extra'; progressAt?: 'main' | 'extra' }
+/**
+ * 行の右の日付。doAt・progressAt: やる日・進める日の段(その段の前に小さく薄い do・progress を付ける)。締切には語を付けない。
+ * color: 締切の字の色(dueColor)。締切の段だけに付き、やる日・進める日の段は灰色のまま
+ */
+export type RowDate = { main: string; extra?: string; color?: DueColor; doAt?: 'main' | 'extra'; progressAt?: 'main' | 'extra' }
 
 export type TaskRow = {
   key: string
@@ -189,6 +194,12 @@ export function dueText(t: Pick<Task, 'due' | 'due_time'>, today: DateStr): stri
   return shown.time ? `${word} ${shown.time}` : word
 }
 
+/** 締切に遅れた日数(+3d)。過ぎていない・今日の時刻を過ぎただけなら無し */
+export function lateDays(t: Pick<Task, 'due' | 'due_time'>, at: Date): string | undefined {
+  const late = isOverdue(t, at) ? daysBetween(deadlineDate(t)!, logicalDate(at)) : 0
+  return late > 0 ? `+${late}d` : undefined
+}
+
 /** 行の右に出す、次に手を付ける日 */
 type NextDay = { date: DateStr; word: 'do' | 'progress' }
 
@@ -217,20 +228,17 @@ export function rowDate(t: Task, c: Ctx, real: DateStr, section?: string, mark?:
   const due = dueText(t, real)
   const next = nextDay(t, real, mark === 'todo' ? c.today : undefined)
   if (due) {
-    const day = deadlineDate(t)!
-    const over = isOverdue(t, c.at)
-    const late = over ? daysBetween(day, logicalDate(c.at)) : 0
-    const lateText = late > 0 ? `+${late}d` : undefined
+    const color = dueColor(t, real)
+    const lateText = lateDays(t, c.at)
     // essential は overdue に移らないので、2段でも遅れた日数を締切の横に出す(12/12 +3d)
     if (next && (section === 'essential' || mark)) {
-      return { main: lateText ? `${due} ${lateText}` : due, extra: dayWord(next.date, real), ...wordAt(next, 'extra'), warn: day === c.today || over }
+      return { main: lateText ? `${due} ${lateText}` : due, extra: dayWord(next.date, real), ...wordAt(next, 'extra'), color }
     }
-    if (day === c.today) return { main: due, warn: true }
-    if (over) return { main: due, extra: lateText, warn: true }
-    return { main: due, warn: false }
+    // 見ている日が締切の日なら、過ぎていても日数は出さない
+    return deadlineDate(t) !== c.today && lateText ? { main: due, extra: lateText, color } : { main: due, color }
   }
   if (!next || !(mark || section === 'essential' || (section !== 'do today' && t.do !== c.today))) return undefined
-  return { main: dayWord(next.date, real), ...wordAt(next, 'main'), warn: false }
+  return { main: dayWord(next.date, real), ...wordAt(next, 'main') }
 }
 
 /**

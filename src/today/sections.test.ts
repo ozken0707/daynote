@@ -89,10 +89,10 @@ describe('行の中身', () => {
     })
     const dates = Object.fromEntries(v.tasks.flatMap((s) => s.rows).map((r) => [r.title, r.date]))
     expect(dates).toEqual({
-      o: { main: '12/12', extra: '+3d', warn: true },
-      d: { main: 'today 23:59', warn: true },
-      d2: { main: 'today', warn: true },
-      c: { main: '12/14', doAt: 'main', warn: false },
+      o: { main: '12/12', extra: '+3d', color: 'warn' },
+      d: { main: 'today 23:59', color: 'warn' },
+      d2: { main: 'today', color: 'warn' },
+      c: { main: '12/14', doAt: 'main' },
     })
   })
   it('月の日付は 0 を付けない', () => {
@@ -225,7 +225,7 @@ describe('曜日で選んだ日', () => {
   })
   it('期限切れの +Nd は本当の今日から数える', () => {
     const v = day('2026-12-14', { tasks: [task({ title: 'x', do: '2026-12-14', due: '2026-12-13' })] })
-    expect(v.tasks[0].rows[0].date).toEqual({ main: '12/13', extra: '+2d', warn: true })
+    expect(v.tasks[0].rows[0].date).toEqual({ main: '12/13', extra: '+2d', color: 'warn' })
   })
 })
 
@@ -453,16 +453,16 @@ describe('夜中0時ちょうどの締切', () => {
   const dateOf = (t: Task, now = NOW) => view({ now, tasks: [t] }).tasks.flatMap((s) => s.rows)[0].date
   it('今日の締切なら today 24:00、ほかの日は前の日の日付で出す(ファイルはそのまま)', () => {
     const t = task({ due: '2026-12-16', due_time: '00:00' })
-    expect(dateOf(t)).toEqual({ main: 'today 24:00', warn: true })
+    expect(dateOf(t)).toEqual({ main: 'today 24:00', color: 'warn' })
     expect(t.due).toBe('2026-12-16')
     expect(t.due_time).toBe('00:00')
     const later = buildDay({ now: NOW, tasks: [task({ due: '2026-12-18', due_time: '00:00' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
     // ほかの日を見ていても、today・tomorrow は本当の今日(12/15)から数える
-    expect(later.tasks[0].rows[0].date).toEqual({ main: 'thursday 24:00', warn: true })
-    expect(dateOf(task({ due: '2026-12-13', due_time: '00:00' }))).toEqual({ main: '12/12', extra: '+3d', warn: true })
+    expect(later.tasks[0].rows[0].date).toEqual({ main: 'thursday 24:00', color: 'accent' })
+    expect(dateOf(task({ due: '2026-12-13', due_time: '00:00' }))).toEqual({ main: '12/12', extra: '+3d', color: 'warn' })
   })
   it('00:01 と日付だけは時計どおり', () => {
-    expect(dateOf(task({ due: '2026-12-16', due_time: '00:01' }))).toEqual({ main: 'today 00:01', warn: true })
-    expect(dateOf(task({ due: '2026-12-16', priority: 'essential' }))).toEqual({ main: 'tomorrow', warn: false })
+    expect(dateOf(task({ due: '2026-12-16', due_time: '00:01' }))).toEqual({ main: 'today 00:01', color: 'warn' })
+    expect(dateOf(task({ due: '2026-12-16', priority: 'essential' }))).toEqual({ main: 'tomorrow', color: 'accent' })
   })
 })

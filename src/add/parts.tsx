@@ -1,6 +1,6 @@
 // 追加シートと詳細シートで使い回す部品(Figma「追加シート 決定版」の行・チップ・日付・カレンダー・time・テーマ)。
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { addDays } from '../model/dates'
+import { addDays, type DueColor } from '../model/dates'
 import type { Area, DateStr } from '../model/types'
 import { Fold } from '../ui/Fold'
 import { ChipFace } from '../ui/ChipFace'
@@ -223,14 +223,14 @@ export function TimeChip({ value, onChange }: { value?: string; onChange: (t: st
   )
 }
 
-type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: DateStr }
+type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: { date: DateStr; color?: DueColor } }
 
 const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 /**
  * 月のカレンダー。日曜始まり。日を押しても閉じない。
  * 今日より前の日は選べない。ただし今入っている日だけは、外せるように押せる。
- * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字を橙にする締切の日
+ * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字に色を付ける締切の日(dueColor)
  */
 export function Calendar({ today, values, onPick, ring, locked, due }: CalendarProps) {
   const start = values[0] ?? today
@@ -267,7 +267,7 @@ export function Calendar({ today, values, onPick, ring, locked, due }: CalendarP
             d ? (
               <button
                 key={d}
-                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${d === due ? ' due' : ''}`}
+                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${d === due?.date && due.color ? ` due-${due.color}` : ''}`}
                 aria-pressed={values.includes(d)}
                 aria-label={d}
                 disabled={!!locked?.includes(d) || (!isSelectableDay(d, today) && !values.includes(d))}

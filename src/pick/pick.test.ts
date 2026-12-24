@@ -34,7 +34,7 @@ describe('今日画面: 並びは決める前のまま、日付だけ先に変�
     const held = new Map([[a.id, { do: TODAY, progress: undefined }]])
     const v = withPicked(input([a, b]), TODAY, held)
     expect(shape(v)).toEqual([['do today', 'a', 'b']])
-    expect(v.tasks[0].rows[0].date).toEqual({ main: 'sunday', extra: 'tomorrow', doAt: 'extra', warn: false })
+    expect(v.tasks[0].rows[0].date).toEqual({ main: 'sunday', extra: 'tomorrow', doAt: 'extra', color: 'accent' })
     expect(movedRows(v, buildDay(input([a, b]), TODAY))).toEqual({ gone: [{ section: 'do today', key: `task:${a.id}` }], added: [] })
   })
   it('carried over のものを今日の進める日にする: 先に progress today と今日の分の四角になり、do today へ移る', () => {

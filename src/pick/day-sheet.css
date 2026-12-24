@@ -40,7 +40,7 @@
 .ds .cal {
   align-self: center;
 }
-/* 左に枠と橙の意味、右端に save */
+/* 左に枠と締切の色の意味、右端に save */
 .ds-foot {
   display: flex;
   align-items: center;

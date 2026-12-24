@@ -145,6 +145,19 @@ export function dueShown(task: Pick<Task, 'due' | 'due_time'>): { date: DateStr;
   return { date: task.due, time: task.due_time }
 }
 
+/** 締切の字の色(色の変数の名前)。warn は橙、accent は青 */
+export type DueColor = 'warn' | 'accent'
+
+/**
+ * 締切の字の色。今日の締切と過ぎた締切は橙、まだ先の締切は青。締切なしと、終わったものは色なし(灰色のまま)。
+ * today は本当の今日(朝4時の決まり)。曜日でほかの日を見ているときも、見ている日ではなく今日を渡す
+ */
+export function dueColor(task: Pick<Task, 'due' | 'due_time' | 'status'>, today: DateStr): DueColor | undefined {
+  const day = deadlineDate(task)
+  if (!day || task.status !== 'todo') return undefined
+  return day <= today ? 'warn' : 'accent'
+}
+
 export function isOverdue(task: Pick<Task, 'due' | 'due_time'>, now: Date): boolean {
   if (!task.due) return false
   if (task.due_time) return now.getTime() > dueInstant(task.due, task.due_time).getTime()

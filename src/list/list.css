@@ -202,8 +202,12 @@
   font-family: var(--font-mono);
   color: var(--sub);
 }
-.row-date.warn {
+/* 締切の字だけの色: 過ぎた・今日は橙、先は青(決めるのは model/dates.ts の dueColor)。完了した行は灰色のまま */
+.row:not(.done) .due-warn {
   color: var(--warn);
+}
+.row:not(.done) .due-accent {
+  color: var(--accent);
 }
 .row-date-main {
   font-size: 12px;
@@ -214,7 +218,7 @@
   line-height: 13px;
   letter-spacing: 0.2px;
 }
-/* やる日・進める日の前の do・progress(小さく薄く。締切の橙にも染めない) */
+/* やる日・進める日の前の do・progress(小さく薄く。締切の色にも染めない) */
 .row-date-do {
   margin-right: 4px;
   font-family: var(--font-mono);

@@ -3,7 +3,7 @@
 import { useState } from 'react'
 import { Calendar, DayChips } from '../add/parts'
 import { datesText, md } from '../add/text'
-import { dueShown } from '../model/dates'
+import { dueColor, dueShown, type DueColor } from '../model/dates'
 import { openProgress } from '../model/progress'
 import type { DateStr, Task } from '../model/types'
 import { HalfSheet } from '../ui/HalfSheet'
@@ -18,6 +18,9 @@ type Props = {
   onClose: () => void
   onDecide: (p: DayPick) => void
 }
+
+/** 下の説明に書く、締切の色の名前 */
+const COLOR_NAME: Record<DueColor, string> = { warn: '橙', accent: '青' }
 
 export function DaySheet({ pick, today, onClose, onDecide }: Props) {
   // 閉じる間も中身を出しておく。開くたびに選び直しから始める
@@ -41,10 +44,11 @@ function Body({ task, kind, today, onClose, onDecide }: { task: Task; kind: DayK
   const [dates, setDates] = useState(() => pickedDays(task, kind, today))
   const onPick = (d: DateStr) => setDates((list) => pressDay(kind, list, d))
 
-  // もう片方の日は枠、締切の日は橙。その意味を下に小さく書く
+  // もう片方の日は枠、締切の日は橙か青(dueColor)。その意味を下に小さく書く
   const other = isDo ? openProgress(task, today) : task.do && task.do >= today ? [task.do] : []
   const due = dueShown(task)
-  const notes = [other.length ? `枠は ${isDo ? 'progress' : 'do'} ${datesText(other)}` : '', due ? `橙は deadline ${md(due.date)}` : ''].filter(Boolean)
+  const color = dueColor(task, today)
+  const notes = [other.length ? `枠は ${isDo ? 'progress' : 'do'} ${datesText(other)}` : '', due && color ? `${COLOR_NAME[color]}は deadline ${md(due.date)}` : ''].filter(Boolean)
   const locked = isDo ? undefined : other
 
   return (
@@ -61,7 +65,7 @@ function Body({ task, kind, today, onClose, onDecide }: { task: Task; kind: DayK
       <div className="add-chips">
         <DayChips today={today} values={dates} locked={locked} onPick={onPick} />
       </div>
-      <Calendar today={today} values={dates} onPick={onPick} ring={other} locked={locked} due={due?.date} />
+      <Calendar today={today} values={dates} onPick={onPick} ring={other} locked={locked} due={due && { date: due.date, color }} />
       <div className="ds-foot">
         <p className="ds-note">{notes.join('、')}</p>
         <button className="sheet-save" data-save onClick={() => onDecide(pickOf(task.id, kind, dates))}>

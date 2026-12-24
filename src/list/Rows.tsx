@@ -70,6 +70,9 @@ function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
   return word && <span className="row-date-do">{word}</span>
 }
 
+/** 締切の段だけに付ける色(橙・青)。やる日・進める日の段は灰色のまま */
+const dueClass = (date: RowDate, at: 'main' | 'extra') => (date.color && date.doAt !== at && date.progressAt !== at ? ` due-${date.color}` : '')
+
 /** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる */
 export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: RowProps) {
   // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
@@ -99,13 +102,13 @@ export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: Row
           {row.sub && (row.subParts ? <FitSub parts={row.subParts} /> : <p className="row-sub">{row.sub}</p>)}
         </div>
         {row.date && (
-          <div className={`row-date${row.date.warn ? ' warn' : ''}`}>
-            <p className="row-date-main">
+          <div className="row-date">
+            <p className={`row-date-main${dueClass(row.date, 'main')}`}>
               <DateWord date={row.date} at="main" />
               {row.date.main}
             </p>
             {row.date.extra && (
-              <p className="row-date-extra">
+              <p className={`row-date-extra${dueClass(row.date, 'extra')}`}>
                 <DateWord date={row.date} at="extra" />
                 {row.date.extra}
               </p>
