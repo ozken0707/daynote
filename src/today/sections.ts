@@ -97,6 +97,8 @@ export type TaskRow = {
   /** 先の日の繰り返しと、今日以外の日の進める行は見るだけ */
   checkable: boolean
   date?: RowDate
+  /** 日を選べる行(未完了のタスク)。左へスライドすると do・progress のボタンが出る */
+  pickable?: boolean
   /** 出ている親の下に字下げして出す子 */
   child?: boolean
   /**
@@ -415,6 +417,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       // 今日以外の日の進める行は見るだけ
       checkable: isToday || !progress,
       date: rowDate(t, e.ctx, today, section, progress),
+      pickable: t.status === 'todo',
     }
   }
 
@@ -584,7 +587,7 @@ export function withLinger(v: TodayView, list: Linger[]): TodayView {
     .map((name) => {
       const rows = [...(v.tasks.find((s) => s.name === name)?.rows ?? [])]
       for (const l of add.filter((x) => x.section === name).sort((a, b) => a.index - b.index)) {
-        rows.splice(Math.min(l.index, rows.length), 0, { ...l.row, done: true, progress: undefined })
+        rows.splice(Math.min(l.index, rows.length), 0, { ...l.row, done: true, progress: undefined, pickable: false })
       }
       return { name: name as TaskSection | DaySection, rows }
     })

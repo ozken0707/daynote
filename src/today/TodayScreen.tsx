@@ -45,6 +45,7 @@ import { DaySheet } from '../pick/DaySheet'
 import { useDayPick, type Held } from '../pick/useDayPick'
 import { useReorder, taskReorderOf, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
+import { watchSlide } from '../list/slide'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
@@ -119,6 +120,7 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
   const view = build(picking.held)
   const { hold, release, order } = useHold()
   const reorder = useReorder()
+  useEffect(() => watchSlide(), [])
   /** 繰り返しの見出し(everyday・weekly・hobbies・other)だけ、長押しで並べ替えられる。並びは repeat-order.yaml に書く */
   const reorderOf = (section: RepeatSection, group: string, key: string) =>
     reorder(group, key, (keys) => {
@@ -313,10 +315,9 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
               ? isSection(name)
                 ? reorderOf(name, r.done ? 'done' : 'todo', r.key)
                 : undefined
-              : r.range
-                ? taskReorder(r.range, r.key)
-                : undefined
+              : taskReorder(r.range, r.key, { slide: r.pickable })
           }
+          onPickDay={(kind) => picking.start(r.id, kind)}
           onToggle={(el) => toggle(r, el)}
           onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
         />

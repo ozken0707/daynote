@@ -5,7 +5,9 @@ import { motionOK, MOVE_EASE, MOVE_MS } from '../today/motion'
 import { Icon } from '../ui/Icon'
 import { dropIn, takeDrop } from '../ui/motion'
 import { FitSub } from './FitSub'
+import type { DayKind } from '../pick/useDayPick'
 import { pressable } from './pressable'
+import { closeSlide } from './slide'
 import { takeSettle, type ReorderBind } from './reorder'
 
 /**
@@ -60,7 +62,7 @@ export function Section({ title, rowsKey, children }: { title: string; rowsKey: 
   )
 }
 
-type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind }
+type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void }
 
 /** やる日・進める日の前の、小さく薄い do・progress */
 function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
@@ -68,47 +70,66 @@ function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
   return word && <span className="row-date-do">{word}</span>
 }
 
-/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる */
-export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
+/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる */
+export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: RowProps) {
   // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
   const progressed = !row.done && row.progress === 'done'
   return (
     <div
-      className={`row${row.done ? ' done' : ''}${progressed ? ' progressed' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}`}
+      className={`row${row.done ? ' done' : ''}${progressed ? ' progressed' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}${row.pickable && onPickDay ? ' slidable' : ''}`}
       data-key={row.key}
       data-child={row.child ? '' : undefined}
       {...reorder?.row}
     >
       {reorder?.grip && <ReorderGrip {...reorder.grip} />}
-      <button
-        className="check"
-        aria-pressed={row.done || progressed}
-        aria-label={!row.done && row.progress ? `${row.title}(今日の分)` : row.title}
-        disabled={!row.checkable}
-        onClick={(e) => onToggle(e.currentTarget)}
-      >
-        <Icon name={everyday ? 'check' : 'check-task'} color={progressed ? 'sub' : 'onink'} className="mark" />
-      </button>
-      <div className="row-text press" {...pressable(onOpen)}>
-        <p className="row-title">
-          <span>{row.title}</span>
-        </p>
-        {row.sub && (row.subParts ? <FitSub parts={row.subParts} /> : <p className="row-sub">{row.sub}</p>)}
-      </div>
-      {row.date && (
-        <div className={`row-date${row.date.warn ? ' warn' : ''}`}>
-          <p className="row-date-main">
-            <DateWord date={row.date} at="main" />
-            {row.date.main}
+      <div className="row-slide">
+        <button
+          className="check"
+          aria-pressed={row.done || progressed}
+          aria-label={!row.done && row.progress ? `${row.title}(今日の分)` : row.title}
+          disabled={!row.checkable}
+          onClick={(e) => onToggle(e.currentTarget)}
+        >
+          <Icon name={everyday ? 'check' : 'check-task'} color={progressed ? 'sub' : 'onink'} className="mark" />
+        </button>
+        <div className="row-text press" {...pressable(onOpen)}>
+          <p className="row-title">
+            <span>{row.title}</span>
           </p>
-          {row.date.extra && (
-            <p className="row-date-extra">
-              <DateWord date={row.date} at="extra" />
-              {row.date.extra}
-            </p>
-          )}
+          {row.sub && (row.subParts ? <FitSub parts={row.subParts} /> : <p className="row-sub">{row.sub}</p>)}
         </div>
-      )}
+        {row.date && (
+          <div className={`row-date${row.date.warn ? ' warn' : ''}`}>
+            <p className="row-date-main">
+              <DateWord date={row.date} at="main" />
+              {row.date.main}
+            </p>
+            {row.date.extra && (
+              <p className="row-date-extra">
+                <DateWord date={row.date} at="extra" />
+                {row.date.extra}
+              </p>
+            )}
+          </div>
+        )}
+        {row.pickable && onPickDay && (
+          <div className="row-acts">
+            {(['do', 'progress'] as const).map((kind) => (
+              <button
+                key={kind}
+                className={`row-act ${kind}`}
+                aria-label={`${row.title}: ${kind} の日を選ぶ`}
+                onClick={() => {
+                  closeSlide()
+                  onPickDay(kind)
+                }}
+              >
+                {kind}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

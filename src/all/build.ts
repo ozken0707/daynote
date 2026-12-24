@@ -80,6 +80,7 @@ function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subParts'>): Task
     done: t.status !== 'todo',
     progress: allMark(t, now),
     checkable: true,
+    pickable: t.status === 'todo',
     date: allRowDate(t, now),
   }
 }

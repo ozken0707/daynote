@@ -1,6 +1,7 @@
 // 行を並べ替える部品(今日画面・すべて画面の繰り返しとタスク、詳細シートの子、focus 編集シート)。
 // つまんだ行が少し浮き、ほかの行がよけ、離すとその場に収まる。
-// - 長押し(0.45秒)で持ち上がる。その前に 8px 動いたらスクロールとみなしてやめる。その前に離したら、ふだんのタップ(詳細を開く)
+// - 長押し(0.45秒)で持ち上がる。その前に 8px 動いたらやめる。その前に離したら、ふだんのタップ(詳細を開く)
+// - 指を左へ動かしたら、長押しではなくスライド(slide を付けた行だけ)。同じ指の行き先(長押し・スライド・スクロール)は gesture.ts に聞いて、ここの1か所で決める
 // - 四角(完了)は長押しの対象にしない
 // - 持ち上がったら、震わせられる端末(Android)は短く震わせる
 // - 動かせるのは同じまとまり(data-group が同じ行: 繰り返しは未完了どうし・完了どうし、hobbies は同じ区分。
@@ -13,10 +14,12 @@ import { useEffect, useRef, type KeyboardEvent as RKeyboardEvent, type PointerEv
 import type { SyncEngine } from '../sync/engine'
 import { saveTaskOrder } from '../sync/ops'
 import { taskIdOfKey } from './rowKey'
+import { clearOfEdge, gestureOf, SLIDE_START_PX } from './gesture'
+import { beginSlide, endSlide, isClosingTap, isOpenRow, moveSlide } from './slide'
+import { matches, MOUSE } from '../ui/media'
 import { beginLift, clearLift, edgeStep, move, placeLift, returnLift, settleLift, type Lift } from './lift'
 
 export const HOLD_MS = 450
-const SLOP_PX = 8
 const BUZZ_MS = 10
 
 /** 行の入れ物をスクロールさせているもの(シートの中ならシート)。無ければ画面(null) */
@@ -115,9 +118,19 @@ type Drag = {
   /** 行の入れ物をスクロールさせているもの(null は画面) */
   scroller: HTMLElement | null
   scroll0: number
-  timer: number
   raf: number
   onDrop: (keys: string[]) => void
+}
+
+/** 行に置いた指。長押し・スライド・スクロールのどれになるかが決まるまで */
+type Press = {
+  row: HTMLElement
+  pointerId: number
+  x0: number
+  y0: number
+  slide: boolean
+  /** 長押しになるまで(長押しできない行・四角では 0) */
+  timer: number
 }
 
 /** 離したあとの1回のクリック(詳細を開く)を止める */
@@ -131,7 +144,7 @@ function swallowNextClick() {
 }
 
 export type ReorderRow = {
-  'data-group': string
+  'data-group'?: string
   onPointerDown?: (e: RPointerEvent<HTMLElement>) => void
   onContextMenu?: (e: React.MouseEvent) => void
 }
@@ -142,10 +155,16 @@ export type ReorderGrip = {
 /** grip が無いのは、まとまりには入るが自分は持ち上がらない行(詳細シートの閉じた子) */
 export type ReorderBind = { row: ReorderRow; grip?: ReorderGrip }
 
+/** fixed: まとまりには入るが、自分は持ち上がらない(ほかの行はその上下へ動かせる)。slide: 左へスライドできる */
+type BindOptions = { fixed?: boolean; slide?: boolean }
+
 /**
- * 並べ替えの部品。bind(group, key, onDrop) を行に付ける。onDrop にはまとまりの新しい並び(key)を渡す
+ * 並べ替えの部品。bind(group, key, onDrop) を行に付ける。onDrop にはまとまりの新しい並び(key)を渡す。
+ * group が無い行は並べ替えられない(スライドだけ)
  */
 export function useReorder() {
+  const press = useRef<Press | null>(null)
+  const sliding = useRef<number | null>(null)
   const drag = useRef<Drag | null>(null)
   const lift = useRef<(d: Drag) => void>(() => {})
 
@@ -165,7 +184,6 @@ export function useReorder() {
         place()
       }
       drag.current = null
-      clearTimeout(d.timer)
       cancelAnimationFrame(d.raf)
       d.undim()
       const l = d.lift
@@ -200,33 +218,57 @@ export function useReorder() {
     }
 
     const onMove = (e: PointerEvent) => {
-      const d = drag.current
-      if (!d || e.pointerId !== d.pointerId) return
-      if (!d.lift) {
-        // 持ち上がる前に動いたらスクロールとみなしてやめる
-        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) > SLOP_PX) {
-          clearTimeout(d.timer)
-          drag.current = null
+      if (sliding.current === e.pointerId) {
+        moveSlide(e.clientX)
+        return
+      }
+      const p = press.current
+      if (p && p.pointerId === e.pointerId) {
+        const g = gestureOf(e.clientX - p.x0, e.clientY - p.y0, { slide: p.slide, opened: isOpenRow(p.row) })
+        if (g === 'hold') return
+        // もう長押しにはならない
+        clearTimeout(p.timer)
+        if (g === 'wait') return
+        press.current = null
+        // 始まりは10px動いた所(速い指でも、拾った場所によって動く量が変わらないように)
+        if (g === 'slide' && beginSlide(p.row, p.x0 + Math.sign(e.clientX - p.x0) * SLIDE_START_PX)) {
+          sliding.current = e.pointerId
+          moveSlide(e.clientX)
         }
         return
       }
+      const d = drag.current
+      if (!d || e.pointerId !== d.pointerId) return
       e.preventDefault()
       d.y = e.clientY
       place()
     }
+    /** 決まる前に離した(ふだんのタップ)・スライドを離した */
+    const release = (e: PointerEvent, cancelled: boolean) => {
+      if (press.current?.pointerId === e.pointerId) {
+        clearTimeout(press.current.timer)
+        press.current = null
+      }
+      if (sliding.current === e.pointerId) {
+        sliding.current = null
+        endSlide(cancelled)
+      }
+    }
     const onUp = (e: PointerEvent) => {
+      release(e, false)
       if (drag.current && e.pointerId === drag.current.pointerId) finish(e.clientY)
     }
     const onCancel = (e: PointerEvent) => {
+      release(e, true)
       if (drag.current && e.pointerId === drag.current.pointerId) finish()
     }
     // 持ち上げている間は、文字の選択とドラッグを始めない
     const onSelect = (e: Event) => {
       if (drag.current?.lift) e.preventDefault()
     }
-    // 持ち上げている間は、指でのスクロールを止める
+    // 持ち上げている間・スライドしている間は、指でのスクロールを止める
     const onTouchMove = (e: TouchEvent) => {
-      if (drag.current?.lift && e.cancelable) e.preventDefault()
+      if ((drag.current?.lift || sliding.current !== null) && e.cancelable) e.preventDefault()
     }
     const onScroll = () => place()
     addEventListener('pointermove', onMove, { passive: false })
@@ -253,9 +295,12 @@ export function useReorder() {
       document.removeEventListener('touchmove', onTouchMove)
       document.removeEventListener('selectstart', onSelect)
       document.removeEventListener('dragstart', onSelect)
+      clearTimeout(press.current?.timer)
+      press.current = null
+      if (sliding.current !== null) endSlide(true)
+      sliding.current = null
       const d = drag.current
       if (d) {
-        clearTimeout(d.timer)
         cancelAnimationFrame(d.raf)
         d.undim()
         clearItems(d.box)
@@ -264,9 +309,25 @@ export function useReorder() {
     }
   }, [])
 
-  /** 押した行の見出しの中で、同じまとまりの行を集めて追い始める */
-  const start = (e: RPointerEvent<HTMLElement>, row: HTMLElement, key: string, onDrop: (keys: string[]) => void, now: boolean) => {
-    if (drag.current || (e.pointerType === 'mouse' && e.button !== 0)) return
+  const busy = (e: RPointerEvent<HTMLElement>) =>
+    !!press.current || !!drag.current || sliding.current !== null || (e.pointerType === 'mouse' && e.button !== 0)
+
+  /** 行に指を置いた。長押し・スライド・スクロールのどれになるかは、動きを見て決める(onMove) */
+  const down = (e: RPointerEvent<HTMLElement>, slide: boolean, onHold?: () => void) => {
+    if (busy(e)) return
+    const p: Press = { row: e.currentTarget, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, slide, timer: 0 }
+    press.current = p
+    if (onHold) {
+      p.timer = window.setTimeout(() => {
+        if (press.current !== p) return
+        press.current = null
+        onHold()
+      }, HOLD_MS)
+    }
+  }
+
+  /** 持ち上げる。押した行の見出しの中で、同じまとまりの行を集める */
+  const start = (e: { pointerId: number; clientX: number; clientY: number }, row: HTMLElement, key: string, onDrop: (keys: string[]) => void) => {
     const r = rangeOf(row)
     if (!r) return
     const { item, box, els } = r
@@ -286,37 +347,41 @@ export function useReorder() {
       y: e.clientY,
       scroller: scrollerOf(box),
       scroll0: 0,
-      timer: 0,
       raf: 0,
       onDrop,
     }
     drag.current = d
-    if (now) lift.current(d)
-    else d.timer = window.setTimeout(() => drag.current === d && lift.current(d), HOLD_MS)
+    lift.current(d)
   }
 
-  /** fixed: まとまりには入るが、自分は持ち上がらない(ほかの行はその上下へ動かせる) */
-  return (group: string, key: string, onDrop: (keys: string[]) => void, fixed = false): ReorderBind => {
-    if (fixed) return { row: { 'data-group': group } }
+  return (group: string | undefined, key: string, onDrop: (keys: string[]) => void, { fixed = false, slide = false }: BindOptions = {}): ReorderBind => {
+    const liftable = !!group && !fixed
+    if (!liftable && !slide) return { row: { 'data-group': group } }
     return {
       row: {
         'data-group': group,
         onPointerDown: (e) => {
-          // 四角(完了)と grip は長押しの対象にしない。中の別の行(子)から来たものも
+          // grip は別に受ける。中の別の行(子)から来たものは、その行が受ける
           const t = e.target as HTMLElement
-          if (t.closest('.check, .reorder-grip, .detail-kid-check') || t.closest('[data-key]') !== e.currentTarget) return
-          start(e, e.currentTarget, key, onDrop, false)
+          if (t.closest('.reorder-grip') || t.closest('[data-key]') !== e.currentTarget) return
+          // スライドは指だけ(パソコンは行の右に出るボタン)。画面の端から始めた指には反応しない
+          const slides = slide && e.pointerType !== 'mouse' && !matches(MOUSE) && clearOfEdge(e.clientX, innerWidth)
+          // 四角(完了)とスライドで出るボタンは長押しの対象にしない。開いた行を閉じるために置いた指も
+          const holds = liftable && !t.closest('.check, .detail-kid-check, .row-acts') && !isClosingTap(e.pointerId)
+          if (!slides && !holds) return
+          const { currentTarget: row, pointerId, clientX, clientY } = e
+          down(e, slides, holds ? () => start({ pointerId, clientX, clientY }, row, key, onDrop) : undefined)
         },
         // Android の長押しのメニューを出さない
         onContextMenu: (e) => {
           if (drag.current) e.preventDefault()
         },
       },
-      grip: {
+      grip: liftable ? {
         onPointerDown: (e) => {
           e.preventDefault()
           const row = e.currentTarget.closest<HTMLElement>('[data-key]')
-          if (row) start(e, row, key, onDrop, true)
+          if (row && !busy(e)) start(e, row, key, onDrop)
         },
         onKeyDown: (e) => {
           if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
@@ -333,14 +398,14 @@ export function useReorder() {
           const box = r.box
           requestAnimationFrame(() => box.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"] .reorder-grip`)?.focus())
         },
-      },
+      } : undefined,
     }
   }
 }
 
 /** タスクの行を並べ替える bind。離したら範囲の新しい並びを task-order.yaml に書く */
 export function taskReorderOf(engine: SyncEngine, reorder: ReturnType<typeof useReorder>) {
-  return (range: string, key: string, fixed = false) =>
+  return (range: string | undefined, key: string, options?: BindOptions) =>
     reorder(
       range,
       key,
@@ -352,6 +417,6 @@ export function taskReorderOf(engine: SyncEngine, reorder: ReturnType<typeof use
           .then((wrote) => (wrote ? engine.push() : undefined))
           .catch((e) => console.error(e))
       },
-      fixed,
+      options,
     )
 }

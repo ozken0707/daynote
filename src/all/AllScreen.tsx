@@ -1,7 +1,7 @@
 // すべての画面(Figma「すべて画面 決定版」、決まりは仕様書「すべて画面」)。
 // 時期(essential / soon / someday)で分け、その中をエリアごとにまとめる。一番下に repeats。
 // 行・見出し・たたむ部品・2列の決まりは今日画面と同じものを使う。
-import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
@@ -11,6 +11,7 @@ import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { MovingItems, ReorderGrip, Row } from '../list/Rows'
 import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
+import { watchSlide } from '../list/slide'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
@@ -80,6 +81,7 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
   }
   const view = withPicked(input, picking.held)
   const reorder = useReorder()
+  useEffect(() => watchSlide(), [])
   /** エリアの中のタスク・親の下の子は、締切とやる日が同じ行(range)の中だけ長押しで並べ替えられる(今日画面と同じ並び) */
   const taskReorder = taskReorderOf(engine, reorder)
   /** repeats は今日画面と同じ repeat-order.yaml の並び。hobbies は区分をまたがない */
@@ -210,7 +212,8 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
     <Row
       key={r.key}
       row={r}
-      reorder={r.range ? taskReorder(r.range, r.key) : undefined}
+      reorder={taskReorder(r.range, r.key, { slide: r.pickable })}
+      onPickDay={(kind) => picking.start(r.id, kind)}
       onToggle={(el) => toggle(r, el)}
       onOpen={() => setDetailId(r.id)}
     />

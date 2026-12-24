@@ -287,7 +287,7 @@ function Subtasks({ engine, today, kids, parent, onGo }: SubtasksProps) {
                 kid={k}
                 engine={engine}
                 onGo={onGo}
-                reorder={movable ? taskReorder(`kids:${parent.id}`, `task:${k.id}`, k.status !== 'todo') : undefined}
+                reorder={movable ? taskReorder(`kids:${parent.id}`, `task:${k.id}`, { fixed: k.status !== 'todo' }) : undefined}
               />
             ))}
           </MovingItems>
