@@ -19,6 +19,7 @@ import {
   type Task,
   type Themes,
 } from './types'
+import { sortDates } from './progress'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 const TIME = /^\d{2}:\d{2}$/
@@ -104,6 +105,14 @@ class Reader {
     if (!Array.isArray(v)) this.fail(key, '並びではありません')
     return v.length ? v : undefined
   }
+  /** YYYY-MM-DD の並び。古い順にそろえ、同じ日は1つにする */
+  optDates(key: string): string[] | undefined {
+    const v = this.optList(key)
+    if (v === undefined) return undefined
+    const bad = v.find((d) => typeof d !== 'string' || !DATE.test(d))
+    if (bad !== undefined) this.fail(key, `YYYY-MM-DD の並びではありません(${String(bad)})`)
+    return sortDates(v as string[])
+  }
   extra(): Extra | undefined {
     const rest = Object.entries(this.f).filter(([k]) => !this.used.has(k))
     return rest.length ? Object.fromEntries(rest) : undefined
@@ -128,6 +137,8 @@ export function parseTask(text: string): Task {
     status: r.oneOf('status', STATUSES),
     priority: r.oneOf('priority', PRIORITIES),
     do: r.optDate('do'),
+    progress: r.optDates('progress'),
+    progressed: r.optDates('progressed'),
     due: r.optDate('due'),
     due_time: r.optTime('due_time'),
     area: r.optOneOf('area', AREAS),
@@ -152,6 +163,8 @@ export function serializeTask(t: Task): string {
         status: t.status,
         priority: t.priority,
         do: t.do,
+        progress: t.progress?.length ? t.progress : undefined,
+        progressed: t.progressed?.length ? t.progressed : undefined,
         due: t.due,
         due_time: t.due_time,
         area: t.area,

@@ -1,5 +1,5 @@
 // 手元とドライブの両方で変わっていたときに、どちらを残すか(仕様書・本人の答え 2026-12-17)。
-// - タスク・繰り返し・メモ: updated が後のほう
+// - タスク・繰り返し・メモ: updated が後のほう(タスクの進めた日 progressed は両方残す)
 // - 趣味の時間(繰り返しの完了): log を両方残す
 // - focus.md・themes.yaml・repeat-order.yaml・task-order.yaml: ファイル全体で後から直したほう
 // - 消したのと足した・直したのがぶつかったら、足した・直したほう
@@ -23,7 +23,7 @@ export function resolve(local: Doc, remoteText: string, remoteModified: string):
   const lt = local.text
   switch (local.kind) {
     case 'task':
-      return serializeTask(mergeTask(parseTask(lt), parseTask(remoteText)))
+      return serializeTask(mergeTask(parseTask(lt), parseTask(remoteText), local.base ? parseTask(local.base) : undefined))
     case 'repeat':
       return serializeRepeat(mergeRepeat(parseRepeat(lt), parseRepeat(remoteText)))
     case 'memo':

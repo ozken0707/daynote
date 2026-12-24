@@ -1,8 +1,9 @@
 // 2台がオフラインで直したときの合わせ方(仕様書「繰り返しの完了」「状態表示」)。
-// - タスク・繰り返しの定義・メモ: updated が後のほうを丸ごと残す
+// - タスク・繰り返しの定義・メモ: updated が後のほうを丸ごと残す。ただしタスクの進めた日(progressed)だけは両方残す
 // - 趣味の時間: log を両方残す。片方で取り消した分は、前に合わせた時点(base)と比べて消す
 import { parseDateTime } from './dates'
 import { serializeMemo, serializeRepeat, serializeRepeatDone, serializeTask } from './files'
+import { mergeDates } from './progress'
 import type { LogEntry, Memo, Repeat, RepeatDone, Task } from './types'
 
 function laterOf<T extends { updated: string }>(a: T, b: T, serialize: (x: T) => string): T {
@@ -13,9 +14,18 @@ function laterOf<T extends { updated: string }>(a: T, b: T, serialize: (x: T) =>
   return serialize(a) >= serialize(b) ? a : b
 }
 
-export function mergeTask(a: Task, b: Task): Task {
+/**
+ * base は前にドライブと合わせた時点のタスク(わからなければ省く)。
+ * progress はほかの項目と同じく後から直したほう、progressed は両方の日を残し、片方で外した日は base と比べて消す
+ */
+export function mergeTask(a: Task, b: Task, base?: Task): Task {
   if (a.id !== b.id) throw new Error(`違うタスクは合わせられません: ${a.id} / ${b.id}`)
-  return laterOf(a, b, serializeTask)
+  const main = laterOf(a, b, serializeTask)
+  const progressed = mergeDates(a.progressed, b.progressed, base?.progressed)
+  if (progressed.join() === (main.progressed ?? []).join()) return main
+  const merged: Task = { ...main, progressed }
+  if (!progressed.length) delete merged.progressed
+  return merged
 }
 
 export function mergeRepeat(a: Repeat, b: Repeat): Repeat {

@@ -33,7 +33,12 @@ export type Task = {
   title: string
   status: Status
   priority: Priority
+  /** やる日(終わらせる日)。1つだけ */
   do?: DateStr
+  /** 進める日(少しやる日)。古い順。過ぎた日も、次に書くまでは残っていることがある */
+  progress?: DateStr[]
+  /** 実際に進めた日の記録。古い順 */
+  progressed?: DateStr[]
   due?: DateStr
   due_time?: TimeStr
   area?: Area

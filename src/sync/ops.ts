@@ -1,6 +1,7 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
 import { emptyRepeatOrder, parseRepeatOrder, reorderSection, serializeRepeatOrder, type RepeatOrder } from '../model/repeatOrder'
-import { formatDateTime, makeId } from '../model/dates'
+import { formatDateTime, logicalDate, makeId } from '../model/dates'
+import { sortDates, tidyProgress } from '../model/progress'
 import { parseTaskOrder, reorderTasks, serializeTaskOrder, type TaskOrder } from '../model/taskOrder'
 import {
   emptyThemes,
@@ -52,10 +53,11 @@ export async function saveFocus(engine: SyncEngine, lines: FocusLine[]): Promise
   return true
 }
 
-const taskChange = (t: Task): Change => ({ key: `task:${t.id}`, kind: 'task', text: serializeTask(t) })
+/** タスクを書くときは必ずここを通す。過ぎた進める日と、やる日と同じ進める日はこのときに外す */
+const taskChange = (t: Task, now: Date): Change => ({ key: `task:${t.id}`, kind: 'task', text: serializeTask(tidyProgress(t, logicalDate(now))) })
 
 /** 追加シートで選べる項目(id・状態・日時はここで付ける) */
-export type NewTask = Pick<Task, 'title'> & Partial<Pick<Task, 'priority' | 'do' | 'due' | 'due_time' | 'area' | 'theme' | 'kind' | 'body'>>
+export type NewTask = Pick<Task, 'title'> & Partial<Pick<Task, 'priority' | 'do' | 'progress' | 'due' | 'due_time' | 'area' | 'theme' | 'kind' | 'body'>>
 
 /** 追加する。時期は選ばなければ soon。空の項目は書かない */
 /** id は先に決めておける(追加した行を落とす動きのため) */
@@ -68,6 +70,7 @@ export async function addTask(engine: SyncEngine, input: string | NewTask, now =
     status: 'todo',
     priority: f.priority ?? 'soon',
     do: f.do,
+    progress: f.progress,
     due: f.due,
     // 時刻は締切の日付があるときだけ
     due_time: f.due ? f.due_time || undefined : undefined,
@@ -80,7 +83,7 @@ export async function addTask(engine: SyncEngine, input: string | NewTask, now =
     body: f.body?.trim() ? f.body : '',
   }
   for (const k of Object.keys(task) as (keyof Task)[]) if (task[k] === undefined) delete task[k]
-  await engine.edit([taskChange(task)])
+  await engine.edit([taskChange(task, now)])
   return task
 }
 
@@ -254,7 +257,7 @@ export async function closeTask(engine: SyncEngine, id: string, status: 'done' |
   const parent = getTask(engine, id)
   if (parent.status !== 'todo') return
   const kids = tasksOf(engine).filter((t) => t.parent === id && t.status === 'todo')
-  await engine.edit([parent, ...kids].map((t) => taskChange({ ...t, status, closed: at, updated: at })))
+  await engine.edit([parent, ...kids].map((t) => taskChange({ ...t, status, closed: at, updated: at }, now)))
 }
 
 /** 取り消して tasks/ へ戻す。親と同時に閉じた子だけ戻す(子の時期は親にそろえる) */
@@ -268,9 +271,32 @@ export async function reopenTask(engine: SyncEngine, id: string, now = new Date(
       const reopened: Task = { ...t, status: 'todo', updated: at }
       if (t !== parent && !parent.parent) reopened.priority = parent.priority
       delete reopened.closed
-      return taskChange(reopened)
+      return taskChange(reopened, now)
     }),
   )
+}
+
+/** 左スライド・カーソルのボタンから、やる日だけを決める(undefined で外す)。進める日だった日は進める日から外れる。書いたら true */
+export function setTaskDo(engine: SyncEngine, id: string, date: DateStr | undefined, now = new Date()) {
+  return saveTask(engine, { ...getTask(engine, id), do: date }, now)
+}
+
+/** 進める日だけを決める(選んだ日の全部)。書いたら true */
+export function setTaskProgress(engine: SyncEngine, id: string, dates: DateStr[], now = new Date()) {
+  return saveTask(engine, { ...getTask(engine, id), progress: sortDates(dates) }, now)
+}
+
+/**
+ * その日の分を進めた・戻した。progressed に足す・外すだけで、progress(選んだ日)と本体の状態は変えない。
+ * 書いたら true
+ */
+export async function setProgressed(engine: SyncEngine, id: string, date: DateStr, on: boolean, now = new Date()): Promise<boolean> {
+  const t = getTask(engine, id)
+  const had = t.progressed ?? []
+  if (had.includes(date) === on) return false
+  const next: Task = { ...t, progressed: on ? sortDates([...had, date]) : had.filter((d) => d !== date), updated: formatDateTime(now) }
+  await engine.edit([taskChange(next, now)])
+  return true
 }
 
 /**
@@ -292,7 +318,10 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
   const before = getTask(engine, edited.id)
   // エリアが university・study でなければ kind は消す(今あるファイルの合わない kind も、save したときに消す)
   const next = withoutStrayKind(edited)
-  const changed = EDITABLE.some((k) => (before[k] ?? '') !== (next[k] ?? ''))
+  // 過ぎた進める日を外しただけの違いは、直したことにしない
+  const today = logicalDate(now)
+  const [was, will] = [tidyProgress(before, today), tidyProgress(next, today)]
+  const changed = EDITABLE.some((k) => String(was[k] ?? '') !== String(will[k] ?? ''))
   if (!changed) return false
   const at = formatDateTime(now)
   const saved: Task = { ...before, ...pickEditable(next), updated: at }
@@ -304,14 +333,14 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
     if (p?.text) Object.assign(saved, withParentPlace(saved, parseTask(p.text)))
     if (!kindAllowed(saved.area)) delete saved.kind
   }
-  const changes = [taskChange(saved)]
+  const changes = [taskChange(saved, now)]
   if (!saved.parent) {
     for (const kid of tasksOf(engine)) {
       if (kid.parent !== saved.id) continue
       let next = withParentPlace(kid, saved)
       if (kid.status === 'todo' && saved.priority !== before.priority && kid.priority !== saved.priority) next = { ...next, priority: saved.priority }
       if (next === kid) continue
-      changes.push(taskChange({ ...next, updated: at }))
+      changes.push(taskChange({ ...next, updated: at }, now))
     }
   }
   await engine.edit(changes)
@@ -342,14 +371,14 @@ export async function alignKids(engine: SyncEngine, now = new Date()): Promise<b
   const changes = all.flatMap((kid) => {
     const p = kid.parent ? byId.get(kid.parent) : undefined
     if (!p || samePlace(kid, p)) return []
-    return [taskChange({ ...withParentPlace(kid, p), updated: at })]
+    return [taskChange({ ...withParentPlace(kid, p), updated: at }, now)]
   })
   if (!changes.length) return false
   await engine.edit(changes)
   return true
 }
 
-const EDITABLE = ['title', 'priority', 'do', 'due', 'due_time', 'area', 'theme', 'kind', 'body'] as const
+const EDITABLE = ['title', 'priority', 'do', 'progress', 'due', 'due_time', 'area', 'theme', 'kind', 'body'] as const
 
 function pickEditable(t: Task): Partial<Task> {
   const out: Partial<Task> = {}
@@ -367,8 +396,8 @@ export async function addSubtask(
   title: string,
   now = new Date(),
   id = makeId(now),
-  /** 子タスクのシートで一緒に決めたもの(やる日・締切・時刻・種類)。↑ ですぐ作るときは空 */
-  fields: Pick<Task, 'do' | 'due' | 'due_time' | 'kind'> = {},
+  /** 子タスクのシートで一緒に決めたもの(やる日・進める日・締切・時刻・種類)。↑ ですぐ作るときは空 */
+  fields: Pick<Task, 'do' | 'progress' | 'due' | 'due_time' | 'kind'> = {},
 ) {
   if (parent.parent) throw new Error('子タスクには子を付けられません')
   const t = title.trim()
@@ -382,6 +411,7 @@ export async function addSubtask(
     area: parent.area,
     theme: parent.theme,
     do: fields.do,
+    progress: fields.progress,
     due: fields.due,
     due_time: fields.due ? fields.due_time : undefined,
     // kind はエリアが university・study のときだけ
@@ -392,7 +422,7 @@ export async function addSubtask(
     body: '',
   }
   for (const k of Object.keys(task) as (keyof Task)[]) if (task[k] === undefined) delete task[k]
-  await engine.edit([taskChange(task)])
+  await engine.edit([taskChange(task, now)])
   return task
 }
 
