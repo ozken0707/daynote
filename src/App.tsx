@@ -6,6 +6,7 @@ import AllScreen from './all/AllScreen'
 import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
+import { useBackup } from './app/backup'
 import { BusySpinner } from './app/BusySpinner'
 import { engine, loginAndSync, useStatus } from './app/sync'
 import { Loading } from './app/Loading'
@@ -39,6 +40,7 @@ function Shell() {
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
   const { band, loading, fixing, busy, needLogin, initDone } = useStatus()
+  useBackup()
   const opening = useOpening(loading, needLogin)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
