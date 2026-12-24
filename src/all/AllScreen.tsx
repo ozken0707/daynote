@@ -24,6 +24,7 @@ import {
   repeatOrderOf,
   repeatsOf,
   saveRepeatOrder,
+  setProgressed,
   restoreRepeat,
   setRepeatPaused,
   setTaskStatus,
@@ -119,6 +120,16 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
   const toggle = (row: TaskRow, el: HTMLElement) => {
     const place = findPlace(view, row.key)
     if (!place) return
+    // progress today と出ている行の四角は「今日の分は進めた」(今日画面と同じ)。本体は残るので、輪だけで波は出さない
+    if (!row.done && row.progress) {
+      const on = row.progress === 'todo'
+      if (on) {
+        const r = el.getBoundingClientRect()
+        glow('progress', r.left + r.width / 2, r.top + r.height / 2)
+      }
+      run(setProgressed(engine, row.id, today, on))
+      return
+    }
     if (row.done) {
       // 完了・やめたにしたものの四角を押すと未完了に戻す
       release(place.hold)

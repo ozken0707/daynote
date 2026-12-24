@@ -15,12 +15,12 @@ describe('設定の markdown(書ける形の例)', () => {
 })
 
 describe('方眼が光る色', () => {
-  it('check・section・day のどれも、アイコンと同じ青(--accent)の1色', async () => {
+  it('progress・check・section・day のどれも、アイコンと同じ青(--accent)の1色', async () => {
     const fsName = 'node:fs'
     const fs = (await import(/* @vite-ignore */ fsName)) as { readFileSync(p: URL, enc: 'utf8'): string }
     const src = fs.readFileSync(new URL('../today/motion.ts', import.meta.url), 'utf8')
     const pushes = src.split('\n').filter((l) => l.includes('fxs.push('))
-    expect(pushes).toHaveLength(3)
+    expect(pushes).toHaveLength(4)
     for (const l of pushes) expect(l).toContain("color: cssVar('--accent')")
     const tokens = fs.readFileSync(new URL('../styles/tokens.css', import.meta.url), 'utf8')
     expect(tokens).toContain('--accent: #2f5f9e;')

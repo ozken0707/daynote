@@ -1,6 +1,6 @@
 // 今日・すべてで使う行と見出し(Figma「今日画面 決定版」のタスク行・見出し)。
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
-import type { TaskRow } from '../today/sections'
+import type { RowDate, TaskRow } from '../today/sections'
 import { motionOK, MOVE_EASE, MOVE_MS } from '../today/motion'
 import { Icon } from '../ui/Icon'
 import { dropIn, takeDrop } from '../ui/motion'
@@ -62,11 +62,19 @@ export function Section({ title, rowsKey, children }: { title: string; rowsKey: 
 
 type RowProps = { row: TaskRow; everyday?: boolean; onToggle: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind }
 
-/** タスクの行(2行の形)。左の四角を押すと完了、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる */
+/** やる日・進める日の前の、小さく薄い do・progress */
+function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
+  const word = date.doAt === at ? 'do' : date.progressAt === at ? 'progress' : null
+  return word && <span className="row-date-do">{word}</span>
+}
+
+/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。reorder があれば長押し・grip で並べ替えられる */
 export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
+  // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
+  const progressed = !row.done && row.progress === 'done'
   return (
     <div
-      className={`row${row.done ? ' done' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}`}
+      className={`row${row.done ? ' done' : ''}${progressed ? ' progressed' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}`}
       data-key={row.key}
       data-child={row.child ? '' : undefined}
       {...reorder?.row}
@@ -74,12 +82,12 @@ export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
       {reorder?.grip && <ReorderGrip {...reorder.grip} />}
       <button
         className="check"
-        aria-pressed={row.done}
-        aria-label={row.title}
+        aria-pressed={row.done || progressed}
+        aria-label={!row.done && row.progress ? `${row.title}(今日の分)` : row.title}
         disabled={!row.checkable}
         onClick={(e) => onToggle(e.currentTarget)}
       >
-        <Icon name={everyday ? 'check' : 'check-task'} color="onink" className="mark" />
+        <Icon name={everyday ? 'check' : 'check-task'} color={progressed ? 'sub' : 'onink'} className="mark" />
       </button>
       <div className="row-text press" {...pressable(onOpen)}>
         <p className="row-title">
@@ -90,12 +98,12 @@ export function Row({ row, everyday, onToggle, onOpen, reorder }: RowProps) {
       {row.date && (
         <div className={`row-date${row.date.warn ? ' warn' : ''}`}>
           <p className="row-date-main">
-            {row.date.doAt === 'main' && <span className="row-date-do">do</span>}
+            <DateWord date={row.date} at="main" />
             {row.date.main}
           </p>
           {row.date.extra && (
             <p className="row-date-extra">
-              {row.date.doAt === 'extra' && <span className="row-date-do">do</span>}
+              <DateWord date={row.date} at="extra" />
               {row.date.extra}
             </p>
           )}

@@ -3,7 +3,7 @@ import { deadlineDate, isOverdue, logicalDate, parseDateTime } from '../model/da
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, dayWord, dueText, hours, markRanges, subLine, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, dayWord, dueText, hours, markRanges, nextDay, progressMark, subLine, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -46,18 +46,28 @@ function visible(t: Task, today: DateStr) {
   return !!t.closed && logicalDate(parseDateTime(t.closed)) === today
 }
 
+/** 締切が今日か過ぎている(進める日が今日でも、四角は完了のまま) */
+const urgent = (t: Task, now: Date) => deadlineDate(t) === logicalDate(now) || isOverdue(t, now)
+
+/** 四角が「今日の分は進めた」の意味になる行か。締切が今日か過ぎたもの・閉じたものは完了のまま */
+function allMark(t: Task, now: Date): ProgressMark | undefined {
+  const today = logicalDate(now)
+  return t.status === 'todo' && !urgent(t, now) ? progressMark(t, today, today) : undefined
+}
+
 /**
- * 行の右の2段。上=期限、下=やる日(前に小さく do)。下はいつもやる日。
+ * 行の右の2段。上=期限、下=やる日と進める日の早いほう(前に小さく do・progress)。
+ * 今日が進める日なら progress today(締切が今日か過ぎたものには出さず、その次の日付)。
  * 期限を過ぎた・今日までのときは上の期限を橙にするだけ(過ぎた日数は出さない)。
  * 今日・明日は日付の代わりに today・tomorrow と出し、時刻はそのあと(dueText)
  */
 export function allRowDate(t: Task, now: Date): RowDate | undefined {
   const today = logicalDate(now)
-  const doText = t.do ? dayWord(t.do, today) : undefined
+  const next = nextDay(t, today, allMark(t, now) === 'todo' ? today : undefined)
+  const lower = next ? { extra: dayWord(next.date, today), ...wordAt(next, 'extra') } : undefined
   const due = dueText(t, today)
-  if (!due) return doText ? { main: '\u00a0', extra: doText, doAt: 'extra', warn: false } : undefined
-  const isToday = deadlineDate(t) === today
-  return { main: due, extra: doText, doAt: doText ? 'extra' : undefined, warn: isToday || isOverdue(t, now) }
+  if (!due) return lower ? { main: '\u00a0', ...lower, warn: false } : undefined
+  return { main: due, ...lower, warn: urgent(t, now) }
 }
 
 function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subParts'>): TaskRow {
@@ -68,6 +78,7 @@ function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subParts'>): Task
     title: t.title,
     ...sub,
     done: t.status !== 'todo',
+    progress: allMark(t, now),
     checkable: true,
     date: allRowDate(t, now),
   }

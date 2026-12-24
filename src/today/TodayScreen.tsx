@@ -24,6 +24,7 @@ import {
   repeatDonesOf,
   repeatsOf,
   restoreRepeat,
+  setProgressed,
   setRepeatPaused,
   setTaskStatus,
   tasksOf,
@@ -143,15 +144,15 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
   const releaseAll = (v: TodayView, row: TaskRow) => placesOf(v, row).forEach((p) => release(`${v.date}:${p.section}`))
 
   /**
-   * 完了にしたときの光り方を決め、見出しの並びを止める。輪は押した行(el)から。
+   * 完了にした・進めたときの光り方を決め、見出しの並びを止める。輪は押した行(el)から。
    * 同じタスクの写しがあれば、両方の見出しの並びを止め(完了の形になってから、それぞれ一番下へ)、
    * どちらかの見出しが全部終わったら見出しの波。その日の最後の1件はタスクとして数える(写しを二重に数えない)
    */
-  const celebrate = (v: TodayView, row: TaskRow, el: HTMLElement) => {
+  const celebrate = (v: TodayView, row: TaskRow, el: HTMLElement, how: 'done' | 'progress' = 'done') => {
     const r = el.getBoundingClientRect()
     const x = r.left + r.width / 2
     const y = r.top + r.height / 2
-    glow(glowOf(v, row), x, y)
+    glow(glowOf(v, row, how), x, y)
     for (const p of placesOf(v, row)) hold(`${v.date}:${p.section}`, p.rows.map((o) => o.key))
   }
 
@@ -253,6 +254,16 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
 
   const toggle: Toggle = (row, el) => {
     if (!row.checkable) return
+    // 進める行の四角は「今日の分は進めた」。本体は完了にせず、もう一度押すと進める前に戻る
+    if (row.kind === 'task' && row.progress && !row.done) {
+      const on = row.progress === 'todo'
+      if (on) celebrate(view, row, el, 'progress')
+      else releaseAll(view, row)
+      setProgressed(engine, row.id, view.date, on)
+        .then(() => engine.push())
+        .catch((e) => console.error(e))
+      return
+    }
     const willDone = !row.done
     if (willDone) {
       celebrate(view, row, el)

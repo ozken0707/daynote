@@ -114,16 +114,18 @@ function farthest(x: number, y: number) {
   return Math.max(Math.hypot(x, y), Math.hypot(innerWidth - x, y), Math.hypot(x, innerHeight - y), Math.hypot(innerWidth - x, innerHeight - y))
 }
 
-export type Glow = 'check' | 'section' | 'day'
+export type Glow = 'progress' | 'check' | 'section' | 'day'
 
 /**
- * 完了したときだけ光らせる。
+ * 完了したときと進めたときだけ光らせる。濃さは 進めた < 完了 < 見出し全部 < 最後 の順。
+ * progress: 進める日の四角を押したときの、完了より薄く小さい輪(約0.64秒)
  * check: その場所から小さな輪(約0.8秒)/ section: 見出しを全部終えた波(約1.6秒)/ day: その日の最後の1件の波(約1.9秒)
  * 色はどれもアイコンと同じ青(--accent。dark は dark の青)の1色
  */
 export function glow(kind: Glow, x: number, y: number) {
   if (!motionOK() || !canvas) return
   const t0 = performance.now()
+  if (kind === 'progress') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.3, dur: 640, max: 84, width: 30, line: 1, t0 })
   if (kind === 'check') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.48, dur: 770, max: Math.min(160, innerWidth * 0.42), width: 44, line: 1.5, t0 })
   if (kind === 'section') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.5, dur: 1580, max: farthest(x, y), width: 150, line: 1, t0 })
   if (kind === 'day') fxs.push({ x, y, color: cssVar('--accent'), alpha: 0.6, dur: 1925, max: farthest(x, y), width: 180, line: 1, t0 })

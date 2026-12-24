@@ -168,7 +168,7 @@
   line-height: 13px;
   letter-spacing: 0.2px;
 }
-/* やる日の前の do(小さく薄く。締切の橙にも染めない) */
+/* やる日・進める日の前の do・progress(小さく薄く。締切の橙にも染めない) */
 .row-date-do {
   margin-right: 4px;
   font-family: var(--font-mono);
@@ -188,6 +188,18 @@
 }
 .row.done .row-date {
   color: var(--faint);
+}
+
+/* 今日の分を進めた行: 完了を反転させた形(塗らずに灰色の枠と灰色のチェック)。題名と日付だけ薄くし、四角は薄くしない。線は引かない */
+.row-text,
+.row-date {
+  transition: opacity 0.4s;
+}
+.row.progressed :is(.row-text, .row-date) {
+  opacity: 0.55;
+}
+.row.progressed .check .mark {
+  opacity: 1;
 }
 
 /* ---- タブ(スマホは下の帯) ---- */
