@@ -1,5 +1,5 @@
 // キー操作の一覧(設定の keys から。パソコンだけ)。themes・markdown と同じく設定の中で右から入り、‹ で戻る。
-// lists は一覧の画面(今日・すべて・メモ)で、sheets はシートの中で効くキー。行は themes のページに合わせる
+// lists は一覧の画面(今日・week・すべて・メモ)で、sheets はシートの中で効くキー。行は themes のページに合わせる
 import { KEY_GUIDE } from '../app/keys'
 import { Icon } from '../ui/Icon'
 

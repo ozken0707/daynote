@@ -6,10 +6,10 @@ import { KeysPane } from './KeysPane'
 describe('keys のページ', () => {
   const html = renderToStaticMarkup(<KeysPane onBack={() => {}} onClose={() => {}} />)
   const text = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()
-  it('lists の下に add・today・all・memo、sheets の下に save・close', () => {
+  it('lists の下に add・today・week・all・memo、sheets の下に save・close', () => {
     const lists = html.slice(html.indexOf('aria-label="lists"'), html.indexOf('aria-label="sheets"'))
     const sheets = html.slice(html.indexOf('aria-label="sheets"'))
-    expect(text(lists)).toContain('lists add ⌃N today ⌃T all ⌃A memo ⌃M')
+    expect(text(lists)).toContain('lists add ⌃N today ⌃T week ⌃W all ⌃A memo ⌃M')
     expect(text(sheets)).toContain('sheets save ⌘↩ close esc')
   })
   it('戻る・閉じるがあり、題は keys', () => {
@@ -18,7 +18,7 @@ describe('keys のページ', () => {
     expect(text(html)).toMatch(/^keys /)
   })
   it('行は themes のページと同じ形', () => {
-    expect(html.match(/class="tm-item"/g)).toHaveLength(6)
+    expect(html.match(/class="tm-item"/g)).toHaveLength(7)
     expect(html.match(/class="tm-area-head"/g)).toHaveLength(2)
   })
 })

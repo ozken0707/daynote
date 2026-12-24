@@ -28,6 +28,7 @@ import memo from '../assets/icons/memo.svg'
 import plus from '../assets/icons/plus.svg'
 import settings from '../assets/icons/settings.svg'
 import today from '../assets/icons/today.svg'
+import week from '../assets/icons/week.svg'
 import back from '../assets/icons/back.svg'
 import cloudOff from '../assets/icons/cloud-off.svg'
 import triangleAlert from '../assets/icons/triangle-alert.svg'
@@ -37,6 +38,8 @@ import refreshCw from '../assets/icons/refresh-cw.svg'
 // 書き出したときの大きさ(SVG の width/height)
 const ICONS = {
   today: { src: today, size: 20 },
+  // Lucide の rows-3
+  week: { src: week, size: 20 },
   all: { src: all, size: 20 },
   memo: { src: memo, size: 20 },
   settings: { src: settings, size: 18 },

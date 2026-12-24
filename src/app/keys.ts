@@ -1,5 +1,5 @@
 // パソコンのキー操作(仕様書の決まりは本人の依頼 2026-12-21)。
-// 一覧の画面: Control+N で追加シート、Control+T・A・M で今日・すべて・メモ(タブを押したときと同じ)。
+// 一覧の画面: Control+N で追加シート、Control+T・W・A・M で今日・week・すべて・メモ(タブを押したときと同じ)。
 // シート: ⌘(Ctrl)+Enter で save を押したのと同じ(必須の欄が欠けていれば赤い字)。
 // どれも日本語の変換中は反応しない。一覧のキーは、字を打てる所にカーソルがあるとき・シートが開いているとき・押しっぱなしの2回目以降も反応しない。
 import type { Tab } from '../list/tabOrder'
@@ -18,7 +18,7 @@ export type KeyLike = {
 
 export type ListKey = 'add' | Tab
 
-const LIST_KEYS: Record<string, ListKey> = { n: 'add', t: 'today', a: 'all', m: 'memo' }
+const LIST_KEYS: Record<string, ListKey> = { n: 'add', t: 'today', w: 'week', a: 'all', m: 'memo' }
 
 /** 押した字(日本語入力がオンでも、キーの場所 KeyN などから読む) */
 function letterOf(e: KeyLike) {
@@ -30,7 +30,7 @@ function letterOf(e: KeyLike) {
 export const composing = (e: KeyLike) => !!e.isComposing || e.keyCode === 229
 
 /**
- * 一覧の画面のキー。Control だけを押しながら N・T・A・M(⌘・option・shift が一緒なら反応しない)。
+ * 一覧の画面のキー。Control だけを押しながら N・T・W・A・M(⌘・option・shift が一緒なら反応しない)。
  * typing: 字を打てる所にカーソルがある(Mac の入力欄の中の Control+A などはそのまま)。sheetOpen: シートが開いている
  */
 export function listKey(e: KeyLike, ctx: { typing: boolean; sheetOpen: boolean }): ListKey | null {
@@ -71,6 +71,7 @@ export const KEY_GUIDE: { heading: string; keys: { keys: string; name: string }[
     keys: [
       { keys: '⌃N', name: 'add' },
       { keys: '⌃T', name: 'today' },
+      { keys: '⌃W', name: 'week' },
       { keys: '⌃A', name: 'all' },
       { keys: '⌃M', name: 'memo' },
     ],

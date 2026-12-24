@@ -1,4 +1,4 @@
-// 画面の外枠: 方眼・方眼が光る所・タブを持ち、今日・すべて・メモの画面を入れ替える。#sync で同期を確かめる仮の画面を開く。
+// 画面の外枠: 方眼・方眼が光る所・タブを持ち、今日・week・すべて・メモの画面を入れ替える。#sync で同期を確かめる仮の画面を開く。
 // 一番下の settings は、どの画面の上にも設定シート(半分)を開く。
 import { matches, SIDE } from './ui/media'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -18,6 +18,7 @@ import './list/list.css'
 import { attachFxCanvas, motionOK, setGridOffset } from './today/motion'
 import { captureGhost, slideTabs, type Ghost } from './app/tabSlide'
 import TodayScreen from './today/TodayScreen'
+import WeekScreen from './week/WeekScreen'
 import { isTypingTarget, listKey } from './app/keys'
 import { launchAddReady, takeAddParam } from './app/launch'
 // 安全域はほかの決まりより後に読む
@@ -94,7 +95,7 @@ function Shell() {
   }, [])
 
   // タブの切り替え: 方眼は止めたまま、中身だけが全幅ですべる。スマホは横、パソコンは縦。
-  // 向きはタブの並び(今日→すべて→メモ)。先のタブへは今の中身が左へ(パソコンは上へ)抜け、新しい中身が右(下)から入る
+  // 向きはタブの並び(今日→week→すべて→メモ)。先のタブへは今の中身が左へ(パソコンは上へ)抜け、新しい中身が右(下)から入る
   useLayoutEffect(() => {
     const from = prevTab.current
     prevTab.current = tab
@@ -125,7 +126,7 @@ function Shell() {
     }
   }
 
-  // パソコンのキー: Control+N で追加、Control+T・A・M でタブ(押したときと同じ)。
+  // パソコンのキー: Control+N で追加、Control+T・W・A・M でタブ(押したときと同じ)。
   // 字を打てる所・シートが開いている・表紙が出ている・変換中・押しっぱなしでは反応しない
   const keyState = useRef({ pick, ready: false })
   useLayoutEffect(() => {
@@ -166,6 +167,8 @@ function Shell() {
       <div className="page" ref={pageRef}>
         {tab === 'today' ? (
           <TodayScreen picked={picked} onPick={setPicked} addSeq={addSeq} />
+        ) : tab === 'week' ? (
+          <WeekScreen addSeq={addSeq} />
         ) : tab === 'all' ? (
           <AllScreen addSeq={addSeq} />
         ) : (

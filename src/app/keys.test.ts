@@ -1,4 +1,4 @@
-// パソコンのキー操作: 一覧の Control+N・T・A・M と、シートの ⌘(Ctrl)+Enter
+// パソコンのキー操作: 一覧の Control+N・T・W・A・M と、シートの ⌘(Ctrl)+Enter
 import { describe, expect, it } from 'vitest'
 import { isSaveKey, isTypingTarget, KEY_GUIDE, listKey, saveKeyPresses, type KeyLike } from './keys'
 
@@ -14,8 +14,14 @@ const key = (k: string, o: Partial<KeyLike> = {}): KeyLike => ({
 const free = { typing: false, sheetOpen: false }
 
 describe('一覧のキー', () => {
-  it('Control+N で追加、Control+T・A・M で今日・すべて・メモ', () => {
-    expect(['n', 't', 'a', 'm'].map((k) => listKey(key(k, { ctrlKey: true }), free))).toEqual(['add', 'today', 'all', 'memo'])
+  it('Control+N で追加、Control+T・W・A・M で今日・week・すべて・メモ', () => {
+    expect(['n', 't', 'w', 'a', 'm'].map((k) => listKey(key(k, { ctrlKey: true }), free))).toEqual(['add', 'today', 'week', 'all', 'memo'])
+  })
+  it('Control+W は、字を打っている間とシートが開いている間は反応しない。⌘+W も受けない', () => {
+    const w = key('w', { ctrlKey: true })
+    expect(listKey(w, { typing: true, sheetOpen: false })).toBeNull()
+    expect(listKey(w, { typing: false, sheetOpen: true })).toBeNull()
+    expect(listKey(key('w', { metaKey: true }), free)).toBeNull()
   })
   it('N だけ・⌘+N・Control+shift+N・Control+option+N では反応しない', () => {
     expect(listKey(key('n'), free)).toBeNull()
@@ -71,7 +77,7 @@ describe('字を打てる所', () => {
 
 it('設定の keys のページ: lists(一覧の画面)と sheets(シートの中)に分けて並べる', () => {
   expect(KEY_GUIDE.map((g) => [g.heading, g.keys.map((k) => `${k.keys} ${k.name}`)])).toEqual([
-    ['lists', ['⌃N add', '⌃T today', '⌃A all', '⌃M memo']],
+    ['lists', ['⌃N add', '⌃T today', '⌃W week', '⌃A all', '⌃M memo']],
     ['sheets', ['⌘↩ save', 'esc close']],
   ])
 })
