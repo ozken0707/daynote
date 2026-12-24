@@ -99,9 +99,10 @@
 .row-acts {
   position: absolute;
   left: calc(100% + 20px);
-  /* 高さは行(上下 4px の余白をふくむ)より上下 2px ずつ小さく */
-  top: -2px;
-  bottom: -2px;
+  /* 高さは2行目や折り返しの有無によらず 32px。行の上下の真ん中に置く */
+  top: 50%;
+  height: 32px;
+  margin-top: -16px;
   display: flex;
   gap: 6px;
   visibility: hidden;
@@ -515,8 +516,6 @@
   .row-acts {
     left: auto;
     right: 0;
-    top: 50%;
-    bottom: auto;
     height: 28px;
     margin-top: -14px;
     padding-left: 8px;
