@@ -166,11 +166,18 @@ export function runBackup(deps: BackupDeps, options: { force?: boolean } = {}): 
       if (!count) return { kind: 'skipped', why: 'empty', record }
 
       const fewer = suddenDrop(count, record.counts.length ? record.counts : [(await loadPrev(names)).length])
-      if (fewer && names.includes(name) && suddenDrop(count, [(await loadPrev(names)).length])) {
-        // 急に減った日に同じ日の zip を書き直すと、減る前の中身が消えるので、先に別名で残す
-        await writeCopy(folder, name, freeBeforeName(now, names))
+      // これから書き直す同じ日の zip のほうが急に多ければ、減る前の中身が消えるので、先に別名で残す。
+      // 書き直したあとは今と同じ件数になるので、何度 save now を押しても増えない
+      const sameDay = names.includes(name) ? await readBytes(folder, name).then(readZip).catch(() => []) : []
+      const copy = suddenDrop(count, [sameDay.length]) ? freeBeforeName(now, names) : null
+      if (copy) await writeCopy(folder, name, copy)
+      try {
+        await writeBackup(folder, name, snap.files, now)
+      } catch (e) {
+        // 元の zip が無事なら別名は要らない(失敗したまま押すたびに増やさない)
+        if (copy && (await sameBytes(folder, name, copy))) await folder.removeEntry(copy).catch(() => undefined)
+        throw e
       }
-      await writeBackup(folder, name, snap.files, now)
 
       const after = await listNames(folder)
       const old = fewer ? [] : removable(after, today)
@@ -196,6 +203,15 @@ export function runBackup(deps: BackupDeps, options: { force?: boolean } = {}): 
       return { kind: 'failed', record: failed }
     }
   })
+}
+
+async function sameBytes(folder: BackupFolder, a: string, b: string): Promise<boolean> {
+  try {
+    const [x, y] = [await readBytes(folder, a), await readBytes(folder, b)]
+    return x.length === y.length && x.every((v, i) => v === y[i])
+  } catch {
+    return false
+  }
 }
 
 async function writeCopy(folder: BackupFolder, from: string, to: string) {

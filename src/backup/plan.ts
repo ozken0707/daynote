@@ -85,12 +85,12 @@ export function shouldTell(r: { failure: BackupFailure | null; failedDays: reado
   return r.failure.reason === 'permission' || r.failedDays.length >= TELL_AFTER_DAYS
 }
 
-export type BackupBand = { kind: 'backup'; pending: 0; reason: BackupFailure['reason']; message: string }
-export const bandFor = (f: BackupFailure): BackupBand => ({ kind: 'backup', pending: 0, reason: f.reason, message: f.message })
+export type BackupBand = { kind: 'backup'; pending: 0; reason: BackupFailure['reason']; message: string; /** 続けて保存できなかった日数 */ days: number }
+export const bandFor = (f: BackupFailure, days: number): BackupBand => ({ kind: 'backup', pending: 0, reason: f.reason, message: f.message, days })
 
 export function bandText(b: BackupBand): string {
   if (b.reason === 'permission') return 'Chrome の許可が切れて、バックアップが止まっています'
-  return `${TELL_AFTER_DAYS}日続けてバックアップできていません。${b.message}`
+  return `${b.days}日続けてバックアップできていません。${b.message}`
 }
 /** 直すボタンの語 */
 export const fixWord = (reason: BackupFailure['reason']) => ({ permission: 'allow', notFound: 'choose', other: 'retry' })[reason]

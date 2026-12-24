@@ -174,7 +174,7 @@ export function createBackupControl(env: Env) {
 export type BackupControl = ReturnType<typeof createBackupControl>
 
 export function backupBandOf(s: BackupState): BackupBand | null {
-  return s.tried && s.record?.failure && shouldTell(s.record) ? bandFor(s.record.failure) : null
+  return s.tried && s.record?.failure && shouldTell(s.record) ? bandFor(s.record.failure, s.record.failedDays.length) : null
 }
 
 /** 上に出す帯。ほかの帯(電波なし・保存できない・ログイン)が出るときは、そちらだけ */

@@ -285,6 +285,72 @@ describe('急に減った日', () => {
     expect(Object.keys(await contents(d.folder, 'daynote-2026-12-24-before-2114.zip'))).toHaveLength(50)
     expect(d.folder.names().filter((n) => n.includes('before'))).toHaveLength(1)
   })
+  const befores = (d: { folder: FakeFolder }) => d.folder.names().filter((n) => n.includes('before'))
+  it('before は、書き直す同じ日の zip が今より1割以上かつ10件以上多いときだけ作る', async () => {
+    // 9件だけ・1割に届かない・前の日の zip のほうが多いだけ、では作らない
+    for (const [n, lost] of [[50, 9], [120, 11]]) {
+      const d = await many(n)
+      await runBackup(d.deps)
+      await lose(d.drive, lost)
+      await d.e.sync()
+      await runBackup(d.deps, { force: true })
+      expect(befores(d)).toEqual([])
+    }
+    const d = await many(50)
+    await runBackup(d.deps)
+    await lose(d.drive, 40)
+    d.to('2026-12-25T12:00:00')
+    await d.e.sync()
+    for (let i = 0; i < 3; i++) expect(await runBackup(d.deps, { force: true })).toMatchObject({ record: { last: { fewer: 40 } } })
+    expect(befores(d)).toEqual([])
+    // 過去の件数の記録が無くても、同じ日の zip そのものとくらべて残す
+    const e = await many(50)
+    await runBackup(e.deps)
+    e.records.record = { ...newRecord(e.folder), counts: [10] }
+    await lose(e.drive, 40)
+    await e.e.sync()
+    await runBackup(e.deps, { force: true })
+    expect(befores(e)).toHaveLength(1)
+  })
+  it('書き直しに失敗したまま何度押しても、before は増えない', async () => {
+    const d = await many(50)
+    await runBackup(d.deps)
+    await lose(d.drive, 40)
+    await d.e.sync()
+    // before は書けて、そのあとの書き直しだけが失敗する
+    for (let i = 0; i < 3; i++) {
+      d.to(`2026-12-24T21:1${i}:00`)
+      d.folder.failWrite = { from: d.folder.writes.length + 2, error: new DOMException('full', 'QuotaExceededError') }
+      expect((await runBackup(d.deps, { force: true })).kind).toBe('failed')
+      expect(befores(d)).toEqual([])
+    }
+    d.folder.failWrite = null
+    await runBackup(d.deps, { force: true })
+    expect(befores(d)).toHaveLength(1)
+    expect(Object.keys(await contents(d.folder, befores(d)[0]))).toHaveLength(50)
+  })
+  it('件数の守りの間は before を30日で消さず、外れたら30日たった分を消す。個数にも数えない', async () => {
+    const d = await many(50)
+    await runBackup(d.deps)
+    await lose(d.drive, 40)
+    d.to('2026-12-24T21:14:00')
+    await d.e.sync()
+    // 毎日の zip は30個(10月の29個と今日)。before は足さない
+    expect(await runBackup(d.deps, { force: true })).toMatchObject({ record: { last: { zips: 30, fewer: 40 } } })
+    const [old] = befores(d)
+    expect(old).toBe('daynote-2026-12-24-before-2114.zip')
+    d.to('2027-02-10T12:00:00')
+    await d.e.sync()
+    expect(await runBackup(d.deps)).toMatchObject({ record: { last: { zips: 31, fewer: 40 } } })
+    expect(befores(d)).toEqual([old])
+    // 守りが外れた(減ったままの保存が続き、多かった回が過去30回から出た)
+    d.folder.files.set('daynote-2027-02-01-before-0900.zip', new Uint8Array())
+    d.records.record = { ...d.records.record!, counts: Array(30).fill(10) }
+    d.to('2027-02-11T12:00:00')
+    await d.e.sync()
+    expect(await runBackup(d.deps)).toMatchObject({ record: { last: { zips: 30, fewer: 0 } } })
+    expect(befores(d)).toEqual(['daynote-2027-02-01-before-0900.zip'])
+  })
   it('止めて選び直して記録が無くなっていても、前の zip とくらべる', async () => {
     const d = await many(50)
     await runBackup(d.deps)

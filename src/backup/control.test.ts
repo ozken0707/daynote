@@ -5,6 +5,7 @@ import { addTask } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
 import { backupBandOf, createBackupControl, frontBand } from './control'
 import { FakeFolder, FakeStore, fakeLock } from './fakeFolder'
+import { bandText } from './plan'
 import { newRecord } from './run'
 import { notSyncedText, savedAt, savedDay, savedNotes } from './text'
 
@@ -183,6 +184,17 @@ it('前の日に失敗していても、開いてすぐには帯を出さない(
   const record = { ...newRecord(new FakeFolder()), failure: { reason: 'permission' as const, message: '' }, failedDays: ['2026-12-23'] }
   expect(backupBandOf({ account: 'a', record, saving: false, tried: false })).toBeNull()
   expect(backupBandOf({ account: 'a', record, saving: false, tried: true })).not.toBeNull()
+})
+
+it('帯は3日目から出て、4日目からは続いた日数になる', () => {
+  const text = (n: number) => {
+    const failedDays = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24'].slice(0, n)
+    const record = { ...newRecord(new FakeFolder()), failure: { reason: 'other' as const, message: 'Mac の空き容量が足りません' }, failedDays }
+    const b = backupBandOf({ account: 'a', record, saving: false, tried: true })
+    return b && bandText(b)
+  }
+  expect([1, 2].map(text)).toEqual([null, null])
+  expect([3, 4, 5].map(text)).toEqual([3, 4, 5].map((n) => `${n}日続けてバックアップできていません。Mac の空き容量が足りません`))
 })
 
 it('ほかの帯が出るときは、そちらだけを出す', () => {

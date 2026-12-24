@@ -77,8 +77,9 @@ describe('帯', () => {
     expect(shouldTell(null)).toBe(false)
   })
   it('文とボタン', () => {
-    expect(bandText(bandFor({ reason: 'permission', message: 'x' }))).toBe('Chrome の許可が切れて、バックアップが止まっています')
-    expect(bandText(bandFor(lost))).toBe('3日続けてバックアップできていません。フォルダが見つかりません')
+    expect(bandText(bandFor({ reason: 'permission', message: 'x' }, 5))).toBe('Chrome の許可が切れて、バックアップが止まっています')
+    expect(bandText(bandFor(lost, 3))).toBe('3日続けてバックアップできていません。フォルダが見つかりません')
+    expect(bandText(bandFor(lost, 5))).toBe('5日続けてバックアップできていません。フォルダが見つかりません')
     expect((['permission', 'notFound', 'other'] as const).map(fixWord)).toEqual(['allow', 'choose', 'retry'])
   })
 })
