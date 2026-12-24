@@ -1,14 +1,13 @@
 // 行から日を選ぶ流れ: シートを開く → 決める → シートが下りてから書く → 日付だけ先に変え、約0.9秒あとに並び直す。
 // 待つ間は前の日(do・progress)で並べ、右の日付と四角の意味だけ新しくする(並べ方は sections.ts・build.ts の withPicked)。
 import { useCallback, useRef, useState } from 'react'
-import type { DateStr, Task } from '../model/types'
+import type { Task } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { setTaskDo, setTaskProgress, tasksOf } from '../sync/ops'
 import { PICK_SETTLE_MS, SHEET_CLOSE_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
+import type { DayKind, DayPick } from './days'
 
-export type DayKind = 'do' | 'progress'
-export type DayPick = { id: string; kind: 'do'; date?: DateStr } | { id: string; kind: 'progress'; dates: DateStr[] }
 /** 並びを止めているタスクの、決める前の日 */
 export type Held = ReadonlyMap<string, Pick<Task, 'do' | 'progress'>>
 
@@ -16,6 +15,8 @@ export function useDayPick(engine: SyncEngine) {
   const [open, setOpen] = useState<{ id: string; kind: DayKind } | null>(null)
   const [held, setHeld] = useState<Held>(new Map())
   const heldRef = useRef<Held>(held)
+  /** 開いているか(描き直す前に続けて届いた save も見分けるため、state とは別に持つ) */
+  const live = useRef(false)
   const timers = useRef(new Map<string, number>())
 
   const put = (next: Held) => {
@@ -32,8 +33,14 @@ export function useDayPick(engine: SyncEngine) {
     put(next)
   }
 
-  const start = useCallback((id: string, kind: DayKind) => setOpen({ id, kind }), [])
-  const close = useCallback(() => setOpen(null), [])
+  const start = useCallback((id: string, kind: DayKind) => {
+    live.current = true
+    setOpen({ id, kind })
+  }, [])
+  const close = useCallback(() => {
+    live.current = false
+    setOpen(null)
+  }, [])
 
   const write = async (p: DayPick, onSettle?: (next: Held) => void) => {
     const before = tasksOf(engine).find((t) => t.id === p.id)
@@ -54,7 +61,9 @@ export function useDayPick(engine: SyncEngine) {
   }
   /** onSettle: 並び直す直前。next は止めるのをやめたあとの held(外れる行を薄くし、移る行を落とすため) */
   const decide = (p: DayPick, onSettle?: (next: Held) => void) => {
-    setOpen(null)
+    // 閉じている途中にもう一度 save を押しても、決め直さない
+    if (!live.current) return
+    close()
     window.setTimeout(() => write(p, onSettle).catch((e) => console.error(e)), motionOK() ? SHEET_CLOSE_MS : 0)
   }
 

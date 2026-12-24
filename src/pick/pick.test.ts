@@ -3,7 +3,12 @@ import { describe, expect, it } from 'vitest'
 import { datesText } from '../add/text'
 import { buildAll, rowsOfGroup, withPicked as withPickedAll, type AllView } from '../all/build'
 import type { Task } from '../model/types'
+import { SyncEngine } from '../sync/engine'
+import { FakeDrive } from '../sync/fakeRemote'
+import { addTask, setTaskDo, tasksOf } from '../sync/ops'
+import { MemoryStore } from '../sync/store'
 import { buildDay, movedRows, withPicked, type TodayView } from '../today/sections'
+import { pickedDays, pickOf, pressDay } from './days'
 
 const NOW = new Date('2026-12-15T12:00:00+09:00') // tue
 const TODAY = '2026-12-15'
@@ -54,4 +59,38 @@ it('すべて画面: 並びは前のまま、日付と四角の意味だけ新�
   const v = withPickedAll(inp, new Map([[b.id, { do: undefined, progress: undefined }]]))
   expect(rows(v).map((r) => r.title)).toEqual(['a', 'b'])
   expect(rows(v)[1]).toMatchObject({ progress: 'todo', date: { extra: 'today', progressAt: 'extra' } })
+})
+
+describe('シートの中で日を押す', () => {
+  it('do は1日だけ: 別の日で選び直し、選んである日で外れる', () => {
+    expect(pickedDays(task({ do: '2026-12-13' }), 'do', TODAY)).toEqual(['2026-12-13'])
+    expect(pickedDays(task({}), 'do', TODAY)).toEqual([])
+    expect(pressDay('do', [], '2026-12-16')).toEqual(['2026-12-16'])
+    expect(pressDay('do', ['2026-12-16'], '2026-12-18')).toEqual(['2026-12-18'])
+    expect(pressDay('do', ['2026-12-18'], '2026-12-18')).toEqual([])
+  })
+  it('progress は何日でも。開いたときは残っている進める日', () => {
+    expect(pickedDays(task({ do: '2026-12-16', progress: ['2026-12-14', '2026-12-18'] }), 'progress', TODAY)).toEqual(['2026-12-18'])
+    expect(pressDay('progress', ['2026-12-18'], '2026-12-17')).toEqual(['2026-12-17', '2026-12-18'])
+    expect(pressDay('progress', ['2026-12-17', '2026-12-18'], '2026-12-18')).toEqual(['2026-12-17'])
+  })
+  it('save で決まる形: do で何も選んでいなければ日なし', () => {
+    expect(pickOf('a', 'do', ['2026-12-16'])).toEqual({ id: 'a', kind: 'do', date: '2026-12-16' })
+    expect(pickOf('a', 'do', [])).toEqual({ id: 'a', kind: 'do', date: undefined })
+    expect(pickOf('a', 'progress', [])).toEqual({ id: 'a', kind: 'progress', dates: [] })
+  })
+})
+
+it('do の save: 進める日を選べばそこから外れ、変えていなければ書かず、外せばやる日が無くなる', async () => {
+  const e = new SyncEngine(new MemoryStore(), new FakeDrive(), { now: () => NOW })
+  await e.init()
+  await e.sync()
+  const a = await addTask(e, { title: 'a', do: '2026-12-16', progress: ['2026-12-18', '2026-12-19'] }, NOW)
+  const get = () => tasksOf(e).find((t) => t.id === a.id)!
+  expect(await setTaskDo(e, a.id, '2026-12-16', NOW)).toBe(false)
+  expect(await setTaskDo(e, a.id, '2026-12-18', NOW)).toBe(true)
+  expect(get()).toMatchObject({ do: '2026-12-18', progress: ['2026-12-19'] })
+  expect(await setTaskDo(e, a.id, undefined, NOW)).toBe(true)
+  expect(get().do).toBeUndefined()
+  expect(get().progress).toEqual(['2026-12-19'])
 })

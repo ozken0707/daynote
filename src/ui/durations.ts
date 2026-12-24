@@ -22,8 +22,6 @@ export const FADE_OUT_MS = 200
 
 /** 行を左へスライドして離したとき、開いた形・元の形へ動く時間 */
 export const SLIDE_MS = 260
-/** 日を選ぶシートの do: 押した日の塗りが見えてから閉じるまで */
-export const PICK_CLOSE_MS = 220
 /** 日を決めて行の日付が変わってから、並び直すまで(仕様書「進める日」の約0.9秒) */
 export const PICK_SETTLE_MS = 900
 
