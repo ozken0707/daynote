@@ -9,6 +9,8 @@ export class FakeDrive implements Remote {
   private seq = 0
   private clock = Date.parse('2026-12-17T00:00:00Z')
   reads = 0
+  /** 書く・作る・動かす・消すを呼ばれた回数(バックアップの保存は 0 のまま) */
+  writes = 0
   expired = false
   offline = false
   /** 書き込みがあと何回できるか(途中で電波が切れたときを試す) */
@@ -23,6 +25,7 @@ export class FakeDrive implements Remote {
     if (this.expired) throw new TokenExpiredError()
   }
   private guardWrite() {
+    this.writes++
     this.guard()
     if (this.writesLeft <= 0) throw new Error('Failed to fetch')
     this.writesLeft--
@@ -41,6 +44,7 @@ export class FakeDrive implements Remote {
     return [...this.items.values()].filter((i) => i.folder && i.parent === 'root' && i.name === name && !i.trashed).map((i) => this.out(i))
   }
   async createFolder(name: string, parentId: string) {
+    this.writes++
     this.guard()
     return this.out(this.add(name, parentId, true))
   }
@@ -67,6 +71,7 @@ export class FakeDrive implements Remote {
     return this.out(i)
   }
   async trash(fileId: string) {
+    this.writes++
     this.guard()
     this.items.get(fileId)!.trashed = true
   }

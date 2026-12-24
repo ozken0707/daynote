@@ -13,7 +13,6 @@ import { resolve } from './resolve'
 import { replaceThemeLine } from './themeLine'
 import type { DocStore } from './store'
 
-const ROOT_NAME = 'daynote'
 const TOP_FOLDERS = ['tasks', 'done', 'repeats', 'memos', 'inbox']
 
 /** ファイル全体で後から直したほうを残すファイル(置き換わったら帯で知らせる) */
@@ -47,12 +46,38 @@ export function classifyError(e: unknown): SyncFailure {
 export type SyncState = {
   syncing: boolean
   lastSync?: string
+  /** 開いてから最後に、ドライブの一覧を取って手元と合わせ終えた時刻(ISO) */
+  pulledAt?: string
   lastError?: string
   failure?: SyncFailure
   /** ドライブのフォルダが2つ以上見つかって止まった */
   rootConflict?: RemoteFile[]
   unreadable: Unreadable[]
 }
+
+/** バックアップに入れる1件 */
+export type SnapshotFile = {
+  key: string
+  kind: DocKind
+  /** ドライブの daynote/ からのパス */
+  path: string
+  text: string
+  /** ドライブの中身と同じときの印(ファイルの id と更新日時)。送っていない変更には付かない */
+  mark?: string
+  modifiedTime?: string
+}
+export type Snapshot = { files: SnapshotFile[]; unreadable: Unreadable[] }
+
+/** まだドライブと合わせ終えていないので、写しを取れない */
+export class NotSyncedError extends Error {
+  constructor() {
+    super('ドライブと合わせ終えていません')
+    this.name = 'NotSyncedError'
+  }
+}
+
+const markOf = (f: { id: string; modifiedTime: string }) => `${f.id} ${f.modifiedTime}`
+const DONE_MONTH = /^\d{4}-\d{2}$/
 
 export type Change = { key: string; kind: DocKind; text: string | null }
 
@@ -76,6 +101,8 @@ export type ThemeRename = {
 type Options = {
   now?: () => Date
   log?: (msg: string) => void
+  /** マイドライブ直下のフォルダの名前(試し用に変えられる。src/app/place.ts) */
+  rootName?: string
 }
 
 export class SyncEngine {
@@ -91,12 +118,14 @@ export class SyncEngine {
   private log: (msg: string) => void
   private store: DocStore
   private remote: Remote
+  private rootName: string
 
   constructor(store: DocStore, remote: Remote, opts: Options = {}) {
     this.store = store
     this.remote = remote
     this.now = opts.now ?? (() => new Date())
     this.log = opts.log ?? (() => {})
+    this.rootName = opts.rootName ?? 'daynote'
   }
 
   // ---- 読む側 ----
@@ -293,6 +322,99 @@ export class SyncEngine {
     return this.serial(() => this.pushInner())
   }
 
+  /**
+   * バックアップ用に、全部のファイルの中身を集める(読むだけ。ドライブにも手元の写し・目次・状態にも書かない)。
+   * 今月と先月の done/ とそのほかは、送っていない変更も含めて手元で見えているまま。それより古い done/ の月は
+   * ドライブから一覧だけ取り、手元にも known(前の zip の中身。印 → 中身)にも同じものが無いときだけ中身を読む。
+   * 同期の途中の中身を拾わないよう、同期と同じ順番待ちに入れる
+   */
+  snapshot(known: () => Promise<Map<string, string>> = async () => new Map()): Promise<Snapshot> {
+    const run = this.queue.then(() => this.readAll(known))
+    this.queue = run.catch(() => {})
+    return run
+  }
+
+  /** 開いてからドライブと合わせ終えていて、最後の同期も失敗していない */
+  isSynced(): boolean {
+    return !!this.state.pulledAt && !this.state.failure && !!this.folders.done
+  }
+
+  private async readAll(known: () => Promise<Map<string, string>>): Promise<Snapshot> {
+    if (!this.isSynced()) throw new NotSyncedError()
+    const loaded = new Set(doneMonthsToLoad(this.now()))
+    const isOld = (month: string) => DONE_MONTH.test(month) && !loaded.has(month)
+    const months = (await this.remote.list(this.folders.done)).filter((m) => m.folder && isOld(m.name))
+    const lists = await mapPool(months, READ_AT_ONCE, (m) => this.remote.list(m.id))
+
+    // 古い月のファイル。同じものが2つあれば、後から直されたほう
+    type Old = { kind: DocKind; path: string; file: RemoteFile }
+    const old = new Map<string, Old>()
+    months.forEach((m, i) => {
+      for (const file of lists[i]) {
+        const path = `done/${m.name}/${file.name}`
+        const k = file.folder ? null : keyFromPath(path)
+        if (!k) continue
+        const other = old.get(k.key)
+        if (!other || other.file.modifiedTime < file.modifiedTime) old.set(k.key, { kind: k.kind, path, file })
+      }
+    })
+
+    // 手元にも前の zip にも同じものが無い分だけ読む
+    const texts = new Map<string, { text: string } | { error: string }>()
+    let missing: [string, Old][] = []
+    for (const [key, o] of old) {
+      const local = this.docs.get(key)
+      if (local?.text && !local.dirty && local.remote && markOf({ id: local.remote.fileId, modifiedTime: local.remote.modifiedTime }) === markOf(o.file)) texts.set(key, { text: local.text })
+      else missing.push([key, o])
+    }
+    if (missing.length) {
+      const before = await known()
+      missing = missing.filter(([key, o]) => {
+        const text = before.get(markOf(o.file))
+        if (text !== undefined) texts.set(key, { text })
+        return text === undefined
+      })
+      const got = await mapPool(missing, READ_AT_ONCE, ([, o]) => this.readOne(o.file.id, o.kind))
+      missing.forEach(([key], i) => texts.set(key, got[i]))
+    }
+
+    // ここから終わりまで待ちを挟まない(待っている間に画面で直した分も、今の手元として入れる)
+    const files: SnapshotFile[] = []
+    const unreadable = [...this.state.unreadable]
+    const broken = new Set(unreadable.map((u) => u.path))
+    for (const d of this.docs.values()) {
+      if (d.dirty) {
+        old.delete(d.key) // 送っていない変更は手元が正(消したものは入れない)
+        if (d.text !== null) files.push({ key: d.key, kind: d.kind, path: pathFor(d.kind, d.text), text: d.text })
+        continue
+      }
+      if (d.text === null || !d.remote) continue
+      const month = /^done\/([^/]+)\//.exec(d.remote.path)?.[1]
+      if (month && isOld(month)) continue // 古い月は、ドライブの一覧にあるものだけ
+      old.delete(d.key)
+      if (broken.has(d.remote.path)) continue
+      files.push({ key: d.key, kind: d.kind, path: d.remote.path, text: d.text, mark: markOf({ id: d.remote.fileId, modifiedTime: d.remote.modifiedTime }), modifiedTime: d.remote.modifiedTime })
+    }
+    for (const [key, o] of old) {
+      const r = texts.get(key)!
+      if ('error' in r) unreadable.push({ path: o.path, error: r.error })
+      else files.push({ key, kind: o.kind, path: o.path, text: r.text, mark: markOf(o.file), modifiedTime: o.file.modifiedTime })
+    }
+    return { files, unreadable }
+  }
+
+  /** 中身を読む。決まりと違う形なら、投げずに理由を返す */
+  private async readOne(id: string, kind: DocKind): Promise<{ text: string } | { error: string }> {
+    const text = await this.remote.read(id)
+    try {
+      check(kind, text)
+      return { text }
+    } catch (e) {
+      if (e instanceof ParseError) return { error: e.message }
+      throw e
+    }
+  }
+
   private serial(fn: () => Promise<void>): Promise<void> {
     const run = this.queue.then(async () => {
       this.state = { ...this.state, syncing: true, lastError: undefined }
@@ -327,13 +449,13 @@ export class SyncEngine {
    */
   private async pull() {
     // 1) daynote フォルダ
-    const roots = await this.remote.findRootFolders(ROOT_NAME)
+    const roots = await this.remote.findRootFolders(this.rootName)
     if (roots.length > 1) {
       this.state = { ...this.state, rootConflict: roots }
-      throw new Error(`${ROOT_NAME} フォルダが ${roots.length} つ見つかりました`)
+      throw new Error(`${this.rootName} フォルダが ${roots.length} つ見つかりました`)
     }
-    const root = roots[0] ?? (await this.remote.createFolder(ROOT_NAME, 'root'))
-    if (!roots[0]) this.log(`${ROOT_NAME} フォルダを作りました`)
+    const root = roots[0] ?? (await this.remote.createFolder(this.rootName, 'root'))
+    if (!roots[0]) this.log(`${this.rootName} フォルダを作りました`)
     this.state = { ...this.state, rootConflict: undefined }
     const folders: Record<string, string> = { '': root.id }
 
@@ -390,20 +512,9 @@ export class SyncEngine {
       }
       plans.push({ key, kind, main, extra, same })
     }
-    const readOne = async (id: string, kind: DocKind): Promise<Read> => {
-      try {
-        const text = await this.remote.read(id)
-        check(kind, text)
-        return { text }
-      } catch (e) {
-        if (e instanceof TokenExpiredError) throw e
-        if (!(e instanceof ParseError)) throw e
-        return { error: e.message }
-      }
-    }
     const jobs = plans.flatMap((p) => [p.main, ...p.extra].map((f) => ({ id: f.file.id, kind: p.kind })))
     const got = new Map<string, Read>()
-    const results = await mapPool(jobs, READ_AT_ONCE, (j) => readOne(j.id, j.kind))
+    const results = await mapPool(jobs, READ_AT_ONCE, (j) => this.readOne(j.id, j.kind))
     jobs.forEach((j, i) => got.set(j.id, results[i]))
 
     // 3) まとめて入れる(ここから終わりまで待ちを挟まない。読み込み中に画面で直した分は、今の手元として合わせる)
@@ -498,6 +609,7 @@ export class SyncEngine {
         this.log(`重複をゴミ箱へ送れませんでした: ${x.path}`)
       }
     }
+    this.state = { ...this.state, pulledAt: this.now().toISOString() }
     this.log(`一覧を取りました: ${files.length} 件、読んだのは ${reads} 件`)
     this.emit()
   }

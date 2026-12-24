@@ -3,6 +3,7 @@ import { useEffect, useReducer, useState } from 'react'
 import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
 import { driveRemote, getUserEmail, onDriveAnswered } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
+import { place } from './place'
 import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
@@ -20,7 +21,7 @@ const logSinks = new Set<LogFn>()
 const log: LogFn = (m) => logSinks.forEach((fn) => fn(m))
 setAuthLogger(log)
 
-export const engine = new SyncEngine(new IdbStore(), driveRemote, { log })
+export const engine = new SyncEngine(new IdbStore(place.db), driveRemote, { log, rootName: place.root })
 
 engine.onReplaced((kind, mine) => {
   // 並び順は、今見ている画面(今日・すべて)の繰り返しの並びが実際に変わったときだけ知らせる
