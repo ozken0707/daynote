@@ -21,6 +21,7 @@ import { closeTask, reopenTask, setTaskStatus, taskOrderOf, tasksOf } from '../s
 import { weekdayWord, type TaskRow } from '../today/sections'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
+import { COLS, matches } from '../ui/media'
 import { expectDrop, fadeOutGhost, motionOK } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
@@ -46,7 +47,7 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
   const slideOf = taskReorderOf(engine, useReorder())
   useEffect(() => watchSlide(), [])
   const [adding, setAdding] = useState(false)
-  const closeAdd = useCallback(() => setAdding(false), [])
+  const closeAdd = useCallback(() => setAdding(false), [setAdding])
   useOpenOnSeq(addSeq, () => setAdding(true))
   const [detailId, setDetailId] = useState<string | null>(null)
   const closeDetail = useCallback(() => setDetailId(null), [])
@@ -133,10 +134,22 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
   )
 }
 
-/** 日の決まっていないタスク。件数の1行にたためる。閉じたかは端末ごとに覚える */
+/**
+ * 日の決まっていないタスク。件数の1行にたためる。閉じたかは端末ごとに覚え、初めての端末では2列(900px 以上)なら開き、狭ければ閉じている。
+ * 0件なら見出しごと出さない。2列のときだけは左の列が空になるので、見出しを残して1行出す(出し分けは week.css)
+ */
 function NoDay({ count, children }: { count: number; children: ReactNode }) {
-  const fold = useFold(NO_DAY_FOLD_KEY, true)
-  if (!count) return null
+  const fold = useFold(NO_DAY_FOLD_KEY, !matches(COLS))
+  if (!count) {
+    return (
+      <section className="period no-day none">
+        <div className="period-head">
+          <h2 className="period-title">no day</h2>
+        </div>
+        <p className="no-day-empty">日の決まっていないタスクはありません</p>
+      </section>
+    )
+  }
   return (
     <section className={`period no-day${fold.closed ? ' closed' : ''}`}>
       <button className="period-head" aria-expanded={!fold.closed} onClick={fold.toggle}>

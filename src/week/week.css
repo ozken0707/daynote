@@ -11,6 +11,14 @@
 .no-day .chevron {
   margin-left: auto;
 }
+/* 0件のとき出すのは2列(900px 以上)だけ */
+.no-day.none {
+  display: none;
+}
+.no-day-empty {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
 
 /* ---- 7日 ---- */
 /* 日と日の間は24px */
@@ -58,4 +66,22 @@
 /* スライドした名前を、左の見出しに重ねない */
 .week-group .row[data-slid] {
   clip-path: inset(0 -20px 0 0);
+}
+
+/* ---- 600px 以上(ボタンは行の右端から出す)。値は src/ui/media.ts の SIDE と同じ ---- */
+@media (min-width: 600px) {
+  .week-group .row[data-slid] {
+    clip-path: inset(0);
+  }
+}
+
+/* ---- 900px 以上(2列: 左が no day、右が7日)。値は src/ui/media.ts の COLS と同じ ---- */
+@media (min-width: 900px) {
+  .no-day.none {
+    display: block;
+  }
+  /* 右の列の一番上の日付を、左の no day と字の下の線でそろえる */
+  .col-right > .week-day:first-child {
+    padding-top: 10px;
+  }
 }
