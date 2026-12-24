@@ -18,7 +18,7 @@ const REFRESH_IF_LESS_THAN_MS = 15 * 60_000
 
 type LogFn = (msg: string) => void
 const logSinks = new Set<LogFn>()
-const log: LogFn = (m) => logSinks.forEach((fn) => fn(m))
+export const log: LogFn = (m) => logSinks.forEach((fn) => fn(m))
 setAuthLogger(log)
 
 export const engine = new SyncEngine(new IdbStore(place.db), driveRemote, { log, rootName: place.root })

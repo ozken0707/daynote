@@ -315,3 +315,60 @@
   font: 400 13px/20px var(--font-ja);
   color: var(--ink);
 }
+
+/* ---- backup(設定の storage の行から。Mac の Chrome だけ) ---- */
+/* 上の段と下の段は止め、真ん中だけをスクロールする。引いているのは .half の上のあき24と、上下の余白・線 */
+.bk {
+  max-height: calc(100dvh - 24px - 56px);
+}
+.bk > .st-head {
+  flex-shrink: 0;
+}
+.bk-body {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bk-body > * {
+  flex-shrink: 0;
+}
+.bk-lead {
+  font: 400 13px/22px var(--font-ja);
+  color: var(--ink);
+}
+.bk-note {
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+.bk-at {
+  font: 400 13px/20px var(--font-mono);
+}
+.st-row-end.warn,
+.bk-at.warn,
+.bk-note.warn {
+  color: var(--warn);
+}
+.bk-fix {
+  color: var(--ink);
+}
+.bk-foot {
+  flex-shrink: 0;
+  min-height: 57px;
+  margin: 0 -20px;
+  padding: 12px 20px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-top: 1px solid var(--line);
+}
+.bk-choose {
+  margin-left: auto;
+}
+.bk-stop {
+  padding-left: 0;
+}

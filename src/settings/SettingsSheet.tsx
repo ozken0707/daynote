@@ -24,9 +24,11 @@ import './settings.css'
 import { FieldError } from '../ui/SheetParts'
 import { matches, MOUSE } from '../ui/media'
 import { KeysPane } from './KeysPane'
+import { BackupPane, BackupRow } from './BackupPane'
+import { place } from '../app/place'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
-type Pane = 'main' | 'themes' | 'markdown' | 'keys'
+type Pane = 'main' | 'themes' | 'markdown' | 'keys' | 'backup'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
 const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
@@ -119,7 +121,9 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
 
   const render = (p: Pane) =>
     p === 'main' ? (
-      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} />
+      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} onBackup={() => go('backup')} />
+    ) : p === 'backup' ? (
+      <BackupPane onBack={() => go('main')} onClose={onClose} />
     ) : p === 'keys' ? (
       <KeysPane onBack={() => go('main')} onClose={onClose} />
     ) : p === 'markdown' ? (
@@ -149,8 +153,8 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
   )
 }
 
-type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void; onKeys: () => void }
-function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys }: MainProps) {
+type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void; onKeys: () => void; onBackup: () => void }
+function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys, onBackup }: MainProps) {
   const [appearance, setLocal] = useState<Appearance>(getAppearance)
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | undefined>()
@@ -227,8 +231,9 @@ function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys }: MainProps) 
       <section className="st-group">
         <p className="st-label">storage</p>
         <div className="st-row">
-          <span className="st-row-text">マイドライブ / daynote</span>
+          <span className="st-row-text">マイドライブ / {place.root}</span>
         </div>
+        <BackupRow onOpen={onBackup} />
       </section>
       <section className="st-group">
         <p className="st-label">account</p>
