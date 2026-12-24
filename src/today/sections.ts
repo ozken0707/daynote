@@ -201,7 +201,7 @@ export function lateDays(t: Pick<Task, 'due' | 'due_time'>, at: Date): string | 
 }
 
 /** 行の右に出す、次に手を付ける日 */
-type NextDay = { date: DateStr; word: 'do' | 'progress' }
+export type NextDay = { date: DateStr; word: 'do' | 'progress' }
 
 /**
  * やる日と次の進める日の早いほう。過ぎたやる日はそのまま先に出る。
@@ -251,8 +251,8 @@ export function subLine(parentTitle: string | undefined, [mid, tail]: [string?, 
   return { sub, subParts: parts.lead ? parts : undefined }
 }
 
-/** 今日画面・ほかの日の2行目: 親の名前(親が並んでいない子) · テーマ(無ければエリア) · 種類 */
-function subOf(t: Task, byId: Map<string, Task>) {
+/** 今日画面・ほかの日・week 画面の2行目: 親の名前(親が並んでいない子) · テーマ(無ければエリア) · 種類 */
+export function subOf(t: Task, byId: ReadonlyMap<string, Task>) {
   const parent = t.parent ? byId.get(t.parent) : undefined
   return subLine(parent?.title, [t.theme ?? t.area, t.kind])
 }
@@ -610,7 +610,7 @@ export function withLinger(v: TodayView, list: Linger[]): TodayView {
 // ---- 日を決めた直後 ----
 
 /** 並びを止めているタスクの、決める前の日(id ごと) */
-type HeldDays = ReadonlyMap<string, Pick<Task, 'do' | 'progress'>>
+export type HeldDays = ReadonlyMap<string, Pick<Task, 'do' | 'progress'>>
 
 /** 止めているタスクだけ、決める前の日に戻した並び */
 export const beforePick = (tasks: Task[], held: HeldDays) => tasks.map((t) => (held.has(t.id) ? { ...t, ...held.get(t.id) } : t))
@@ -634,10 +634,17 @@ export function withPicked(input: TodayInput, date: DateStr, held: HeldDays): To
   return { ...old, tasks: old.tasks.map((s) => ({ ...s, rows: s.rows.map((r) => patch(s.name, r)) })) }
 }
 
-/** 並び直しで外れる行と新しく出る行(見出しと行の名前) */
+/** 行のいる所(見出しと行の名前) */
+export type Spot = { section: string; key: string }
+
+/** 並び直しで外れる行と新しく出る行 */
+export function movedSpots(from: Spot[], to: Spot[]) {
+  const has = (l: Spot[], x: Spot) => l.some((o) => o.section === x.section && o.key === x.key)
+  return { gone: from.filter((x) => !has(to, x)), added: to.filter((x) => !has(from, x)) }
+}
+
+/** 並び直しで外れる行と新しく出る行(今日画面・ほかの日) */
 export function movedRows(from: TodayView, to: TodayView) {
-  const list = (v: TodayView) => v.tasks.flatMap((s) => s.rows.map((r) => ({ section: s.name, key: r.key })))
-  const has = (l: ReturnType<typeof list>, x: { section: string; key: string }) => l.some((o) => o.section === x.section && o.key === x.key)
-  const [a, b] = [list(from), list(to)]
-  return { gone: a.filter((x) => !has(b, x)), added: b.filter((x) => !has(a, x)) }
+  const list = (v: TodayView): Spot[] => v.tasks.flatMap((s) => s.rows.map((r) => ({ section: s.name, key: r.key })))
+  return movedSpots(list(from), list(to))
 }

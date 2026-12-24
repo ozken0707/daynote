@@ -4,8 +4,14 @@ export const COPY_SUFFIX = '~copy'
 
 export const copyKey = (key: string) => `${key}${COPY_SUFFIX}`
 
-/** 行の名前から、タスクの id(写しの印は外す) */
+/** week 画面の行の名前。同じタスクが何回も出るので、出る所(日付か no day)を @ のあとに付けて分ける */
+export const placeKey = (id: string, place: string) => `task:${id}@${place}`
+
+/** week 画面の行の名前から @ のあとを外したもの(task:<id>)。ほかの画面の名前はそのまま */
+export const baseKey = (key: string) => key.split('@')[0]
+
+/** 行の名前から、タスクの id(写しの印・出る所は外す) */
 export function taskIdOfKey(key: string): string {
-  const id = key.slice('task:'.length)
+  const id = baseKey(key).slice('task:'.length)
   return id.endsWith(COPY_SUFFIX) ? id.slice(0, -COPY_SUFFIX.length) : id
 }
