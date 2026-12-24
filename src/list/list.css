@@ -504,6 +504,40 @@
   .reorderable.lifting > .reorder-grip {
     cursor: grabbing;
   }
+  /* パソコンではスライドの代わりに、行にカーソルを置くと日付の所に小さい do・progress が出る(キーボードで進んできたときも)。押すと同じシート */
+  .row-acts {
+    left: auto;
+    right: 0;
+    top: 50%;
+    bottom: auto;
+    height: 28px;
+    margin-top: -14px;
+    padding-left: 8px;
+    background: var(--bg);
+    visibility: visible;
+    opacity: 0;
+  }
+  .row-act {
+    min-width: 0;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .row:hover .row-acts,
+  .row-acts:has(:focus-visible) {
+    opacity: 1;
+  }
+  .row.slidable:hover .row-date,
+  .row-slide:has(.row-acts :focus-visible) .row-date {
+    visibility: hidden;
+  }
+  /* 並べ替えている間は、通りかかった行に出さない */
+  .reordering .row .row-acts {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .reordering .row.slidable .row-date {
+    visibility: visible;
+  }
   /* 趣味の行は名前の行の高さに合わせる */
   .hobby > .reorder-grip {
     top: 10px;
