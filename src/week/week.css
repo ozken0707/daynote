@@ -1,11 +1,13 @@
 /* week の画面。Figma にまだ無いので、値は仕様書「week 画面」の「見た目」から。行・見出しの字は list.css・all.css */
 
-/* ---- no day ---- */
+/* ---- no day(7日の下に、目立たない小さい字で。最後の日との間は .period の 24px) ---- */
 .no-day .period-head {
   width: 100%;
+  height: 32px;
 }
-.no-day-count {
-  font: 400 12px/16px var(--font-mono);
+.no-day :is(.period-title, .no-day-count) {
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0;
   color: var(--sub);
 }
 .no-day .chevron {
@@ -24,6 +26,10 @@
 /* 日と日の間は24px */
 .week-day {
   padding-top: 24px;
+}
+/* 一番上の日付の字の下の線は、すべて画面の一番上の見出しと同じ高さに */
+.col-left > .week-day:first-child {
+  padding-top: 10px;
 }
 .week-date {
   display: flex;
@@ -75,13 +81,17 @@
   }
 }
 
-/* ---- 900px 以上(2列: 左が no day、右が7日)。値は src/ui/media.ts の COLS と同じ ---- */
+/* ---- 900px 以上(2列: 左が7日、右が no day)。値は src/ui/media.ts の COLS と同じ ---- */
 @media (min-width: 900px) {
   .no-day.none {
     display: block;
   }
-  /* 右の列の一番上の日付を、左の no day と字の下の線でそろえる */
-  .col-right > .week-day:first-child {
-    padding-top: 10px;
+  /* 右の no day の字の下の線を、左の一番上の日付とそろえる */
+  .col-right > .no-day:first-child {
+    padding-top: 15px;
+  }
+  /* 右の列の最後の行が、右下の + (下から40px、高さ56px)に隠れないだけあける */
+  .week .col-right {
+    padding-bottom: 64px;
   }
 }

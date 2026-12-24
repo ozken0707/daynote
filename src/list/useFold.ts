@@ -1,6 +1,6 @@
 // たたむ・開く(今日の focus、すべての soon・someday・repeats)。閉じたかは端末ごとに覚える。
 // 高さがなめらかに変わり(約0.24秒)、下の見出しもいっしょに動く。画面の半分より長いときは一気に開く。
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { FOLD_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
 
@@ -13,7 +13,8 @@ function read(key: string, closedByDefault: boolean) {
   }
 }
 
-export function useFold(key: string, closedByDefault = false) {
+/** onOpened: 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ */
+export function useFold(key: string, closedByDefault = false, onOpened?: () => void) {
   const [closed, setClosed] = useState(() => read(key, closedByDefault))
   const bodyRef = useRef<HTMLDivElement>(null)
   const fromHeight = useRef<number | null>(null)
@@ -29,11 +30,15 @@ export function useFold(key: string, closedByDefault = false) {
     }
   }
 
+  const opened = useEffectEvent(() => onOpened?.())
+
   useLayoutEffect(() => {
     const el = bodyRef.current
     const from = fromHeight.current
     fromHeight.current = null
-    if (!el || from === null || !motionOK()) return
+    if (!el || from === null) return
+    if (!closed) opened()
+    if (!motionOK()) return
     const to = el.offsetHeight
     if (Math.max(from, to) > innerHeight / 2) return
     el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: FOLD_MS, easing: 'ease' })

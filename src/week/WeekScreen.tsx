@@ -1,5 +1,5 @@
 // week の画面(決まりは仕様書「week 画面」。Figma にはまだ無い)。先の日を決めるための画面で、完了と進めたは今日画面でする。
-// 一番上に日の決まっていないもの(no day、たためる)、その下に今日から7日間。何をどこに出すかは build.ts が決める。
+// 今日から7日間の下(2列では右)に、日の決まっていないもの(no day、たためる)。何をどこに出すかは build.ts が決める。
 // 行・日を選ぶシート・たたむ部品・2列の決まりは今日・すべてと同じものを使う。
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AddSheet } from '../add/AddSheet'
@@ -14,6 +14,7 @@ import { watchSlide } from '../list/slide'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useNow } from '../list/useNow'
+import { glideTo, openScroll } from '../list/openScroll'
 import { logicalDate } from '../model/dates'
 import { DaySheet } from '../pick/DaySheet'
 import { useDayPick, type Held } from '../pick/useDayPick'
@@ -92,7 +93,17 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
     )
   }
 
-  const { leftRef, rightRef } = useColumns(introSeq)
+  const { leftRef, rightRef, placeNow } = useColumns(introSeq)
+  const addRef = useRef<HTMLButtonElement>(null)
+  /** no day を押して開いたとき: 中身が + やタブの下に隠れるなら、見出しが画面の上から3分の1に来るまで送る */
+  const showNoDay = (section: HTMLElement) => {
+    placeNow()
+    const { top } = section.querySelector('.period-head')!.getBoundingClientRect()
+    // 最後の行の下の端(.period-body の下の余白は数えない)
+    const { bottom } = section.querySelector('.items')!.getBoundingClientRect()
+    const by = openScroll({ headTop: top, bodyBottom: bottom, limit: addRef.current?.getBoundingClientRect().top ?? innerHeight, height: innerHeight })
+    if (by) glideTo(scrollY + by)
+  }
 
   const rowOf = (r: TaskRow) => (
     <Row
@@ -113,17 +124,19 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
         {introSeq > 0 && (
           <div className="cols week-list">
             <div className="col col-left" ref={leftRef}>
-              <NoDay count={view.noDay.length}>{view.noDay.map(rowOf)}</NoDay>
-            </div>
-            <div className="col col-right" ref={rightRef}>
               {view.days.map((d) => (
                 <Day key={d.date} day={d} isToday={d.date === view.today} rowOf={rowOf} />
               ))}
             </div>
+            <div className="col col-right" ref={rightRef}>
+              <NoDay count={view.noDay.length} onOpened={showNoDay}>
+                {view.noDay.map(rowOf)}
+              </NoDay>
+            </div>
           </div>
         )}
       </main>
-      <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
+      <button ref={addRef} className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
@@ -136,10 +149,11 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
 
 /**
  * 日の決まっていないタスク。件数の1行にたためる。閉じたかは端末ごとに覚え、初めての端末では2列(900px 以上)なら開き、狭ければ閉じている。
- * 0件なら見出しごと出さない。2列のときだけは左の列が空になるので、見出しを残して1行出す(出し分けは week.css)
+ * 0件なら見出しごと出さない。2列のときだけは右の列が空になるので、見出しを残して1行出す(出し分けは week.css)
  */
-function NoDay({ count, children }: { count: number; children: ReactNode }) {
-  const fold = useFold(NO_DAY_FOLD_KEY, !matches(COLS))
+function NoDay({ count, children, onOpened }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => void }) {
+  const ref = useRef<HTMLElement>(null)
+  const fold = useFold(NO_DAY_FOLD_KEY, !matches(COLS), () => ref.current && onOpened(ref.current))
   if (!count) {
     return (
       <section className="period no-day none">
@@ -151,7 +165,7 @@ function NoDay({ count, children }: { count: number; children: ReactNode }) {
     )
   }
   return (
-    <section className={`period no-day${fold.closed ? ' closed' : ''}`}>
+    <section ref={ref} className={`period no-day${fold.closed ? ' closed' : ''}`}>
       <button className="period-head" aria-expanded={!fold.closed} onClick={fold.toggle}>
         <h2 className="period-title">no day</h2>
         <span className="no-day-count">{count}</span>

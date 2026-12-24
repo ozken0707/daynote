@@ -1,5 +1,5 @@
 // 2列(900px 以上)のとき: 短い列を画面に止め、長い列と同時に終わるようにする(今日・week・すべてで同じ)。
-import { useLayoutEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { COLS } from '../ui/media'
 
 /** ページの一番上から見た本来の位置。タブを切り替えてすべっている途中でも、動き(transform)の分を含まない */
@@ -9,9 +9,11 @@ function pageTop(el: HTMLElement | null) {
   return top
 }
 
+/** placeNow: 列の高さが変わった直後に、止める位置をその場で決め直す(ふつうは次の描画の前に自動で決まる) */
 export function useColumns(dep: unknown) {
   const leftRef = useRef<HTMLDivElement>(null)
   const rightRef = useRef<HTMLDivElement>(null)
+  const placeRef = useRef(() => {})
   useLayoutEffect(() => {
     const cols = [leftRef.current, rightRef.current].filter((c): c is HTMLDivElement => !!c)
     const pc = matchMedia(COLS)
@@ -27,6 +29,7 @@ export function useColumns(dep: unknown) {
         c.style.top = `${Math.min(listTop, innerHeight - c.offsetHeight - 48)}px`
       }
     }
+    placeRef.current = place
     place()
     const ro = new ResizeObserver(place)
     cols.forEach((c) => ro.observe(c))
@@ -36,5 +39,6 @@ export function useColumns(dep: unknown) {
       removeEventListener('resize', place)
     }
   }, [dep])
-  return { leftRef, rightRef }
+  const placeNow = useCallback(() => placeRef.current(), [])
+  return { leftRef, rightRef, placeNow }
 }
