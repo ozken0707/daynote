@@ -128,6 +128,8 @@ type Press = {
   pointerId: number
   x0: number
   y0: number
+  /** 置いた時刻 */
+  t0: number
   slide: boolean
   /** 長押しになるまで(長押しできない行・四角では 0) */
   timer: number
@@ -231,7 +233,7 @@ export function useReorder() {
         if (g === 'wait') return
         press.current = null
         // 始まりは10px動いた所(速い指でも、拾った場所によって動く量が変わらないように)
-        if (g === 'slide' && beginSlide(p.row, p.x0 + Math.sign(e.clientX - p.x0) * SLIDE_START_PX)) {
+        if (g === 'slide' && beginSlide(p.row, p.x0 + Math.sign(e.clientX - p.x0) * SLIDE_START_PX, { x: p.x0, t: p.t0 })) {
           sliding.current = e.pointerId
           moveSlide(e.clientX)
         }
@@ -315,7 +317,7 @@ export function useReorder() {
   /** 行に指を置いた。長押し・スライド・スクロールのどれになるかは、動きを見て決める(onMove) */
   const down = (e: RPointerEvent<HTMLElement>, slide: boolean, onHold?: () => void) => {
     if (busy(e)) return
-    const p: Press = { row: e.currentTarget, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, slide, timer: 0 }
+    const p: Press = { row: e.currentTarget, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), slide, timer: 0 }
     press.current = p
     if (onHold) {
       p.timer = window.setTimeout(() => {

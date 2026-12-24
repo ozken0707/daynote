@@ -20,8 +20,6 @@ export const DROP_EASE = 'cubic-bezier(.2,.8,.3,1)'
 /** 消すとき(メモ・focus の行・テーマ・繰り返し): 0.2秒で薄くなる */
 export const FADE_OUT_MS = 200
 
-/** 行を左へスライドして離したとき、開いた形・元の形へ動く時間 */
-export const SLIDE_MS = 260
 /** 日を決めて行の日付が変わってから、並び直すまで(仕様書「進める日」の約0.9秒) */
 export const PICK_SETTLE_MS = 900
 

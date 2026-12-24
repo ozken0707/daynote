@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearOfEdge, gestureOf, staysOpen } from './gesture'
+import { clearOfEdge, gestureOf, pullTo, settleOf, staysOpen } from './gesture'
 
 const closed = { slide: true, opened: false }
 
@@ -28,13 +28,42 @@ describe('長押し・スライド・スクロールのどれになるか', () =
 
 describe('離したとき', () => {
   const at = (pulled: number, speed = 0, opened = false) => staysOpen({ pulled, width: 160, speed, opened })
-  it('35%を越えていれば開いたまま、届かなければ戻る', () => {
-    expect([at(56), at(57)]).toEqual([false, true])
+  it('22%を越えていれば開いたまま、届かなければ戻る', () => {
+    expect([at(35), at(36)]).toEqual([false, true])
   })
-  it('速く払ったら、その向き', () => {
-    expect([at(20, -0.5), at(150, 0.5)]).toEqual([true, false])
+  it('0.2px/ms より速く払ったら、その向き。閉じるときも同じ', () => {
+    expect([at(12, -0.2), at(12, -0.21)]).toEqual([false, true])
+    expect([at(150, 0.2, true), at(150, 0.21, true)]).toEqual([true, false])
   })
-  it('開いているものは、右へ35%を越えて戻したら閉じる', () => {
-    expect([at(110, 0, true), at(100, 0, true)]).toEqual([true, false])
+  it('開いているものは、右へ22%を越えて戻したら閉じる', () => {
+    expect([at(125, 0, true), at(124, 0, true)]).toEqual([true, false])
+  })
+})
+
+describe('引きすぎ', () => {
+  it('開ききるまでは指のとおり。その先は4分の1、最大24px', () => {
+    expect([-5, 0, 80, 160].map((x) => pullTo(x, 160, true))).toEqual([0, 0, 80, 160])
+    expect([200, 256, 400].map((x) => pullTo(x, 160, true))).toEqual([170, 184, 184])
+  })
+  it('動きを減らす設定では、開ききった所で止まる', () => {
+    expect([80, 200].map((x) => pullTo(x, 160, false))).toEqual([80, 160])
+  })
+})
+
+describe('離したあとの動き', () => {
+  it('全部の幅なら0.2秒、短いほど短く、0.1秒より短くはしない。動かないなら0', () => {
+    expect([settleOf(0, 160, 160), settleOf(80, 160, 160), settleOf(80, 0, 160)].map((s) => s.ms)).toEqual([200, 150, 150])
+    expect(settleOf(159, 160, 160).ms).toBe(101)
+    expect(settleOf(184, 160, 160).ms).toBe(115)
+    expect(settleOf(160, 160, 160).ms).toBe(0)
+  })
+  it('出だしの速さは離した瞬間の指に合わせる。遅い・逆向きなら一番ゆるい形、速すぎれば頭打ち', () => {
+    const ease = (from: number, to: number, speed: number) => settleOf(from, to, 160, speed).ease
+    // 残り80px を150ms: 1.6px/ms なら、ならした速さ(80/150)の3倍
+    expect(ease(80, 160, -1.6)).toBe('cubic-bezier(.2,0.6,.3,1)')
+    expect(ease(80, 0, 1.6)).toBe('cubic-bezier(.2,0.6,.3,1)')
+    expect(ease(80, 160, 0)).toBe('cubic-bezier(.2,0.4,.3,1)')
+    expect(ease(80, 160, 1.6)).toBe('cubic-bezier(.2,0.4,.3,1)')
+    expect(ease(80, 160, -9)).toBe('cubic-bezier(.2,1,.3,1)')
   })
 })

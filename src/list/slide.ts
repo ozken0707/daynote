@@ -1,10 +1,9 @@
 // 行を左へスライドして出す do・progress のボタンの動き。開くのは画面で1つだけ。
-// 指に付いて動き、離したら開いた形か元の形へ(0.26秒。「視差効果を減らす」がオンなら付いてくる動きだけ残す)。
+// 指に付いて動き、離したら開いた形か元の形へ(「視差効果を減らす」がオンなら付いてくる動きだけ残し、引きすぎも無し)。
 // ほかの所を押す・縦にスクロールすると閉じ、そのタップでは何も起きない。
-// いつスライドになるかは gesture.ts と reorder.ts が決める。形は list.css の .row-slide・.row-acts。
-import { motionOK, MOVE_EASE } from '../today/motion'
-import { SLIDE_MS } from '../ui/durations'
-import { staysOpen } from './gesture'
+// いつスライドになるか・動きの値は gesture.ts と reorder.ts が決める。形は list.css の .row-slide・.row-acts。
+import { motionOK } from '../ui/motion'
+import { pullTo, settleOf, staysOpen } from './gesture'
 
 /** 離したあとのクリックを止めておく時間 */
 const TAP_MS = 120
@@ -20,24 +19,28 @@ let closeOnUp: number | null = null
 /** 開いている行を閉じるために置いた指(この指では長押しを始めない) */
 let closing: number | null = null
 
-const place = (s: Slide, pulled: number, ms = 0) => {
+const place = (s: Slide, pulled: number, transition = 'none') => {
   s.pulled = pulled
-  s.body.style.transition = ms && motionOK() ? `transform ${ms}ms ${MOVE_EASE}` : 'none'
+  s.body.style.transition = transition
   s.body.style.transform = pulled ? `translateX(${-pulled}px)` : ''
+}
+/** 離したあと、to まで動かす。かかる時間を返す */
+const settle = (s: Slide, to: number, speed?: number) => {
+  const { ms, ease } = settleOf(s.pulled, to, s.width, speed)
+  const run = ms > 0 && motionOK()
+  place(s, to, run ? `transform ${ms}ms ${ease}` : 'none')
+  return run ? ms : 0
 }
 
 /** 元の形に戻し、動き終わったらボタンを隠す */
-function shut(s: Slide) {
+function shut(s: Slide, speed?: number) {
   if (opened?.row === s.row) opened = null
-  place(s, 0, SLIDE_MS)
-  window.setTimeout(
-    () => {
-      if (opened?.row === s.row || moving?.row === s.row) return
-      delete s.row.dataset.slid
-      s.body.style.transition = ''
-    },
-    motionOK() ? SLIDE_MS : 0,
-  )
+  const ms = settle(s, 0, speed)
+  window.setTimeout(() => {
+    if (opened?.row === s.row || moving?.row === s.row) return
+    delete s.row.dataset.slid
+    s.body.style.transition = ''
+  }, ms)
 }
 
 export function closeSlide() {
@@ -68,7 +71,8 @@ function swallowClick() {
   return later
 }
 
-export function beginSlide(row: HTMLElement, x: number) {
+/** x: スライドが始まった位置。down: 指を置いた位置と時刻(離すときの速さは、ここから測る) */
+export function beginSlide(row: HTMLElement, x: number, down: { x: number; t: number }) {
   const body = row.querySelector<HTMLElement>(':scope > .row-slide')
   const acts = body?.querySelector<HTMLElement>('.row-acts')
   if (!body || !acts) return false
@@ -79,7 +83,7 @@ export function beginSlide(row: HTMLElement, x: number) {
   // ボタンの右端が行の右端にそろうまで
   const width = acts.offsetLeft + acts.offsetWidth - body.offsetWidth
   const from = wasOpen ? opened!.pulled : 0
-  moving = { row, body, width, pulled: from, from, x0: x, wasOpen, trail: [{ x, t: performance.now() }] }
+  moving = { row, body, width, pulled: from, from, x0: x, wasOpen, trail: [down] }
   return true
 }
 
@@ -88,7 +92,7 @@ export function moveSlide(x: number) {
   if (!m) return
   const t = performance.now()
   m.trail = [...m.trail.filter((p) => t - p.t < 80), { x, t }]
-  place(m, Math.max(0, Math.min(m.width, m.from - (x - m.x0))))
+  place(m, pullTo(m.from - (x - m.x0), m.width, motionOK()))
 }
 
 /** 離した。cancelled は端末に取り上げられたとき(元の形へ) */
@@ -103,8 +107,8 @@ export function endSlide(cancelled = false) {
   if (!cancelled) swallowClick()()
   if (cancelled ? m.wasOpen : staysOpen({ pulled: m.pulled, width: m.width, speed, opened: m.wasOpen })) {
     opened = s
-    place(s, m.width, SLIDE_MS)
-  } else shut(s)
+    settle(s, m.width, speed)
+  } else shut(s, speed)
 }
 
 /** 開いている間の、ほかの所を押す・スクロールする、を見る(一覧の画面が1つ付ける) */
