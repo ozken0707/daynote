@@ -189,7 +189,7 @@ describe('日を決めた直後', () => {
   it('並びは決める前のまま日付だけ変わり、並び直しで外れる行・出る行が名前で分かる', () => {
     const t = task('a', { due: '2026-12-29', do: '2026-12-26' })
     const v = withPicked({ now: NOW, tasks: [t] }, new Map([[t.id, { do: undefined, progress: undefined }]]))
-    expect(dates(v)).toEqual({ 'no day': ['accent:tuesday / do saturday'], '12-29 deadline': [undefined] })
+    expect(dates(v)).toEqual({ 'no day': ['accent:tuesday / do saturday'], '12-29 deadline': ['do saturday'] })
     expect(movedWeekRows(v, week([t]))).toEqual({
       gone: [{ section: 'no-day', key: `task:${t.id}@no-day` }],
       added: [{ section: '2026-12-26 do', key: `task:${t.id}@2026-12-26` }],
@@ -205,6 +205,32 @@ describe('日を決めた直後', () => {
     const t = task('a', { progress: ['2026-12-25'], do: '2026-12-28' })
     const v = withPicked({ now: NOW, tasks: [t] }, new Map([[t.id, { do: '2026-12-27', progress: ['2026-12-25'] }]]))
     expect(dates(v)).toEqual({ '12-25 progress': ['do monday'], '12-27 do': ['do monday'] })
+  })
+  it('deadline の行には、並び直すまで決めた日を出す(時刻があれば下の段)。並び直したら時刻と、同じ日の語だけに戻る', () => {
+    const none = { do: undefined, progress: undefined }
+    const line = (p: Partial<Task>, before: Pick<Task, 'do' | 'progress'> = none) => {
+      const t = task('a', { due: '2026-12-29', ...p })
+      const input = { now: NOW, tasks: [t] }
+      const held = new Map([[t.id, before]])
+      // 並びを止めない(視差効果を減らす)ときも、deadline の行は同じに見える
+      const [move, still] = [withPicked(input, held), withPicked(input, new Map(), held)].map((v) => dates(v)['12-29 deadline'][0])
+      expect(still).toBe(move)
+      return [move, dates(week([t]))['12-29 deadline'][0]]
+    }
+    expect(line({ do: '2026-12-25' })).toEqual(['do tomorrow', undefined])
+    expect(line({ do: '2026-12-26', due_time: '23:59' })).toEqual(['accent:23:59 / do saturday', 'accent:23:59'])
+    expect(line({ progress: ['2026-12-26'], due_time: '23:59' })).toEqual(['accent:23:59 / progress saturday', 'accent:23:59'])
+    // 同じ日
+    expect(line({ do: '2026-12-29' })).toEqual(['do tuesday', 'do'])
+    // 足した日のうち早いほう。前からあるやる日や進める日ではない
+    expect(line({ do: '2026-12-25', progress: ['2026-12-26', '2026-12-28', '2026-12-27'] }, { do: '2026-12-25', progress: ['2026-12-26'] })).toEqual(['progress sunday', undefined])
+    // 外しただけなら出さない
+    expect(line({ due_time: '10:00' }, { do: '2026-12-25', progress: undefined })).toEqual(['accent:10:00', 'accent:10:00'])
+  })
+  it('並びを止めないときは、すぐ並び直した一覧のまま deadline の行だけ変わる', () => {
+    const t = task('a', { due: '2026-12-29', do: '2026-12-26' })
+    const v = withPicked({ now: NOW, tasks: [t] }, new Map(), new Map([[t.id, { do: undefined, progress: undefined }]]))
+    expect(dates(v)).toEqual({ '12-26 do': ['accent:tuesday'], '12-29 deadline': ['do saturday'] })
   })
   it('止めていなければ、いつもの一覧と同じ', () => {
     const tasks = [task('a', { do: TODAY })]

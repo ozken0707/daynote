@@ -41,7 +41,7 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
   const now = useNow()
   const today = logicalDate(now)
   const picking = useDayPick(engine)
-  const build = (held: Held) => withPicked({ now, tasks: tasksOf(engine), taskOrder: taskOrderOf(engine) }, held)
+  const build = (held: Held) => withPicked({ now, tasks: tasksOf(engine), taskOrder: taskOrderOf(engine) }, held, picking.picked)
   const view = build(picking.held)
   // 長押しの並べ替えはしない(範囲を渡さない)。左スライドだけを受ける
   const slideOf = taskReorderOf(engine, useReorder())

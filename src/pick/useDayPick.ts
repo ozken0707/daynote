@@ -15,6 +15,8 @@ export function useDayPick(engine: SyncEngine) {
   const [open, setOpen] = useState<{ id: string; kind: DayKind } | null>(null)
   const [held, setHeld] = useState<Held>(new Map())
   const heldRef = useRef<Held>(held)
+  /** 日を決めてから約0.9秒の間のタスクの、決める前の日。held と違い、並びを止めないとき(視差効果を減らす)も入れる */
+  const [picked, setPicked] = useState<Held>(new Map())
   /** 開いているか(描き直す前に続けて届いた save も見分けるため、state とは別に持つ) */
   const live = useRef(false)
   const timers = useRef(new Map<string, number>())
@@ -26,6 +28,11 @@ export function useDayPick(engine: SyncEngine) {
   const settle = (id: string, onSettle?: (next: Held) => void) => {
     clearTimeout(timers.current.get(id))
     timers.current.delete(id)
+    setPicked((m) => {
+      const rest = new Map(m)
+      rest.delete(id)
+      return rest
+    })
     if (!heldRef.current.has(id)) return
     const next = new Map(heldRef.current)
     next.delete(id)
@@ -46,11 +53,11 @@ export function useDayPick(engine: SyncEngine) {
     const before = tasksOf(engine).find((t) => t.id === p.id)
     // 開いている間に消えた・終わったものには書かない
     if (!before || before.status !== 'todo') return
-    if (motionOK()) {
-      clearTimeout(timers.current.get(p.id))
-      // 待っている間にもう一度決めたら、最初の並びのまま待ち直す
-      if (!heldRef.current.has(p.id)) put(new Map(heldRef.current).set(p.id, { do: before.do, progress: before.progress }))
-    }
+    clearTimeout(timers.current.get(p.id))
+    // 待っている間にもう一度決めたら、最初の並びのまま待ち直す
+    const days = { do: before.do, progress: before.progress }
+    setPicked((m) => (m.has(p.id) ? m : new Map(m).set(p.id, days)))
+    if (motionOK() && !heldRef.current.has(p.id)) put(new Map(heldRef.current).set(p.id, days))
     let wrote = false
     try {
       wrote = await (p.kind === 'do' ? setTaskDo(engine, p.id, p.date) : setTaskProgress(engine, p.id, p.dates))
@@ -68,5 +75,5 @@ export function useDayPick(engine: SyncEngine) {
   }
 
   const task = open && tasksOf(engine).find((t) => t.id === open.id)
-  return { held, start, close, decide, pick: open && task ? { task, kind: open.kind } : null }
+  return { held, picked, start, close, decide, pick: open && task ? { task, kind: open.kind } : null }
 }

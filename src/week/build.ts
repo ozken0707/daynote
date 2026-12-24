@@ -138,11 +138,42 @@ const spotsOf = (v: WeekView): Spot[] => [
 /** 並び直しで外れる行と新しく出る行 */
 export const movedWeekRows = (from: WeekView, to: WeekView) => movedSpots(spotsOf(from), spotsOf(to))
 
+/** 決めた日: 新しくなったやる日か、足した進める日のうち一番早い日。外しただけなら無し */
+function pickedDay(t: Task, before: Pick<Task, 'do' | 'progress'>): NextDay | undefined {
+  if (t.do && t.do !== before.do) return { date: t.do, word: 'do' }
+  const date = t.progress?.filter((d) => !before.progress?.includes(d)).sort()[0]
+  return date ? { date, word: 'progress' } : undefined
+}
+
+/** deadline の行は日を決めても右が時刻のままなので、決めた直後だけ決めた日を出す(時刻があれば下の段) */
+function showPicked(v: WeekView, input: WeekInput, picked: HeldDays): WeekView {
+  const byId = new Map(input.tasks.map((t) => [t.id, t]))
+  const patch = (r: TaskRow): TaskRow => {
+    const before = picked.get(r.id)
+    const t = byId.get(r.id)
+    const day = before && t && pickedDay(t, before)
+    if (!day) return r
+    const word = dayWord(day.date, v.today)
+    const time = dueShown(t)?.time
+    return { ...r, date: time ? { main: time, color: dueColor(t, v.today), extra: word, ...wordAt(day, 'extra') } : { main: word, ...wordAt(day, 'main') } }
+  }
+  return { ...v, days: v.days.map((d) => ({ ...d, groups: d.groups.map((g) => (g.name === 'deadline' ? { ...g, rows: g.rows.map(patch) } : g)) })) }
+}
+
+/**
+ * 日を決めてから約0.9秒の一覧。held のタスクは並びを決める前のままにし、picked のタスクは deadline の行にも決めた日を出す。
+ * 「視差効果を減らす」では並びを止めないので、held は空で picked だけが入る
+ */
+export function withPicked(input: WeekInput, held: HeldDays, picked: HeldDays = held): WeekView {
+  const v = holdRows(input, held)
+  return picked.size ? showPicked(v, input, picked) : v
+}
+
 /**
  * 日を決めてから並び直すまでの一覧(今日・すべてと同じ流れ)。並びと見出しは決める前のまま、決めたタスクの右の日付だけ新しくする。
  * 見出しから外れる行には、締切と、決めた日(do の行は新しいやる日、ほかは早いほうの日)を出す
  */
-export function withPicked(input: WeekInput, held: HeldDays): WeekView {
+function holdRows(input: WeekInput, held: HeldDays): WeekView {
   const next = buildWeek(input)
   if (!held.size) return next
   const old = buildWeek({ ...input, tasks: beforePick(input.tasks, held) })
