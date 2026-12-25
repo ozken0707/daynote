@@ -657,6 +657,7 @@ export class SyncEngine {
           this.docs.delete(doc.key)
           await this.store.remove([doc.key])
           sent++
+          this.emit()
           continue
         }
         doc.remote = null

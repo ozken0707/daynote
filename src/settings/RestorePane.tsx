@@ -1,7 +1,7 @@
 // 「戻す」の画面(backup のページで日を選ぶと右から入る)。その日のバックアップと今で違うものだけを並べ、選んだものだけを戻す。
 // 選ぶ印は丸(daynote の四角は完了の意味なので使わない)。何を並べるかは src/backup/diff.ts が決める
 import type { DiffField, DiffRow, DiffSection } from '../backup/diff'
-import { dayTitle, sectionText } from '../backup/text'
+import { busyText, dayTitle, sectionText } from '../backup/text'
 import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
 import { FieldError } from '../ui/SheetParts'
@@ -53,7 +53,9 @@ export function RestorePane({ control, onBack, onClose }: Props) {
       </div>
       {diff && (
         <div className="bk-foot">
-          {done && !count ? (
+          {busy ? (
+            <p className="rs-state">{busyText(!!view.undoing, view.progress)}</p>
+          ) : done && !count ? (
             <p className="rs-state did" role="status">
               {done.count}件を戻しました
               <button className="rs-undo" onClick={done.undo}>

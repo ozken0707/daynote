@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { backup } from '../app/backup'
 import type { Diff, DiffRow } from '../backup/diff'
-import type { BackupDay, Known } from '../backup/restore'
+import type { BackupDay, Known, Progress } from '../backup/restore'
 import { FADE_OUT_MS, UNDO_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
 
@@ -15,6 +15,9 @@ export type RestoreView = {
   /** くらべられなかった・戻せなかった理由 */
   error?: string
   busy: boolean
+  /** 送っている間の進み具合 */
+  progress?: Progress
+  undoing?: boolean
   picked: ReadonlySet<string>
   /** ▾ で中身を開いている行 */
   open: ReadonlySet<string>
@@ -75,8 +78,8 @@ export function useRestore() {
     const mine = seq.current
     const current = () => seq.current === mine
     clearTimeout(timer.current)
-    const running = backup.restore(rows, view.known)
-    setView({ ...view, busy: true, error: undefined, done: undefined })
+    const running = backup.restore(rows, view.known, (progress) => current() && setView((v) => v && { ...v, progress }))
+    setView({ ...view, busy: true, progress: undefined, undoing: false, error: undefined, done: undefined })
     const r = await running
     void loadDays()
     if (!current()) return
@@ -89,7 +92,7 @@ export function useRestore() {
     }
     const undo = async () => {
       clearTimeout(timer.current)
-      setView((v) => v && { ...v, busy: true, done: undefined })
+      setView((v) => v && { ...v, busy: true, progress: undefined, undoing: true, done: undefined })
       const error = await r.undo().then(() => undefined, () => '元に戻せませんでした。')
       if (!current()) return
       setView((v) => v && { ...v, busy: false, error, ...(!error && { gone: new Set([...v.gone].filter((id) => !ids.includes(id))) }) })

@@ -6,8 +6,9 @@ import { addMemo, addRepeat, addSubtask, addTask, addTheme, closeTask, deleteMem
 import { MemoryStore } from '../sync/store'
 import type { DiffRow } from './diff'
 import { FakeFolder, FakeStore, fakeLock } from './fakeFolder'
-import { backupDays, openBackup, restoreRows, type RestoreDeps } from './restore'
+import { backupDays, openBackup, restoreRows, type Progress, type RestoreDeps } from './restore'
 import { newRecord, readBytes, runBackup } from './run'
+import { busyText } from './text'
 import { readZip, writeZip } from './zip'
 
 const T = (s: string) => new Date(`${s}+09:00`)
@@ -372,6 +373,79 @@ describe('undo', () => {
       expect(d.e.pendingCount()).toBe(0)
       expect(plain(files(d.drive))).toEqual(plain(undo ? before : d.original))
     }
+  })
+})
+
+describe('進み具合', () => {
+  const steps = (n: number) => Array.from({ length: n + 1 }, (_, i) => `${i}/${n}`)
+  /** 知らせた順(同じ数の繰り返しは1つにする) */
+  const watch = (d: { deps: RestoreDeps }) => {
+    let seen: string[] = []
+    d.deps.progress = (p: Progress) => {
+      const s = `${p.sent}/${p.total}`
+      if (seen.at(-1) !== s) seen.push(s)
+    }
+    return () => {
+      const out = seen
+      seen = []
+      return out
+    }
+  }
+  it('1件送るごとに進み、親と子はファイルの数で数える。undo で消す分も数える', async () => {
+    const d = await saved(async (e) => {
+      const p = await addTask(e, '親', clock.now)
+      await addSubtask(e, p, '子1', clock.now)
+      await addSubtask(e, p, '子2', clock.now)
+      for (const m of ['m1', 'm2']) await addMemo(e, m, clock.now)
+    })
+    await closeTask(d.e, task(d.e, '親').id, 'done', clock.now)
+    for (const m of memosOf(d.e)) await deleteMemo(d.e, m.id)
+    await d.e.push()
+    const seen = watch(d)
+    const r = await ok(d.restore())
+    expect(r.count).toBe(3)
+    expect(seen()).toEqual(steps(5))
+    await r.undo()
+    expect(seen()).toEqual(steps(5))
+    // 終わったあとの、ふだんの保存では知らせない
+    await addTask(d.e, 'あと', clock.now)
+    await d.e.push()
+    expect(seen()).toEqual([])
+  })
+  it('戻している間に足したものは数えない。電波が切れたら、そこで止まる', async () => {
+    const d = await saved(async (e) => {
+      for (const t of ['a', 'b', 'c']) await addTask(e, { title: t, due: '2026-12-30' }, clock.now)
+    })
+    for (const t of tasksOf(d.e)) await saveTask(d.e, { ...t, due: undefined }, clock.now)
+    await d.e.push()
+    const rows = (await d.open()).sections.flatMap((s) => s.rows)
+    const seen = watch(d)
+    const note = d.deps.progress!
+    let added = false
+    d.deps.progress = (p) => {
+      note(p)
+      if (!added) void addTask(d.e, '足した', clock.now)
+      added = true
+    }
+    d.drive.writesLeft = 2
+    await ok(restoreRows(d.deps, rows))
+    expect(seen()).toEqual(['0/3', '1/3', '2/3'])
+  })
+  it('戻せなかったときは、1度も知らせない', async () => {
+    const d = await saved(async (e) => addMemo(e, 'm', clock.now))
+    await deleteMemo(d.e, memosOf(d.e)[0].id)
+    await d.e.push()
+    const rows = (await d.open()).sections.flatMap((s) => s.rows)
+    const seen = watch(d)
+    d.drive.offline = true
+    expect((await restoreRows(d.deps, rows)).ok).toBe(false)
+    expect(seen()).toEqual([])
+  })
+  it('下の段の字: 送り始めるまでは数を出さない', () => {
+    expect(busyText(false)).toBe('戻しています')
+    expect(busyText(false, { sent: 0, total: 0 })).toBe('戻しています')
+    expect(busyText(false, { sent: 3, total: 9 })).toBe('戻しています 3/9')
+    expect(busyText(true, { sent: 1, total: 9 })).toBe('元に戻しています 1/9')
   })
 })
 

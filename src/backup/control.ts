@@ -3,7 +3,7 @@ import { logicalDate } from '../model/dates'
 import type { Band } from '../app/status'
 import { classifyError, NotSyncedError, type SyncEngine } from '../sync/engine'
 import { bandFor, shouldTell, type BackupBand } from './plan'
-import { backupDays, openBackup, restoreRows, type BackupDay, type Known, type Opened, type Restored } from './restore'
+import { backupDays, openBackup, restoreRows, type BackupDay, type Known, type Opened, type Progress, type Restored } from './restore'
 import type { DiffRow } from './diff'
 import { newRecord, resumeBackup, runBackup, stopBackup, toFailure, type BackupDeps, type BackupFolder, type BackupRecord, type BackupResult, type BackupStore } from './run'
 import { EMPTY_TEXT, NO_PERMISSION_TEXT, notSyncedText, SHARED_FOLDER_TEXT } from './text'
@@ -180,11 +180,11 @@ export function createBackupControl(env: Env) {
       if (!folder) return { ok: false, reason: NO_PERMISSION_TEXT }
       return openBackup({ engine, folder, now }, name).catch((e) => ({ ok: false, reason: `くらべられませんでした。${toFailure(e).message}` }))
     },
-    /** 選んだ行を戻す */
-    async restore(rows: readonly DiffRow[], known?: Known): Promise<Restored> {
+    /** 選んだ行を戻す。progress は、返した undo の間も呼ぶ */
+    async restore(rows: readonly DiffRow[], known?: Known, progress?: (p: Progress) => void): Promise<Restored> {
       const folder = await askFolder()
       if (!folder) return { ok: false, reason: NO_PERMISSION_TEXT }
-      return restoreRows({ engine, folder, lock: env.lock, now, log: env.log }, rows, known).catch((e) => ({ ok: false, reason: `戻せませんでした。${toFailure(e).message}` }))
+      return restoreRows({ engine, folder, lock: env.lock, now, log: env.log, progress }, rows, known).catch((e) => ({ ok: false, reason: `戻せませんでした。${toFailure(e).message}` }))
     },
     /** 止める(記録だけを消す)。返すのは元に戻す関数 */
     async stop(): Promise<() => Promise<void>> {

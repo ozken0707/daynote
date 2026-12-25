@@ -18,7 +18,11 @@ export type RestoreDeps = {
   lock: BackupDeps['lock']
   now: () => Date
   log?: (msg: string) => void
+  /** 戻す・undo で送っている間の進み具合 */
+  progress?: (p: Progress) => void
 }
+/** 送り終えたファイルの数と、送るファイルの数(選んだ件数ではない。親と子や themes の分も数える) */
+export type Progress = { sent: number; total: number }
 type Failed = { ok: false; reason: string }
 /** known: 読んだ中身(印 → 中身)。戻すときに、古い月をドライブから読み直さないため */
 export type Opened = { ok: true; diff: Diff; known: Known } | Failed
@@ -112,18 +116,30 @@ export function restoreRows(deps: RestoreDeps, rows: readonly DiffRow[], known: 
     }
     const before = changes.map((c) => ({ key: c.key, kind: c.kind, text: current(c.key) }))
     await engine.adopt(items.flatMap((i) => byKey.get(i.key) ?? []))
-    await engine.edit(changes)
     // 途中で電波が切れても、送っていない変更として端末に残り、次につながったときに続きを送る
-    await engine.push()
+    await send(deps, changes)
     deps.log?.(`バックアップから戻しました: ${changes.length} 件`)
 
     const undo = async () => {
       const t = now()
-      await engine.edit(before.filter((b) => differs(b.key, b.kind, b.text, t)).map((b) => ({ ...b, text: b.text === null ? null : touched(b.kind, b.text, t, current(b.key)) })))
-      await engine.push()
+      await send(deps, before.filter((b) => differs(b.key, b.kind, b.text, t)).map((b) => ({ ...b, text: b.text === null ? null : touched(b.kind, b.text, t, current(b.key)) })))
     }
     return { ok: true, count: rows.filter((r) => !r.blocked).length, undo }
   })
+}
+
+/** ふだんの保存の道で送る。1件送り終えるごとに進み具合を知らせる(同期の側は変えず、送っていない印が消えたかを見るだけ) */
+async function send({ engine, progress }: RestoreDeps, changes: Change[]) {
+  await engine.edit(changes)
+  const total = changes.length
+  const report = () => progress?.({ sent: changes.filter((c) => !engine.getDoc(c.key)?.dirty).length, total })
+  report()
+  const stop = engine.subscribe(report)
+  try {
+    await engine.push()
+  } finally {
+    stop()
+  }
 }
 
 /** 書く中身。updated を今にする(今の中身のほうが新しい時刻なら、それより1秒あと)。過ぎた進める日は、ふだんどおり書くときに外す */

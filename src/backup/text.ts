@@ -4,6 +4,7 @@ import type { DateStr } from '../model/types'
 import type { SyncFailure } from '../sync/engine'
 import type { DiffSection } from './diff'
 import type { BackupFailure } from './plan'
+import type { Progress } from './restore'
 import type { BackupRecord } from './run'
 
 /** 設定の行の右: 最後に保存した日(3.18。朝4時の決まりの日=zip の名前の日) */
@@ -53,6 +54,9 @@ export const EMPTY_TEXT = '0件なので、保存していません。'
 export const SHARED_FOLDER_TEXT = '別のアカウントの保存先です。別のフォルダを選んでください。'
 export const NO_PERMISSION_TEXT = 'Chrome の許可が無いので、フォルダを読めません。'
 export const STOPPED_TEXT = 'バックアップを止めました'
+
+/** 戻している間・undo の間の、下の段の字。数は送り始めてから出す */
+export const busyText = (undoing: boolean, p?: Progress) => `${undoing ? '元に戻しています' : '戻しています'}${p?.total ? ` ${p.sent}/${p.total}` : ''}`
 
 /** 戻す画面の見出し: 3.15 mon */
 export const dayTitle = (day: DateStr) => `${Number(day.slice(5, 7))}.${Number(day.slice(8))} ${weekdayOf(day)}`
