@@ -1,0 +1,219 @@
+// カレンダー画面の計算(仕様書「カレンダー画面」)。どの月にどの日を並べるか、マスに何を出すか、選ぶ日、印の幅、大きさは、このファイルだけで決める。
+// 1日の中身(どの見出しに入るか・並び・時刻・色)は week と同じ dayMaker に聞く。表示はしない。
+import { placeKey } from '../list/rowKey'
+import { addDays, dayTone, dueColor, monthOf, weekDates, type DayTone, type DueColor } from '../model/dates'
+import type { DateStr, Task } from '../model/types'
+import { beforePick, type HeldDays, type Spot } from '../today/sections'
+import { dayMaker, sectionName, type WeekDay, type WeekInput } from '../week/build'
+
+// ---- 月 ----
+
+/** 例 2026-12 */
+export type Month = string
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december']
+
+export function shiftMonth(month: Month, n: number): Month {
+  const [y, m] = month.split('-').map(Number)
+  const at = y * 12 + (m - 1) + n
+  return `${Math.floor(at / 12)}-${String((at % 12) + 1).padStart(2, '0')}`
+}
+
+/** 1日から月末までの週(日曜始まり、4〜6週)。前後の月の日も、その週の分だけ入る */
+export function monthWeeks(month: Month): DateStr[][] {
+  const last = addDays(`${shiftMonth(month, 1)}-01`, -1)
+  const weeks: DateStr[][] = []
+  for (let day = `${month}-01`; ; day = addDays(day, 7)) {
+    const week = weekDates(day)
+    weeks.push(week)
+    if (week[6] >= last) return weeks
+  }
+}
+
+/** 月の見出し。今年以外は年を付ける(january 2027) */
+export function monthTitle(month: Month, today: DateStr) {
+  const [y, m] = month.split('-')
+  const name = MONTHS[Number(m) - 1]
+  return { number: String(Number(m)), name: y === today.slice(0, 4) ? name : `${name} ${y}` }
+}
+
+// ---- 見ている月と選んだ日 ----
+
+/** today: この形にしたときの今日(朝4時に日が変わったかを見る) */
+export type CalendarAt = { month: Month; day: DateStr; today: DateStr }
+/** week のタブの中で出している方と、カレンダーの覚え書き(null は、まだ出していないか忘れたあと) */
+export type WeekPlace = { view: 'week' | 'calendar'; at: CalendarAt | null }
+
+/** ほかのタブから来たとき・開き直したとき。いつも week から、カレンダーは今月と今日から */
+export const freshPlace: WeekPlace = { view: 'week', at: null }
+
+export const openAt = (today: DateStr): CalendarAt => ({ month: monthOf(today), day: today, today })
+
+/** 右上の切り替え。見ていた月と選んだ日は覚えたまま */
+export const switchView = (p: WeekPlace, view: WeekPlace['view'], today: DateStr): WeekPlace => ({ view, at: p.at ?? openAt(today) })
+
+/** タブを押したとき。同じタブなら何も変えない(カレンダーのまま一番上へ戻るだけ) */
+export const placeAfterTab = (p: WeekPlace, sameTab: boolean): WeekPlace => (sameTab ? p : freshPlace)
+
+/** 朝4時に日が変わった: 今日を選んでいたら新しい今日へ移し、月も合わせる。ほかの日ならそのまま */
+export function rollOver(at: CalendarAt, today: DateStr): CalendarAt {
+  if (at.today === today) return at
+  return at.day === at.today ? openAt(today) : { ...at, today }
+}
+
+/** 月を移ったときに選ぶ日: 今月は今日、ほかの月は最初に締切のある日、締切が無ければ1日 */
+export function firstDay(month: Month, today: DateStr, dayOf: (date: DateStr) => WeekDay): DateStr {
+  if (month === monthOf(today)) return today
+  const days = monthWeeks(month)
+    .flat()
+    .filter((d) => monthOf(d) === month)
+  return days.find((d) => dayOf(d).groups[0]?.name === 'deadline') ?? days[0]
+}
+
+// ---- マス ----
+
+/** 1つのマスに出す締切の数。これを越えたら1件減らして「+残りの数」を出す */
+const DUES_MAX = 3
+/** do・progress の四角を並べる数(スマホの36px、パソコンの一番狭いマスに収まる数) */
+const SQUARES_MAX = 5
+
+export type CellDue = { key: string; id: string; title: string; theme?: string; color?: DueColor }
+export type CellSquare = { key: string; kind: 'do' | 'progress' }
+export type Cell = {
+  date: DateStr
+  /** 13 など。頭に0は付けない */
+  day: string
+  /** ahead: 今日から先 / past: 過ぎた日 / out: 前後の月 */
+  when: 'ahead' | 'past' | 'out'
+  tone?: DayTone
+  isToday: boolean
+  /** その日の締切の全部(スマホの横線は全部を並べる) */
+  dues: CellDue[]
+  /** パソコンで名前を出す数と、「+N」の N(0なら出さない) */
+  named: number
+  more: number
+  squares: CellSquare[]
+  /** 読み上げ: 12月25日 締切1件 do 1件 progress 1件 */
+  label: string
+}
+
+/** マスの中の名前と印の名前(一覧の行の名前と分ける) */
+const cellKey = (id: string, date: DateStr) => placeKey(id, `${date}/cell`)
+
+function squaresOf(dos: CellSquare[], progresses: CellSquare[]) {
+  // 入りきらないときも、両方あることは分かるように1つずつは残す
+  const shownDos = dos.slice(0, SQUARES_MAX - Math.min(1, progresses.length))
+  return [...shownDos, ...progresses.slice(0, SQUARES_MAX - shownDos.length)]
+}
+
+function cellOf(day: WeekDay, month: Month, today: DateStr, byId: ReadonlyMap<string, Task>): Cell {
+  const { date } = day
+  const rows = (name: 'deadline' | 'do' | 'progress') => day.groups.find((g) => g.name === name)?.rows ?? []
+  const dues = rows('deadline').map((r): CellDue => {
+    const t = byId.get(r.id)!
+    return { key: cellKey(r.id, date), id: r.id, title: r.title, theme: t.theme, color: dueColor(t, today) }
+  })
+  const [dos, progresses] = (['do', 'progress'] as const).map((kind) => rows(kind).map((r): CellSquare => ({ key: cellKey(r.id, date), kind })))
+  const named = dues.length > DUES_MAX ? DUES_MAX - 1 : dues.length
+  const count = (word: string, n: number) => (n ? ` ${word}${n}件` : '')
+  return {
+    date,
+    day: String(Number(date.slice(8))),
+    when: monthOf(date) !== month ? 'out' : date < today ? 'past' : 'ahead',
+    tone: dayTone(date),
+    isToday: date === today,
+    dues,
+    named,
+    more: dues.length - named,
+    squares: squaresOf(dos, progresses),
+    label: `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日${count('締切', dues.length)}${count('do ', dos.length)}${count('progress ', progresses.length)}`,
+  }
+}
+
+/**
+ * 月の表。日を決めてから約0.9秒の間(held)は、マスの名前と印も決める前のまま。
+ * 返すのは作る関数で、払っている間の前後の月も同じものから作る
+ */
+export function monthMaker(input: WeekInput, today: DateStr, held: HeldDays = new Map()): (month: Month) => Cell[][] {
+  const tasks = held.size ? beforePick(input.tasks, held) : input.tasks
+  const byId = new Map(tasks.map((t) => [t.id, t]))
+  const dayOf = dayMaker({ ...input, tasks })
+  return (month) => monthWeeks(month).map((week) => week.map((d) => cellOf(dayOf(d), month, today, byId)))
+}
+
+// ---- 動かすものの名前 ----
+
+/** マスの中のものの data-section */
+export const CELL_SECTION = 'cell'
+
+/** 並び直しの前と後で比べるための、一覧の行とマスの中のものの居場所 */
+export const calendarSpots = (list: WeekDay, weeks: Cell[][]): Spot[] => [
+  ...list.groups.flatMap((g) => g.rows.map((r) => ({ section: sectionName(list.date, g.name), key: r.key }))),
+  ...weeks.flat().flatMap((c) => [...c.dues, ...c.squares].map((x) => ({ section: CELL_SECTION, key: x.key }))),
+]
+
+// ---- スマホの締切の横線 ----
+
+const BARS_WIDTH = 36
+const BAR_MAX = 10
+
+/** 横線の本数・幅・間。1件に1本で、4本からは細くして36pxに収める(18本より多いと線に見えないので、そこで止める) */
+export function barsOf(n: number) {
+  const count = Math.min(n, 18)
+  const gap = count > 12 ? 1 : 2
+  const width = count ? Math.min(BAR_MAX, Math.floor(((BARS_WIDTH - gap * (count - 1)) / count) * 100) / 100) : 0
+  return { count, width, gap }
+}
+
+// ---- 大きさ ----
+
+const GRID = 24
+const snap = (px: number) => Math.floor(px / GRID) * GRID
+/** これより狭いマスには名前を入れず、スマホと同じ印にする */
+const NAMED_DAY = 72
+
+export type Space = {
+  /** 中身を置ける左の端(左のタブの列・切り欠きの右)と右の端。画面の左から数える */
+  from: number
+  to: number
+  /** 窓の高さ */
+  height: number
+  weeks: number
+  /** 600px 以上 / 1120px 以上(media.ts の SIDE・ASIDE) */
+  side: boolean
+  aside: boolean
+}
+export type Layout = { left: number; day: number; row: number; compact: boolean; aside: boolean }
+
+/** 表の左の端・1日の幅・行の高さ(仕様書「大きさ」の表) */
+export function layoutOf({ from, to, height, weeks, side, aside }: Space): Layout {
+  // 表の左は方眼の線の上(スマホ24px、左の列があるときは120px)
+  const left = Math.ceil((from + (side ? 48 : GRID)) / GRID) * GRID
+  const room = to - left
+  if (!side) return { left, day: Math.min(48, room / 7), row: 72, compact: true, aside: false }
+  // 右に残すのは、余白40px。右の列があるときは間48px+一覧300px+余白40px
+  const day = Math.max(GRID, snap((room - (aside ? 388 : 40)) / 7))
+  const compact = day < NAMED_DAY
+  const row = compact ? 72 : aside ? Math.min(144, Math.max(96, snap((height - 184) / weeks))) : 96
+  return { left, day, row, compact, aside }
+}
+
+// ---- 払い ----
+
+/** 横にこれだけ動いて、縦より横が大きいときに表を動かし始める */
+const DRAG_START_PX = 10
+/** 表の幅のこの割合を越えて引いていたら、離したときに移る */
+const DRAG_RATIO = 0.25
+/** これより速く払ったら、短くても移る(px/ms) */
+const DRAG_FLICK = 0.3
+
+export function dragStart(dx: number, dy: number): 'wait' | 'drag' | 'none' {
+  if (Math.abs(dx) >= DRAG_START_PX && Math.abs(dx) > Math.abs(dy)) return 'drag'
+  return Math.abs(dy) >= DRAG_START_PX ? 'none' : 'wait'
+}
+
+/** 離したときに移る月の向き(次の月 1、前の月 -1、戻る 0)。speed は離す直前の速さ(右が正) */
+export function dragEnd(dx: number, speed: number, width: number): -1 | 0 | 1 {
+  if (Math.abs(speed) > DRAG_FLICK) return Math.sign(speed) === Math.sign(dx) ? (dx < 0 ? 1 : -1) : 0
+  return Math.abs(dx) >= width * DRAG_RATIO ? (dx < 0 ? 1 : -1) : 0
+}

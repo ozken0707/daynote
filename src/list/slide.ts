@@ -52,7 +52,7 @@ export const isOpenRow = (row: HTMLElement) => opened?.row === row
 export const isClosingTap = (pointerId: number) => closing === pointerId
 
 /** 次のクリックを1回止める(キーボードで押したものは止めない)。until まで待っても来なければやめる */
-function swallowClick() {
+export function swallowClick() {
   const stop = (e: MouseEvent) => {
     if (e.detail === 0) return
     e.stopPropagation()

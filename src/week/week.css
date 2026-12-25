@@ -1,4 +1,48 @@
-/* week の画面。Figma にまだ無いので、値は仕様書「week 画面」の「見た目」から。行・見出しの字は list.css・all.css */
+/* week のタブの画面。値は Figma「week 画面 決定版」と仕様書「week 画面」の「見た目」から。行・見出しの字は list.css・all.css、カレンダーは calendar.css */
+
+/* ---- 右上の week・calendar の切り替え(アイコン20px、押せる範囲44px、印は4px) ---- */
+.week .small-header {
+  position: relative;
+  /* 下をすべる中身より上 */
+  z-index: 1;
+}
+/* カレンダーの小さい字は表の左の端にそろえる(week より4px右、600px 以上は8px)。入れ替えで抜けていく字は、前の場所のまま */
+.week .small-title {
+  --shift: 4px;
+  position: relative;
+}
+.week .small-title.calendar {
+  left: var(--shift);
+}
+.week .small-title.calendar .roll-old {
+  left: calc(-1 * var(--shift));
+}
+.week .small-title.week .roll-old {
+  left: var(--shift);
+}
+.view-switch {
+  position: absolute;
+  right: 8px;
+  top: calc(5px + env(safe-area-inset-top, 0px));
+  display: flex;
+}
+.view-switch button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.view-mark {
+  position: absolute;
+  left: 20px;
+  top: 36px;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+  pointer-events: none;
+}
 
 /* ---- no day(7日の下に、目立たない小さい字で。最後の日との間は .period の 24px) ---- */
 .no-day .period-head {
@@ -68,6 +112,13 @@
 
 /* ---- 600px 以上(ボタンは行の右端から出す)。値は src/ui/media.ts の SIDE と同じ ---- */
 @media (min-width: 600px) {
+  .week .small-title {
+    --shift: 8px;
+  }
+  .view-switch {
+    right: 28px;
+    top: 29px;
+  }
   .week-group .row[data-slid] {
     clip-path: inset(0);
   }
@@ -85,5 +136,13 @@
   /* 右の列の最後の行が、右下の + (下から40px、高さ56px)に隠れないだけあける */
   .week .col-right {
     padding-bottom: 64px;
+  }
+}
+
+/* カーソルを0.5秒置くと出る名前。画面の右の端に近いので、印の下に右をそろえて出す。値は src/ui/media.ts の MOUSE と同じ */
+@media (hover: hover) and (pointer: fine) {
+  .view-switch [data-tip]::before {
+    right: 0;
+    top: 100%;
   }
 }

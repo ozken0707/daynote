@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { COLS } from '../ui/media'
 
 /** ページの一番上から見た本来の位置。タブを切り替えてすべっている途中でも、動き(transform)の分を含まない */
-function pageTop(el: HTMLElement | null) {
+export function pageTop(el: HTMLElement | null) {
   let top = 0
   for (let e = el; e; e = e.offsetParent as HTMLElement | null) top += e.offsetTop
   return top

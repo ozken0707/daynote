@@ -40,9 +40,11 @@ export type TaskForm = {
 }
 
 /**
- * やる日は開いた画面で決まる。今日画面なら見ている日(ふつうは今日)、week・すべて・メモの画面なら空
+ * やる日は開いた画面で決まる。今日画面なら見ている日(ふつうは今日)、カレンダーなら選んでいる日(過ぎた日なら空)、
+ * week・すべて・メモの画面なら空
  */
-export function defaultDo(screen: 'today' | 'week' | 'all' | 'memo', viewing?: DateStr): DateStr | undefined {
+export function defaultDo(screen: 'today' | 'week' | 'calendar' | 'all' | 'memo', viewing?: DateStr, today?: DateStr): DateStr | undefined {
+  if (screen === 'calendar') return viewing && today && viewing >= today ? viewing : undefined
   return screen === 'today' ? viewing : undefined
 }
 

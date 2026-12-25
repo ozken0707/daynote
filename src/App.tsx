@@ -20,8 +20,11 @@ import { SettingsSheet } from './settings/SettingsSheet'
 import type { DateStr } from './model/types'
 import { TABS, type Tab } from './list/tabOrder'
 import './list/list.css'
-import { attachFxCanvas, motionOK, setGridOffset } from './today/motion'
-import { captureGhost, slideTabs, type Ghost } from './app/tabSlide'
+import { attachFxCanvas, motionOK } from './today/motion'
+import { attachGrid, keepGrid, settleGrid } from './app/grid'
+import { captureGhost, finishSlide, slideTabs, type Ghost } from './app/tabSlide'
+import { freshPlace, placeAfterTab, type WeekPlace } from './calendar/build'
+import { finishCalendarMotion } from './calendar/motion'
 import TodayScreen from './today/TodayScreen'
 import WeekScreen from './week/WeekScreen'
 import { isTypingTarget, listKey } from './app/keys'
@@ -51,6 +54,8 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('today')
   // 今日画面で選んだ曜日は、タブを切り替えても覚えておく(アプリを開き直したら今日に戻る)
   const [picked, setPicked] = useState<DateStr | null>(null)
+  // week とカレンダーのどちらか、見ている月と選んだ日。ほかのタブへ移ったら忘れる(いつも week から始まる)
+  const [place, setPlace] = useState<WeekPlace>(freshPlace)
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
   const [memoFocus, setMemoFocus] = useState(0)
   const { band, loading, fixing, busy, needLogin, initDone } = useStatus()
@@ -58,15 +63,9 @@ function Shell() {
   const opening = useOpening(loading, needLogin)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
-  const gridRef = useRef<HTMLDivElement>(null)
-  // 方眼のずれの足し分。タブを切り替えて一番上に戻っても、方眼は止まったまま(ずれを引き継ぐ)
-  const gridBase = useRef(0)
   const pageRef = useRef<HTMLDivElement>(null)
-  // 切り替える直前の中身の写し(すべって抜けさせる)と、動いている途中のすべり
+  // 切り替える直前の中身の写し(すべって抜けさせる)
   const ghostRef = useRef<Ghost | null>(null)
-  const slidesRef = useRef<Animation[]>([])
-  // 押したときのスクロール位置(切り替えたあとは中身が短くなって位置が変わっていることがある)
-  const scrollAtPick = useRef(0)
   const prevTab = useRef<Tab>(tab)
   // 追加シートを開く合図(Control+N・アイコンの add)。今出ている画面が受け取って開く
   const [addSeq, setAddSeq] = useState(0)
@@ -84,32 +83,6 @@ function Shell() {
     return () => cancelAnimationFrame(t)
   }, [launchReady])
 
-  // 方眼はスクロールで少し遅れてずれる(今日・すべてで同じ)
-  useEffect(() => {
-    let ticking = false
-    const apply = () => {
-      ticking = false
-      const grid = gridRef.current
-      if (!grid) return
-      if (!motionOK()) {
-        grid.style.transform = ''
-        setGridOffset(0)
-        return
-      }
-      const gy = -((Math.max(0, scrollY) * 0.18 + gridBase.current) % 24)
-      grid.style.transform = `translateY(${gy}px)`
-      setGridOffset(gy)
-    }
-    const onScroll = () => {
-      if (ticking) return
-      ticking = true
-      requestAnimationFrame(apply)
-    }
-    apply()
-    addEventListener('scroll', onScroll, { passive: true })
-    return () => removeEventListener('scroll', onScroll)
-  }, [])
-
   // タブの切り替え: 方眼は止めたまま、中身だけが全幅ですべる。スマホは横、パソコンは縦。
   // 向きはタブの並び(今日→week→すべて→メモ)。先のタブへは今の中身が左へ(パソコンは上へ)抜け、新しい中身が右(下)から入る
   useLayoutEffect(() => {
@@ -118,26 +91,27 @@ function Shell() {
     if (from === tab) return
     const ghost = ghostRef.current
     ghostRef.current = null
-    // 新しい画面は一番上から。方眼はずれを引き継いで動かさない
-    gridBase.current = (gridBase.current + Math.max(0, scrollAtPick.current) * 0.18) % 24
+    // 新しい画面は一番上から。方眼は見えていた位置のまま動かさない
     scrollTo({ top: 0 })
+    settleGrid()
     const page = pageRef.current
     if (!page || !motionOK()) return
     const dir = Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))
-    slidesRef.current = slideTabs(page, ghost, dir, matches(SIDE))
+    slideTabs(page, ghost, dir, matches(SIDE))
   }, [tab])
 
   const pick = (t: Tab) => {
+    setPlace((p) => placeAfterTab(p, t === tab))
     // 同じタブをもう一度押すと、一番上までなめらかに戻る。印は動かない。メモは入力欄にカーソル
     if (t === tab) {
       scrollTo({ top: 0, behavior: motionOK() ? 'smooth' : 'auto' })
       if (t === 'memo') setMemoFocus((n) => n + 1)
     } else {
       // 途中で別のタブを押したら、前のすべりは終わらせてから今の中身の写しを取る
-      slidesRef.current.forEach((a) => a.finish())
-      slidesRef.current = []
+      finishSlide()
+      finishCalendarMotion()
       ghostRef.current = motionOK() ? captureGhost(pageRef.current) : null
-      scrollAtPick.current = scrollY
+      keepGrid()
       setTab(t)
     }
   }
@@ -166,7 +140,7 @@ function Shell() {
   if (opening.plain || (loading && !opening.cover)) {
     return (
       <div className="screen">
-        <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
+        <div className="grid-layer grid-bg" ref={attachGrid} aria-hidden />
         <StatusBand band={band} fixing={fixing} />
         <Loading landing={opening.landing} onLanded={opening.onLanded} />
       </div>
@@ -175,7 +149,7 @@ function Shell() {
 
   return (
     <div className="screen">
-      <div className="grid-layer grid-bg" ref={gridRef} aria-hidden />
+      <div className="grid-layer grid-bg" ref={attachGrid} aria-hidden />
       <StatusBand band={frontBand(band, backupState)} fixing={band ? fixing : backupState.saving} onFixBackup={fixBackup} />
       <BusySpinner busy={busy} />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
@@ -184,7 +158,7 @@ function Shell() {
         {tab === 'today' ? (
           <TodayScreen picked={picked} onPick={setPicked} onAll={() => pick('all')} addSeq={addSeq} />
         ) : tab === 'week' ? (
-          <WeekScreen addSeq={addSeq} />
+          <WeekScreen addSeq={addSeq} place={place} onPlace={setPlace} />
         ) : tab === 'all' ? (
           <AllScreen addSeq={addSeq} />
         ) : (

@@ -13,6 +13,14 @@
   pointer-events: none;
   will-change: transform;
 }
+/* カレンダーの間だけ、中身と同じ紙に敷く(表といっしょにスクロールする。app/grid.ts) */
+.grid-layer.anchored {
+  position: absolute;
+  inset: -48px 0 0;
+}
+.screen:has(> .grid-layer.anchored) {
+  position: relative;
+}
 /* 方眼が光るのを描く所(動いている間だけ描く) */
 .fx {
   position: fixed;
@@ -450,6 +458,11 @@
   z-index: 1;
   overflow: hidden;
   pointer-events: none;
+}
+.tab-ghost > * {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
 }
 
 /* ---- 長押しの並べ替え(今日画面・すべて画面・詳細シートの子) ---- */

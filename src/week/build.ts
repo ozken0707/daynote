@@ -1,4 +1,5 @@
 // week の画面で、何をどの日のどの見出しに出すか(仕様書「week 画面」)。決まりはこのファイルだけにまとめる。
+// 1日ずつの作り方(sourceOf)は、カレンダー画面の選んだ日とマスでも使う(dayMaker)。
 // 今日から7日間に、締切・やる日・進める日のある未完了のタスクを出す(同じタスクが別の日に何回出てもよい)。日の決まっていないものは no day。
 import { placeKey } from '../list/rowKey'
 import { addDays, deadlineDate, dueColor, dueKey, dueShown, isOverdue, logicalDate } from '../model/dates'
@@ -84,7 +85,10 @@ function noDayKey(t: Task, c: Ctx) {
   return t.due ? `2 ${dueKey(t)}` : '3'
 }
 
-export function buildWeek(input: WeekInput): WeekView {
+/** 1日ずつの一覧と no day を作る所。week は今日から7日、カレンダー画面は好きな1日を聞く */
+type Source = { today: DateStr; dayOf: (date: DateStr) => WeekDay; noDay: () => TaskRow[] }
+
+function sourceOf(input: WeekInput): Source {
   const today = logicalDate(input.now)
   const c: Ctx = { today, now: input.now }
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
@@ -108,32 +112,40 @@ export function buildWeek(input: WeekInput): WeekView {
     date,
   })
 
-  const days = Array.from({ length: WEEK_DAYS }, (_, i): WeekDay => {
-    const date = addDays(today, i)
+  const dayOf = (date: DateStr): WeekDay => {
     const sectionOf = (t: Task) => WEEK_SECTIONS.find((s) => SECTION_RULES[s](t, date, today))
     const groups = WEEK_SECTIONS.map((name) => {
       const list = open.filter((t) => sectionOf(t) === name)
       return { name, rows: sorted(list, name === 'deadline' ? dueKey : () => '').map((t) => rowOf(t, date, dayLines(t, name, date, c))) }
     })
     return { date, groups: groups.filter((g) => g.rows.length) }
-  })
-  const noDay = sorted(
-    open.filter((t) => inNoDay(t, today, byId)),
-    (t) => noDayKey(t, c),
-  ).map((t) => rowOf(t, NO_DAY, twoLines(t, c, doOf(lateDo(t, today)))))
-  return { today, noDay, days }
+  }
+  const noDay = () =>
+    sorted(
+      open.filter((t) => inNoDay(t, today, byId)),
+      (t) => noDayKey(t, c),
+    ).map((t) => rowOf(t, NO_DAY, twoLines(t, c, doOf(lateDo(t, today)))))
+  return { today, dayOf, noDay }
 }
+
+const weekOf = (s: Source): WeekView => ({
+  today: s.today,
+  noDay: s.noDay(),
+  days: Array.from({ length: WEEK_DAYS }, (_, i) => s.dayOf(addDays(s.today, i))),
+})
+
+export const buildWeek = (input: WeekInput): WeekView => weekOf(sourceOf(input))
 
 /** 見出しの名前(行のいる所を見分ける data-section) */
 export const sectionName = (date?: DateStr, name?: WeekSection) => (date ? `${date} ${name}` : NO_DAY)
 
-const spotsOf = (v: WeekView): Spot[] => [
+export const weekSpots = (v: WeekView): Spot[] => [
   ...v.noDay.map((r) => ({ section: sectionName(), key: r.key })),
   ...v.days.flatMap((d) => d.groups.flatMap((g) => g.rows.map((r) => ({ section: sectionName(d.date, g.name), key: r.key })))),
 ]
 
 /** 並び直しで外れる行と新しく出る行 */
-export const movedWeekRows = (from: WeekView, to: WeekView) => movedSpots(spotsOf(from), spotsOf(to))
+export const movedWeekRows = (from: WeekView, to: WeekView) => movedSpots(weekSpots(from), weekSpots(to))
 
 /** 決めた日: 新しくなったやる日か、足した進める日のうち一番早い日。外しただけなら無し */
 function pickedDay(t: Task, before: Pick<Task, 'do' | 'progress'>): NextDay | undefined {
@@ -143,37 +155,32 @@ function pickedDay(t: Task, before: Pick<Task, 'do' | 'progress'>): NextDay | un
 }
 
 /** deadline の行は日を決めても右が時刻のままなので、決めた直後だけ決めた日を出す(時刻があれば下の段) */
-function showPicked(v: WeekView, input: WeekInput, picked: HeldDays): WeekView {
+function showPicked(s: Source, input: WeekInput, picked: HeldDays): Source {
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
   const patch = (r: TaskRow): TaskRow => {
     const before = picked.get(r.id)
     const t = byId.get(r.id)
     const day = before && t && pickedDay(t, before)
     if (!day) return r
-    const word = dayWord(day.date, v.today)
+    const word = dayWord(day.date, s.today)
     const time = dueShown(t)?.time
-    return { ...r, date: time ? { main: time, color: dueColor(t, v.today), extra: word, ...wordAt(day, 'extra') } : { main: word, ...wordAt(day, 'main') } }
+    return { ...r, date: time ? { main: time, color: dueColor(t, s.today), extra: word, ...wordAt(day, 'extra') } : { main: word, ...wordAt(day, 'main') } }
   }
-  return { ...v, days: v.days.map((d) => ({ ...d, groups: d.groups.map((g) => (g.name === 'deadline' ? { ...g, rows: g.rows.map(patch) } : g)) })) }
-}
-
-/**
- * 日を決めてから約0.9秒の一覧。held のタスクは並びを決める前のままにし、picked のタスクは deadline の行にも決めた日を出す。
- * 「視差効果を減らす」では並びを止めないので、held は空で picked だけが入る
- */
-export function withPicked(input: WeekInput, held: HeldDays, picked: HeldDays = held): WeekView {
-  const v = holdRows(input, held)
-  return picked.size ? showPicked(v, input, picked) : v
+  const dayOf = (date: DateStr): WeekDay => {
+    const d = s.dayOf(date)
+    return { ...d, groups: d.groups.map((g) => (g.name === 'deadline' ? { ...g, rows: g.rows.map(patch) } : g)) }
+  }
+  return { ...s, dayOf }
 }
 
 /**
  * 日を決めてから並び直すまでの一覧(今日・すべてと同じ流れ)。並びと見出しは決める前のまま、決めたタスクの右の日付だけ新しくする。
  * 見出しから外れる行には、締切と、決めた日(do の行は新しいやる日、ほかは早いほうの日)を出す
  */
-function holdRows(input: WeekInput, held: HeldDays): WeekView {
-  const next = buildWeek(input)
+function holdRows(input: WeekInput, held: HeldDays): Source {
+  const next = sourceOf(input)
   if (!held.size) return next
-  const old = buildWeek({ ...input, tasks: beforePick(input.tasks, held) })
+  const old = sourceOf({ ...input, tasks: beforePick(input.tasks, held) })
   const byId = new Map(input.tasks.map((t) => [t.id, t]))
   const c: Ctx = { today: next.today, now: input.now }
   const patch = (r: TaskRow, stay: TaskRow[] | undefined, section?: WeekSection): TaskRow => {
@@ -185,11 +192,29 @@ function holdRows(input: WeekInput, held: HeldDays): WeekView {
     return { ...r, date: twoLines(t, c, section === 'do' && t.do ? doOf(t.do) : first) }
   }
   return {
-    ...old,
-    noDay: old.noDay.map((r) => patch(r, next.noDay)),
-    days: old.days.map((d, i) => ({
-      ...d,
-      groups: d.groups.map((g) => ({ ...g, rows: g.rows.map((r) => patch(r, next.days[i].groups.find((x) => x.name === g.name)?.rows, g.name)) })),
-    })),
+    today: next.today,
+    noDay: () => {
+      const stay = next.noDay()
+      return old.noDay().map((r) => patch(r, stay))
+    },
+    dayOf: (date) => {
+      const stay = next.dayOf(date).groups
+      const d = old.dayOf(date)
+      return { ...d, groups: d.groups.map((g) => ({ ...g, rows: g.rows.map((r) => patch(r, stay.find((x) => x.name === g.name)?.rows, g.name)) })) }
+    },
   }
 }
+
+/**
+ * 日を決めてから約0.9秒の一覧。held のタスクは並びを決める前のままにし、picked のタスクは deadline の行にも決めた日を出す。
+ * 「視差効果を減らす」では並びを止めないので、held は空で picked だけが入る
+ */
+function pickedSource(input: WeekInput, held: HeldDays, picked: HeldDays): Source {
+  const s = holdRows(input, held)
+  return picked.size ? showPicked(s, input, picked) : s
+}
+
+export const withPicked = (input: WeekInput, held: HeldDays, picked: HeldDays = held): WeekView => weekOf(pickedSource(input, held, picked))
+
+/** 好きな1日の一覧(カレンダー画面)。week の1日と同じ決まりで、日を決めた直後の扱いも同じ。過ぎた日もそのまま聞ける */
+export const dayMaker = (input: WeekInput, held: HeldDays = new Map(), picked: HeldDays = held) => pickedSource(input, held, picked).dayOf

@@ -1,0 +1,331 @@
+/* カレンダーの画面。値は Figma「カレンダー画面 決定版」と仕様書「カレンダー画面」から。表の左・1日の幅・行の高さは build.ts の layoutOf が決めて変数で渡す。
+   日を選ぶシートの表が .cal を使っているので、ここでは mc-(month calendar)を頭に付ける */
+.mc {
+  position: relative;
+  /* 見出しの下から、表の上の線まで */
+  padding-top: var(--mc-head);
+  --mc-head: 54px;
+  /* 線の右の端をあける幅 */
+  --mc-gap: 12px;
+}
+.mc.compact {
+  --mc-gap: 6px;
+}
+
+/* ---- 月の数字と名前、‹ › ---- */
+.mc-title {
+  position: absolute;
+  left: var(--mc-left);
+  top: calc(var(--mc-head) - 57.5px);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+.mc-nav {
+  position: absolute;
+  z-index: 2;
+  /* 右の印の端を、表の右の端にそろえる(押せる範囲は14px外へ出る)。画面からははみ出さない */
+  right: max(0px, calc(100% - var(--mc-left) - var(--mc-table) - 14px));
+  top: calc(var(--mc-head) - 64px);
+  display: flex;
+  align-items: center;
+}
+.mc-step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  /* すぐ上の切り替えの印と重なる分は、半分ずつに分ける */
+  clip-path: inset(7px 0 0);
+}
+.mc-today {
+  height: 44px;
+  padding: 0 8px;
+  font: 400 11px/14px var(--font-mono);
+  color: var(--sub);
+}
+.mc-names {
+  position: absolute;
+  left: var(--mc-left);
+  top: calc(var(--mc-head) - 24px);
+  display: grid;
+  grid-template-columns: repeat(7, var(--mc-day));
+}
+.mc-names span {
+  width: 24px;
+  padding-top: 5px;
+  display: flex;
+  justify-content: center;
+  font: 400 11px/14px var(--font-mono);
+  white-space: nowrap;
+}
+.mc-names span:not(.tone-sunday, .tone-saturday) {
+  color: var(--faint);
+}
+
+/* ---- 表 ---- */
+.mc-clip {
+  position: relative;
+  margin-left: var(--mc-left);
+  width: var(--mc-table);
+  /* 横の動きは表が受け、縦のスクロールと拡大はそのまま */
+  touch-action: pan-y pinch-zoom;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.mc-table {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(7, var(--mc-day));
+  grid-auto-rows: var(--mc-row);
+}
+.mc-table:is(.ghost, .peek) {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+.mc-cell {
+  position: relative;
+}
+/* 日付の上の線。前後の月には引かない */
+.mc-line {
+  position: absolute;
+  left: 0;
+  right: var(--mc-gap);
+  top: 0;
+  height: 1px;
+}
+.mc-cell.ahead .mc-line {
+  background: var(--faint);
+}
+.mc-cell.past .mc-line {
+  background: var(--line);
+}
+/* 選んだ日は、四角の右だけに出す(四角の左の丸みから出さない) */
+.mc-table:not([data-moving]) .mc-cell.selected .mc-line {
+  left: 22px;
+}
+.mc-num {
+  position: relative;
+  display: block;
+  width: 24px;
+  height: 25px;
+  padding-top: 3px;
+  text-align: center;
+  font: 400 13px/16px var(--font-mono);
+  color: var(--ink);
+}
+.mc-num.past {
+  color: var(--sub);
+}
+.mc-num.out {
+  color: var(--faint);
+}
+.mc-num.sunday {
+  color: var(--sunday);
+}
+.mc-num.sunday.past {
+  color: var(--sunday-past);
+}
+.mc-num.sunday.out {
+  color: var(--sunday-out);
+}
+.mc-num.saturday {
+  color: var(--saturday);
+}
+.mc-num.saturday.past {
+  color: var(--saturday-past);
+}
+.mc-num.saturday.out {
+  color: var(--saturday-out);
+}
+.mc-dot {
+  position: absolute;
+  left: 10px;
+  top: 18px;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+/* 選んだ日の黒い四角 */
+.mc-sel {
+  position: absolute;
+  z-index: 1;
+  left: 0;
+  top: 0;
+  width: 24px;
+  height: 25px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--ink);
+  pointer-events: none;
+}
+.mc-sel-in {
+  width: var(--mc-table);
+  display: grid;
+  grid-template-columns: repeat(7, var(--mc-day));
+  grid-auto-rows: var(--mc-row);
+}
+.mc-sel .mc-num {
+  color: var(--onink);
+}
+.mc-sel .mc-num.sunday {
+  color: var(--sunday-on-ink);
+}
+.mc-sel .mc-num.saturday {
+  color: var(--saturday-on-ink);
+}
+.mc-sel .mc-dot {
+  background: var(--accent-on-ink);
+}
+.mc-pick {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+}
+
+/* ---- マスの中(パソコン): 名前とテーマ、do・progress の四角 ---- */
+.mc-due {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: calc(var(--mc-day) - 5px);
+  height: 23px;
+  padding-left: 6px;
+  text-align: left;
+  color: var(--ink);
+}
+/* 数字の箱(25px)の下、行の上から26px */
+.mc-pick + .mc-due {
+  margin-top: 1px;
+}
+.mc-due::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 3px;
+  width: 2px;
+  height: 18px;
+  background: var(--accent);
+}
+.mc-due.warn::before {
+  background: var(--warn);
+}
+.mc-due span {
+  overflow: hidden;
+  white-space: nowrap;
+  /* 入りきらない字は、右の端で薄くして消す */
+  margin-left: -6px;
+  padding-left: 6px;
+  -webkit-mask: linear-gradient(to right, #000 93%, transparent);
+  mask: linear-gradient(to right, #000 93%, transparent);
+}
+.mc-due-title {
+  font: 400 11px/12px var(--font-ja);
+}
+/* テーマが無ければ、名前を真ん中に */
+.mc-due-title:only-child {
+  line-height: 22px;
+}
+.mc-due-theme {
+  font: 400 10px/11px var(--font-ja);
+  color: var(--sub);
+}
+.mc-more {
+  position: absolute;
+  z-index: 3;
+  left: 6px;
+  top: 76px;
+  font: 400 11px/14px var(--font-mono);
+  color: var(--sub);
+  pointer-events: none;
+}
+.mc-squares {
+  position: absolute;
+  z-index: 3;
+  right: var(--mc-gap);
+  top: 8px;
+  display: flex;
+  gap: 2px;
+  pointer-events: none;
+}
+.mc-square {
+  width: 5px;
+  height: 5px;
+}
+.mc-square.do {
+  background: var(--sub);
+}
+.mc-square.progress {
+  border: 1px solid var(--sub);
+}
+
+/* ---- マスの中(スマホ): 上の段が締切の横線、下の段が do・progress の四角。片方しか無くても段は動かさない ---- */
+.mc-bars {
+  position: absolute;
+  z-index: 3;
+  left: 5px;
+  top: 33px;
+  display: flex;
+  pointer-events: none;
+}
+.mc-bar {
+  height: 3px;
+  background: var(--accent);
+}
+.mc-bar.warn {
+  background: var(--warn);
+}
+.mc.compact .mc-squares {
+  left: 5px;
+  right: auto;
+  top: 44px;
+}
+
+/* ---- 選んだ日の一覧(行と見出しは week と同じ) ---- */
+.mc-list {
+  /* 下のタブ(48px+下の余白)と、+の高さ+16px */
+  padding: 18px 20px calc(72px + 48px + var(--tabs-bottom)) var(--mc-left);
+}
+.mc-empty {
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+
+/* ---- 600px 以上。値は src/ui/media.ts の SIDE と同じ ---- */
+@media (min-width: 600px) {
+  .mc {
+    --mc-head: 64px;
+  }
+  .mc-title {
+    top: calc(var(--mc-head) - 63.5px);
+  }
+  .mc-nav {
+    top: calc(var(--mc-head) - 70px);
+  }
+  .mc-list {
+    padding: 20px 40px calc(40px + 56px + 16px) var(--mc-left);
+  }
+}
+
+/* ---- 1120px 以上(一覧は表の右)。値は src/ui/media.ts の ASIDE と同じ ---- */
+@media (min-width: 1120px) {
+  .mc {
+    display: grid;
+    grid-template-columns: calc(var(--mc-left) + var(--mc-table)) minmax(0, 1fr);
+    column-gap: 48px;
+    align-items: start;
+    padding-bottom: 40px;
+  }
+  /* 一覧の日付は、月の数字と同じ高さから。下は最後の行が右下の + に隠れないだけあける */
+  .mc-list {
+    margin-top: calc(-1 * var(--mc-head));
+    padding: 0 40px 64px 0;
+  }
+}

@@ -39,6 +39,15 @@ describe('最初の値', () => {
     expect(defaultDo('week', '2026-12-19')).toBeUndefined()
     expect(emptyForm(defaultDo('today', '2026-12-19')).do).toBe('2026-12-19')
   })
+  it('カレンダーから足すときは選んでいる日。過ぎた日なら空', () => {
+    const today = '2026-12-25'
+    expect(defaultDo('calendar', today, today)).toBe(today)
+    expect(defaultDo('calendar', '2026-12-28', today)).toBe('2026-12-28')
+    expect(defaultDo('calendar', '2026-12-24', today)).toBeUndefined()
+    // 前後の月の日
+    expect(defaultDo('calendar', '2027-01-02', today)).toBe('2027-01-02')
+    expect(defaultDo('calendar', '2026-11-30', today)).toBeUndefined()
+  })
   it('名前が空なら追加できない', () => {
     expect(canSubmit(emptyForm())).toBe(false)
     expect(canSubmit({ ...emptyForm(), title: '   ' })).toBe(false)

@@ -28,12 +28,12 @@ export function takeDrop(key: string): number | null {
   return Date.now() > p.until ? null : p.delay
 }
 
-/** 行を少し上から落として止める(視差効果を減らす設定なら何もしない) */
-export function dropIn(el: HTMLElement, delay: number) {
+/** 行を少し上から落として止める(視差効果を減らす設定なら何もしない)。px: 落ちてくる高さ(カレンダーのマスの中は低くする) */
+export function dropIn(el: HTMLElement, delay: number, px = DROP_PX) {
   if (!motionOK()) return
   el.animate(
     [
-      { transform: `translateY(-${DROP_PX}px)`, opacity: 0 },
+      { transform: `translateY(-${px}px)`, opacity: 0 },
       { transform: 'none', opacity: 1 },
     ],
     { duration: DROP_MS, delay, easing: DROP_EASE, fill: 'backwards' },
