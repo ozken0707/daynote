@@ -4,7 +4,7 @@
 import { useEffect } from 'react'
 import { backup, useBackup } from '../app/backup'
 import { fixWord } from '../backup/plan'
-import { failureText, savedAt, savedDay, savedNotes, STOPPED_TEXT } from '../backup/text'
+import { failureText, NO_BACKUP_TEXT, savedAt, savedDay, savedNotes, STOPPED_TEXT } from '../backup/text'
 import { Calendar } from '../add/parts'
 import type { DateStr } from '../model/types'
 import type { RestoreControl } from './useRestore'
@@ -90,17 +90,19 @@ export function BackupPane({ today, restore, onBack, onClose, onRestore }: Props
             {days && (
               <section className="st-group last">
                 <p className="st-label">restore</p>
-                <p className="bk-note">戻したい日を選ぶと、今と違うものが出ます。</p>
-                <Calendar
-                  today={today}
-                  values={[]}
-                  only={days.map((d) => d.day)}
-                  start={restore.view?.day.day}
-                  onPick={(d) => {
-                    restore.pick(d)
-                    onRestore()
-                  }}
-                />
+                <p className="bk-note">{days.length ? '戻したい日を選ぶと、今と違うものが出ます。' : NO_BACKUP_TEXT}</p>
+                {!!days.length && (
+                  <Calendar
+                    today={today}
+                    values={[]}
+                    only={days.map((d) => d.day)}
+                    start={restore.view?.day.day}
+                    onPick={(d) => {
+                      restore.pick(d)
+                      onRestore()
+                    }}
+                  />
+                )}
               </section>
             )}
           </>

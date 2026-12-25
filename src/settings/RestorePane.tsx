@@ -85,7 +85,7 @@ function Section({ section, view, control }: { section: DiffSection; view: Resto
   const { name, note } = sectionText(section, rows.length)
   const free = rows.filter((r) => !r.blocked).map((r) => r.id)
   const all = free.every((id) => view.picked.has(id))
-  // ふだんの完了はたたんでおく。まとめて閉じた分があるときは、最初から開いておく(diff.ts が決める)
+  // ふだんの完了はたたんでおく。まとめて閉じた分は、最初から開いておく(diff.ts が決める)
   const folds = section.kind === 'closed'
   const id = section.at ?? section.kind
   const open = !folds || view.turned.has(id) === !!section.folded

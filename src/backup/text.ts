@@ -48,6 +48,7 @@ export function notSyncedText(f: SyncFailure | undefined): string {
   return `${why}、まだ保存していません。次に合わせ終わったときに保存します。`
 }
 
+export const NO_BACKUP_TEXT = 'まだバックアップがありません'
 export const EMPTY_TEXT = '0件なので、保存していません。'
 export const SHARED_FOLDER_TEXT = '別のアカウントの保存先です。別のフォルダを選んでください。'
 export const NO_PERMISSION_TEXT = 'Chrome の許可が無いので、フォルダを読めません。'

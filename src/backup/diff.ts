@@ -6,7 +6,7 @@ import { tidyProgress } from '../model/progress'
 import { parseRepeatOrder, serializeRepeatOrder } from '../model/repeatOrder'
 import { parseTaskOrder, serializeTaskOrder } from '../model/taskOrder'
 import type { DateStr, LogEntry, Task } from '../model/types'
-import { check, keyFromPath, pathFor, type DocKind } from '../sync/docs'
+import { basename, check, keyFromPath, pathFor, type DocKind } from '../sync/docs'
 import type { Snapshot } from '../sync/engine'
 import { withoutTopFolder } from './plan'
 
@@ -44,7 +44,7 @@ export type DiffSection = {
   at?: string
   /** まとめて閉じた分の閉じ方(完了 / 取りやめ / 完了・取りやめ) */
   how?: string
-  /** 最初はたたんでおく(ふだんの完了だけ。まとめて閉じた分があるときは、事故かもしれないので開いておく) */
+  /** 最初はたたんでおく(ふだんの完了だけ。まとめて閉じた分は、事故かもしれないので上に開いて置く) */
   folded?: boolean
   rows: DiffRow[]
 }
@@ -58,13 +58,17 @@ export type Diff = {
   broken: number
 }
 
-/** 読めなくて戻せない理由。どのファイルか(親か子か、名前。名前が無ければファイル名)を先に出す */
+/** 読めなくて戻せない理由。どのファイルか(親か子か、名前とファイル名。名前が無ければファイル名だけ)を先に出す */
 function blockedText(bad: readonly One[], root: string, isParent: boolean): string {
-  const names = (list: readonly One[]) => list.map((o) => `「${nameOf(o.item) || o.blocked!.slice(o.blocked!.lastIndexOf('/') + 1)}」`).join('')
+  const label = (o: One) => {
+    const [name, file] = [nameOf(o.item), basename(o.blocked!)]
+    return name ? `「${name}」(${file})` : ` ${file} `
+  }
+  const names = (list: readonly One[]) => list.map(label).join('、')
   const kids = bad.filter((o) => o.item.key !== root)
   const main = bad.filter((o) => o.item.key === root)
   const which = [main.length && `${isParent ? '親' : ''}${names(main)}`, kids.length && `子${names(kids)}`].filter(Boolean).join('と')
-  return `${which}のファイルが読めないので戻せません。ドライブでこのファイルを消すと戻せます。`
+  return `${which.trimStart()}のファイルが読めないので戻せません。ドライブでこのファイルを消すと戻せます。`
 }
 
 const FILES = ['focus', 'themes', 'taskOrder', 'repeatOrder'] as const
@@ -169,10 +173,10 @@ export function compare(zip: readonly { path: string; text: string }[], snap: Sn
   const of = (kind: Kind | 'files') => rows.filter((r) => r.kind === kind && !inBulk.has(r.row)).map((r) => r.row)
   const all: DiffSection[] = [
     ...bulk.map(([minute, list]): DiffSection => ({ kind: 'bulk', at: shortTime(minute), rows: list.map((r) => r.row) })),
+    ...bulkClosed.map(([minute, list]): DiffSection => ({ kind: 'closed', at: shortTime(minute), how: howClosed(list.map((r) => r.closed!.status)), rows: list.map((r) => r.row) })),
     { kind: 'gone', rows: of('gone') },
     { kind: 'changed', rows: of('changed') },
-    ...bulkClosed.map(([minute, list]): DiffSection => ({ kind: 'closed', at: shortTime(minute), how: howClosed(list.map((r) => r.closed!.status)), rows: list.map((r) => r.row) })),
-    { kind: 'closed', folded: !bulkClosed.length, rows: of('closed') },
+    { kind: 'closed', folded: true, rows: of('closed') },
     { kind: 'files', rows: of('files') },
   ]
   const sections = all.filter((s) => s.rows.length)

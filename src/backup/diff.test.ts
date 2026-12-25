@@ -94,11 +94,22 @@ describe('まとめて変わったもの', () => {
   describe('まとめて閉じたもの', () => {
     const shut = (i: number, time: string, status: 'done' | 'dropped' = 'done', updated = time) => task(`t${i}`, { due: '2027-03-20', status, closed: T(time), updated: T(updated) })
     const show = (now: F[]) => diff(zip, now).sections.map((s) => [s.kind, !!s.folded, sectionText(s, s.rows.length).note])
-    it('同じ分に5件以上なら、添え書きを付けて分け、closed は最初から開く', () => {
+    it('同じ分に5件以上なら、添え書きを付けて分け、そこだけ最初から開く', () => {
       expect(show(zip.map((_, i) => shut(i, '03-17T14:02')))).toEqual([['closed', false, '3/17 14:02 に6件まとめて完了']])
       expect(show(zip.map((_, i) => shut(i, i < 5 ? '03-17T14:02' : '03-16T09:00')))).toEqual([
         ['closed', false, '3/17 14:02 に5件まとめて完了'],
-        ['closed', false, 'そのあと完了・取りやめにした 1件'],
+        ['closed', true, 'そのあと完了・取りやめにした 1件'],
+      ])
+    })
+    it('まとめて閉じた分は、gone や中身の違いより上に置く。まとめて変わった分の次', () => {
+      const more = [...Array.from({ length: 5 }, (_, i) => task(`c${i}`)), task('消えた'), task('違う')]
+      const now = [...zip.map((_, i) => shut(i, i < 5 ? '03-17T14:02' : '03-16T09:00')), ...more.slice(0, 5).map((_, i) => task(`c${i}`, { due: '2027-03-30', updated: T('03-15T10:00') })), task('違う', { due: '2027-03-30', updated: T('03-18T10:00') })]
+      expect(diff([...zip, ...more], now).sections.map((s) => [s.kind, s.at, !!s.folded])).toEqual([
+        ['bulk', '3/15 10:00', false],
+        ['closed', '3/17 14:02', false],
+        ['gone', undefined, false],
+        ['changed', undefined, false],
+        ['closed', undefined, true],
       ])
     })
     it('取りやめ・両方が混ざったとき', () => {
@@ -153,14 +164,14 @@ describe('戻さないもの', () => {
     const d = diff([task('a'), task('親'), task('子', { parent: '親' })], [task('親', { due: '2027-03-30' })], ['tasks/a.md', 'tasks/子.md'])
     expect(d.sections.map((s) => s.kind)).toEqual(['changed'])
     const why = (which: string) => `${which}のファイルが読めないので戻せません。ドライブでこのファイルを消すと戻せます。`
-    expect(d.sections[0].rows.map((r) => [r.title, r.blocked])).toEqual([['親', why('子「子」')], ['a', why('「a」')]])
+    expect(d.sections[0].rows.map((r) => [r.title, r.blocked])).toEqual([['親', why('子「子」(子.md)')], ['a', why('「a」(a.md)')]])
   })
-  it('読めないのが親か子か、名前を出す。名前が無ければファイル名', () => {
+  it('読めないのが親か子か、名前とファイル名を出す。名前が無ければファイル名だけ', () => {
     const zip = [task('親'), task('子1', { parent: '親' }), task('子2', { parent: '親' }), memo('20270310-1000-aaaa', '')]
     const why = (...bad: string[]) => diff(zip, zip.filter((f) => !bad.includes(f.path)), bad).sections[0].rows[0].blocked
-    expect(why('tasks/親.md')).toMatch(/^親「親」のファイル/)
-    expect(why('tasks/親.md', 'tasks/子1.md', 'tasks/子2.md')).toMatch(/^親「親」と子「子1」「子2」のファイル/)
-    expect(why('memos/20270310-1000-aaaa.md')).toMatch(/^「20270310-1000-aaaa.md」のファイル/)
+    expect(why('tasks/親.md')).toMatch(/^親「親」\(親\.md\)のファイル/)
+    expect(why('tasks/親.md', 'tasks/子1.md', 'tasks/子2.md')).toMatch(/^親「親」\(親\.md\)と子「子1」\(子1\.md\)、「子2」\(子2\.md\)のファイル/)
+    expect(why('memos/20270310-1000-aaaa.md')).toMatch(/^20270310-1000-aaaa\.md のファイル/)
   })
   it('zip の中の壊れたファイルは除いて数える', () => {
     const noClosed = task('b').text.replace('status: todo', 'status: done')
