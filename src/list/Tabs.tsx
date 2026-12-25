@@ -1,9 +1,12 @@
 // タブ(スマホは下の帯、600px 以上は左の72pxの縦の列)。印(4pxの四角)は押したタブへすべって移る(約0.36秒)。
 import { useLayoutEffect, useRef } from 'react'
 import { motionOK, MOVE_EASE } from '../today/motion'
-import { Icon } from '../ui/Icon'
+import { Icon, type IconName } from '../ui/Icon'
 import { matches, SIDE } from '../ui/media'
 import { TABS, type Tab } from './tabOrder'
+
+/** タブの図柄(仕様書「画面」)。week の中の切り替えは rows-3 と calendar-days で、タブはいつも calendar-days */
+const TAB_ICONS: Record<Tab, IconName> = { today: 'house', week: 'calendar-days', all: 'all', memo: 'memo' }
 
 type Props = { current: Tab; onPick: (t: Tab) => void; onSettings: () => void }
 
@@ -45,7 +48,7 @@ export function Tabs({ current, onPick, onSettings }: Props) {
           aria-current={t === current ? 'page' : undefined}
           onClick={() => onPick(t)}
         >
-          <Icon name={t} color={t === current ? 'ink' : 'sub'} />
+          <Icon name={TAB_ICONS[t]} color={t === current ? 'ink' : 'sub'} />
         </button>
       ))}
       <span className="tab-mark" ref={markRef} aria-hidden />
