@@ -4,7 +4,7 @@
   position: relative;
   /* 見出しの下から、表の上の線まで */
   padding-top: var(--mc-head);
-  --mc-head: 54px;
+  --mc-head: 66px;
   /* 線の右の端をあける幅 */
   --mc-gap: 12px;
 }
@@ -29,6 +29,11 @@
   top: calc(var(--mc-head) - 64px);
   display: flex;
   align-items: center;
+  /* 受けるのはボタンだけ(外枠が、すぐ上の切り替えの印の下の端をふさがない) */
+  pointer-events: none;
+}
+.mc-nav button {
+  pointer-events: auto;
 }
 .mc-step {
   display: flex;
@@ -37,7 +42,7 @@
   width: 44px;
   height: 44px;
   /* すぐ上の切り替えの印と重なる分は、半分ずつに分ける */
-  clip-path: inset(7px 0 0);
+  clip-path: inset(5px 0 0);
 }
 .mc-today {
   height: 44px;
@@ -308,6 +313,9 @@
   }
   .mc-nav {
     top: calc(var(--mc-head) - 70px);
+  }
+  .mc-step {
+    clip-path: inset(7px 0 0);
   }
   .mc-list {
     padding: 20px 40px calc(40px + 56px + 16px) var(--mc-left);

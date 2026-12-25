@@ -23,7 +23,8 @@
 .view-switch {
   position: absolute;
   right: 8px;
-  top: calc(5px + env(safe-area-inset-top, 0px));
+  /* 真ん中を、左の小さい字の真ん中とそろえる */
+  top: calc(5px + var(--top-extra) + env(safe-area-inset-top, 0px));
   display: flex;
 }
 .view-switch button {
