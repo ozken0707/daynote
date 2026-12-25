@@ -3,8 +3,10 @@ import { logicalDate } from '../model/dates'
 import type { Band } from '../app/status'
 import { classifyError, NotSyncedError, type SyncEngine } from '../sync/engine'
 import { bandFor, shouldTell, type BackupBand } from './plan'
+import { backupDays, openBackup, restoreRows, type BackupDay, type Known, type Opened, type Restored } from './restore'
+import type { DiffRow } from './diff'
 import { newRecord, resumeBackup, runBackup, stopBackup, toFailure, type BackupDeps, type BackupFolder, type BackupRecord, type BackupResult, type BackupStore } from './run'
-import { EMPTY_TEXT, notSyncedText, SHARED_FOLDER_TEXT } from './text'
+import { EMPTY_TEXT, NO_PERMISSION_TEXT, notSyncedText, SHARED_FOLDER_TEXT } from './text'
 
 export type BackupState = {
   account: string | null
@@ -103,6 +105,12 @@ export function createBackupControl(env: Env) {
     return r
   }
 
+  const askFolder = async () => {
+    const folder = state.record?.folder
+    const got = await folder?.requestPermission({ mode: 'readwrite' }).catch(() => 'denied' as const)
+    return got === 'granted' ? folder! : null
+  }
+
   const onEngine = () => {
     if ((env.supported() ? env.account() : null) !== state.account) void refresh()
     const st = engine.getState()
@@ -155,6 +163,24 @@ export function createBackupControl(env: Env) {
       const asked = state.record?.folder.requestPermission({ mode: 'readwrite' })
       await asked?.catch(() => undefined)
       return runByHand(false)
+    },
+    /** バックアップのある日。フォルダを読めなければ空(カレンダーを出さない) */
+    async days(): Promise<BackupDay[]> {
+      const folder = state.record?.folder
+      if (!folder) return []
+      return backupDays(folder).catch(() => [])
+    },
+    /** 選んだ日の zip を今とくらべる。許可を求めるのは押した直後だけなので、最初に求める */
+    async open(name: string): Promise<Opened> {
+      const folder = await askFolder()
+      if (!folder) return { ok: false, reason: NO_PERMISSION_TEXT }
+      return openBackup({ engine, folder, now }, name).catch((e) => ({ ok: false, reason: `くらべられませんでした。${toFailure(e).message}` }))
+    },
+    /** 選んだ行を戻す */
+    async restore(rows: readonly DiffRow[], known?: Known): Promise<Restored> {
+      const folder = await askFolder()
+      if (!folder) return { ok: false, reason: NO_PERMISSION_TEXT }
+      return restoreRows({ engine, folder, lock: env.lock, now, log: env.log }, rows, known).catch((e) => ({ ok: false, reason: `戻せませんでした。${toFailure(e).message}` }))
     },
     /** 止める(記録だけを消す)。返すのは元に戻す関数 */
     async stop(): Promise<() => Promise<void>> {

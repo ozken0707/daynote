@@ -25,10 +25,14 @@ import { FieldError } from '../ui/SheetParts'
 import { matches, MOUSE } from '../ui/media'
 import { KeysPane } from './KeysPane'
 import { BackupPane, BackupRow } from './BackupPane'
+import { RestorePane } from './RestorePane'
+import { useRestore } from './useRestore'
 import { place } from '../app/place'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
-type Pane = 'main' | 'themes' | 'markdown' | 'keys' | 'backup'
+type Pane = 'main' | 'themes' | 'markdown' | 'keys' | 'backup' | 'restore'
+/** 右へ入っていく深さ。浅いほうへ行くときは「戻る」動き */
+const DEPTH: Record<Pane, number> = { main: 0, themes: 1, markdown: 1, keys: 1, backup: 1, restore: 2 }
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
 const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
@@ -54,6 +58,8 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
   const stageRef = useRef<HTMLDivElement>(null)
   const from = useRef<{ pane: Pane; height: number } | null>(null)
   const [leaving, setLeaving] = useState<Pane | null>(null)
+  const back = !!leaving && DEPTH[pane] < DEPTH[leaving]
+  const restore = useRestore()
 
   const go = (next: Pane) => {
     const half = stageRef.current?.closest<HTMLElement>('.half')
@@ -73,7 +79,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
       return () => cancelAnimationFrame(t)
     }
     const half = stage.closest<HTMLElement>('.half')
-    const forward = pane !== 'main'
+    const forward = DEPTH[pane] > DEPTH[f.pane]
     const moving = stage.querySelector<HTMLElement>(forward ? '.st-pane.in' : '.st-pane.out')
     const anims: Animation[] = []
     if (moving) {
@@ -90,6 +96,20 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
       return () => cancelAnimationFrame(t)
     }
   }, [pane])
+
+  // くらべ終えて中身が出たとき・zip を選び直したときも、小窓の高さをなめらかに変える
+  const height = useRef(0)
+  const shownKey = pane === 'restore' ? `${restore.view?.name} ${!!restore.view?.diff || !!restore.view?.error}` : pane
+  const lastKey = useRef(shownKey)
+  useLayoutEffect(() => {
+    const half = stageRef.current?.closest<HTMLElement>('.half')
+    if (!half) return
+    const to = half.offsetHeight
+    if (pane === 'restore' && lastKey.current !== shownKey && lastKey.current !== 'backup' && height.current && height.current !== to && motionOK())
+      half.animate([{ height: `${height.current}px` }, { height: `${to}px` }], { duration: MOVE_MS, easing: MOVE_EASE })
+    lastKey.current = shownKey
+    height.current = to
+  }, [pane, shownKey])
 
   const today = logicalDate(now)
   const onStatus = (id: string, status: 'done' | 'dropped') => {
@@ -123,7 +143,9 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
     p === 'main' ? (
       <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} onBackup={() => go('backup')} />
     ) : p === 'backup' ? (
-      <BackupPane onBack={() => go('main')} onClose={onClose} />
+      <BackupPane today={today} restore={restore} onBack={() => go('main')} onClose={onClose} onRestore={() => go('restore')} />
+    ) : p === 'restore' ? (
+      <RestorePane control={restore} onBack={() => go('backup')} onClose={onClose} />
     ) : p === 'keys' ? (
       <KeysPane onBack={() => go('main')} onClose={onClose} />
     ) : p === 'markdown' ? (
@@ -137,11 +159,11 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
       <HalfSheet open={open} onRequestClose={requestClose} label="settings">
         <div className="st-stage" ref={stageRef}>
           {/* 戻るとき: 設定が下にあり、その上をテーマ一覧が右へ出ていく */}
-          <div className={`st-pane${pane !== 'main' && leaving ? ' in' : ''}`} key={pane}>
+          <div className={`st-pane${leaving && !back ? ' in' : ''}`} key={pane}>
             {render(pane)}
           </div>
           {leaving && leaving !== pane && (
-            <div className={`st-pane ghost${pane === 'main' ? ' out' : ''}`} aria-hidden inert>
+            <div className={`st-pane ghost${back ? ' out' : ''}`} aria-hidden inert>
               {render(leaving)}
             </div>
           )}

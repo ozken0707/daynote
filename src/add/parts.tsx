@@ -223,7 +223,7 @@ export function TimeChip({ value, onChange }: { value?: string; onChange: (t: st
   )
 }
 
-type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: { date: DateStr; color?: DueColor } }
+type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: { date: DateStr; color?: DueColor }; only?: readonly DateStr[]; start?: DateStr }
 
 const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
@@ -231,18 +231,22 @@ const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
  * 月のカレンダー。日曜始まり。日を押しても閉じない。
  * 今日より前の日は選べない。ただし今入っている日だけは、外せるように押せる。
  * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字に色を付ける締切の日(dueColor)
+ * only: この日だけを枠付きで選べるようにし、ほかは薄くする(過ぎた日も選べる。バックアップの日)/ start: 最初に出す月の日
  */
-export function Calendar({ today, values, onPick, ring, locked, due }: CalendarProps) {
-  const start = values[0] ?? today
+export function Calendar({ today, values, onPick, ring, locked, due, only, start = values[0] ?? today }: CalendarProps) {
   const [ym, setYm] = useState<[number, number]>([Number(start.slice(0, 4)), Number(start.slice(5, 7))])
   const [y, m] = ym
+  const canPick = (d: DateStr) => (only ? only.includes(d) : !locked?.includes(d) && (isSelectableDay(d, today) || values.includes(d)))
+  const month = `${y}-${String(m).padStart(2, '0')}`
+  const canPrev = only ? only.some((d) => d.slice(0, 7) < month) : canGoPrevMonth(y, m, today)
+  const canNext = !only || month < today.slice(0, 7) || only.some((d) => d.slice(0, 7) > month)
   return (
-    <div className="cal">
+    <div className={`cal${only ? ' only' : ''}`}>
       <div className="cal-month">
         <button
           className="cal-nav"
           aria-label="previous month"
-          disabled={!canGoPrevMonth(y, m, today)}
+          disabled={!canPrev}
           onClick={() => setYm(shiftMonth(y, m, -1))}
         >
           <Icon name="chevron-left" color="sub" />
@@ -250,7 +254,7 @@ export function Calendar({ today, values, onPick, ring, locked, due }: CalendarP
         <p className="cal-title">
           {y}.{String(m).padStart(2, '0')}
         </p>
-        <button className="cal-nav" aria-label="next month" onClick={() => setYm(shiftMonth(y, m, 1))}>
+        <button className="cal-nav" aria-label="next month" disabled={!canNext} onClick={() => setYm(shiftMonth(y, m, 1))}>
           <Icon name="chevron-right" color="sub" />
         </button>
       </div>
@@ -267,10 +271,10 @@ export function Calendar({ today, values, onPick, ring, locked, due }: CalendarP
             d ? (
               <button
                 key={d}
-                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${d === due?.date && due.color ? ` due-${due.color}` : ''}`}
+                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${only?.includes(d) ? ' has' : ''}${d === due?.date && due.color ? ` due-${due.color}` : ''}`}
                 aria-pressed={values.includes(d)}
                 aria-label={d}
-                disabled={!!locked?.includes(d) || (!isSelectableDay(d, today) && !values.includes(d))}
+                disabled={!canPick(d)}
                 onClick={() => onPick(d)}
               >
                 <span className="cal-box">

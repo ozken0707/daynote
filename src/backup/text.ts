@@ -1,6 +1,8 @@
 // backup のページと設定の行に出す文(仕様書「設定の行と backup のページ」)
-import { formatDateTime, logicalDate } from '../model/dates'
+import { formatDateTime, logicalDate, weekdayOf } from '../model/dates'
+import type { DateStr } from '../model/types'
 import type { SyncFailure } from '../sync/engine'
+import type { DiffSection } from './diff'
 import type { BackupFailure } from './plan'
 import type { BackupRecord } from './run'
 
@@ -48,4 +50,24 @@ export function notSyncedText(f: SyncFailure | undefined): string {
 
 export const EMPTY_TEXT = '0件なので、保存していません。'
 export const SHARED_FOLDER_TEXT = '別のアカウントの保存先です。別のフォルダを選んでください。'
+export const NO_PERMISSION_TEXT = 'Chrome の許可が無いので、フォルダを読めません。'
 export const STOPPED_TEXT = 'バックアップを止めました'
+
+/** 戻す画面の見出し: 3.15 mon */
+export const dayTitle = (day: DateStr) => `${Number(day.slice(5, 7))}.${Number(day.slice(8))} ${weekdayOf(day)}`
+
+/** 違うものの見出しと説明。n は残っている行の数 */
+export function sectionText(s: Pick<DiffSection, 'kind' | 'at'>, n: number): { name: string; note: string } {
+  switch (s.kind) {
+    case 'bulk':
+      return { name: 'changed', note: `${s.at} に${n}件まとめて変わった` }
+    case 'gone':
+      return { name: 'gone', note: '今は無い' }
+    case 'changed':
+      return { name: 'changed', note: '中身が違う' }
+    case 'closed':
+      return { name: 'closed', note: `そのあと完了・取りやめにした ${n}件` }
+    case 'files':
+      return { name: 'files', note: 'ファイルごと入れ替え' }
+  }
+}

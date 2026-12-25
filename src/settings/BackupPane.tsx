@@ -5,16 +5,25 @@ import { useEffect } from 'react'
 import { backup, useBackup } from '../app/backup'
 import { fixWord } from '../backup/plan'
 import { failureText, savedAt, savedDay, savedNotes, STOPPED_TEXT } from '../backup/text'
+import { Calendar } from '../add/parts'
+import type { DateStr } from '../model/types'
+import type { RestoreControl } from './useRestore'
 import { Icon } from '../ui/Icon'
 import { showNotice } from '../ui/notice'
 import { FieldError } from '../ui/SheetParts'
 
-type Props = { onBack: () => void; onClose: () => void }
+type Props = { today: DateStr; restore: RestoreControl; onBack: () => void; onClose: () => void; onRestore: () => void }
 
-export function BackupPane({ onBack, onClose }: Props) {
+export function BackupPane({ today, restore, onBack, onClose, onRestore }: Props) {
   const { record, saving, note } = useBackup()
   // 別の窓で保存した分も出す
   useEffect(() => void backup.refresh(), [])
+  // 選べる日は、フォルダにある zip から。保存し終えたら読み直す
+  const { days, loadDays } = restore
+  const folder = record?.folder
+  useEffect(() => {
+    if (!saving) void loadDays()
+  }, [folder, saving, loadDays])
 
   const stop = async () => {
     const undo = await backup.stop()
@@ -22,6 +31,8 @@ export function BackupPane({ onBack, onClose }: Props) {
   }
   const failure = record?.failure
   const fix = { permission: backup.allow, notFound: backup.choose, other: backup.retry }
+
+  const showRestore = !failure && days.length > 0
 
   return (
     <div className="st bk">
@@ -58,7 +69,7 @@ export function BackupPane({ onBack, onClose }: Props) {
                 )}
               </div>
             </section>
-            <section className="st-group last">
+            <section className={`st-group${showRestore ? '' : ' last'}`}>
               <p className="st-label">last backup</p>
               <div className="st-row">
                 <span className={`st-row-text bk-at${failure ? ' warn' : ''}`}>{savedAt(record.lastSavedAt)}</span>
@@ -75,6 +86,22 @@ export function BackupPane({ onBack, onClose }: Props) {
               {failure ? <p className="bk-note warn">{failureText(failure)}</p> : savedNotes(record.last).map((t) => <p key={t} className="bk-note">{t}</p>)}
               <FieldError text={note} />
             </section>
+            {showRestore && (
+              <section className="st-group last">
+                <p className="st-label">restore</p>
+                <p className="bk-note">戻したい日を選ぶと、今と違うものが出ます。</p>
+                <Calendar
+                  today={today}
+                  values={[]}
+                  only={days.map((d) => d.day)}
+                  start={restore.view?.day.day}
+                  onPick={(d) => {
+                    restore.pick(d)
+                    onRestore()
+                  }}
+                />
+              </section>
+            )}
           </>
         )}
       </div>
