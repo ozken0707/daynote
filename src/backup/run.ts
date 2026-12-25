@@ -22,7 +22,7 @@ export interface BackupFolder {
   isSameEntry(other: BackupFolder): Promise<boolean>
 }
 interface BackupFile {
-  getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>
+  getFile(): Promise<{ readonly lastModified?: number; arrayBuffer(): Promise<ArrayBuffer> }>
   createWritable(): Promise<{ write(data: Bytes): Promise<void>; close(): Promise<void>; abort(): Promise<void> }>
 }
 

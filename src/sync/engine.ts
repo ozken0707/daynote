@@ -334,6 +334,23 @@ export class SyncEngine {
     return run
   }
 
+  /**
+   * 手元に写しの無い古い月の done/ を、目次に加える(snapshot で読んだもの。中身は変えず、送るものも増えない)。
+   * これをしてから edit() すると、同じファイルを直す・動かすことになり、ドライブに同じものが2つできない
+   */
+  async adopt(files: readonly SnapshotFile[]) {
+    const added: Doc[] = []
+    for (const f of files) {
+      const parentId = this.folders[dirname(f.path)]
+      if (this.docs.has(f.key) || !f.mark || !f.modifiedTime || !parentId) continue
+      const fileId = f.mark.slice(0, f.mark.indexOf(' '))
+      const d: Doc = { key: f.key, kind: f.kind, text: f.text, base: f.text, remote: { fileId, path: f.path, parentId, modifiedTime: f.modifiedTime }, dirty: false }
+      this.docs.set(d.key, d)
+      added.push(d)
+    }
+    if (added.length) await this.store.put(added)
+  }
+
   /** 開いてからドライブと合わせ終えていて、最後の同期も失敗していない */
   isSynced(): boolean {
     return !!this.state.pulledAt && !this.state.failure && !!this.folders.done
