@@ -162,6 +162,41 @@
   border-radius: 2px;
   background: var(--accent);
 }
+/* 予定の帯(段は build.ts の bandsOf)。方眼が透ける薄い面で、日を選ぶボタンより下 */
+.mc-band {
+  position: absolute;
+  z-index: 0;
+  left: calc(var(--mc-day) * var(--col));
+  top: calc(var(--mc-row) * var(--week) + var(--top));
+  width: calc(var(--mc-day) * var(--days) - var(--mc-gap));
+  height: 18px;
+  overflow: hidden;
+  background: var(--event-band);
+  pointer-events: none;
+}
+.mc-band.start {
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+.mc-band.end {
+  border-top-right-radius: 2px;
+  border-bottom-right-radius: 2px;
+}
+.mc-band-title {
+  display: block;
+  padding-left: 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  font: 400 11px/18px var(--font-ja);
+  color: var(--sub);
+  /* 入りきらない字は、右の端で薄くして消す */
+  -webkit-mask: linear-gradient(to right, #000 93%, transparent);
+  mask: linear-gradient(to right, #000 93%, transparent);
+}
+.mc.compact .mc-band {
+  height: 3px;
+  background: var(--event-band-small);
+}
 /* 選んだ日の黒い四角 */
 .mc-sel {
   position: absolute;
@@ -264,6 +299,12 @@
   display: flex;
   gap: 2px;
   pointer-events: none;
+}
+.mc-left {
+  width: 10px;
+  height: 3px;
+  margin-top: 1px;
+  background: var(--faint);
 }
 .mc-square {
   width: 5px;

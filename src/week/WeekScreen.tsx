@@ -5,7 +5,7 @@ import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { keepGrid, settleGrid } from '../app/grid'
-import { useEvents } from '../app/events'
+import { events, useEvents } from '../app/events'
 import { useEngine } from '../app/sync'
 import { captureBody, finishSlide, slideBody, type Ghost } from '../app/tabSlide'
 import { calendarSpots, monthMaker, openAt, rollOver, switchView, type CalendarAt, type WeekPlace } from '../calendar/build'
@@ -63,9 +63,12 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
   useEffect(() => {
     if (place.at && place.at.today !== today) onPlace({ ...place, at: rollOver(place.at, today) })
   }, [place, onPlace, today])
+  // 読む範囲の外の月を開いたら、その月の予定を読む
+  const month = view === 'calendar' ? at.month : null
+  useEffect(() => events.view(month), [month])
   const setAt = (next: CalendarAt) => onPlace({ view, at: next })
   // 日を決めてから約0.9秒は、決める前の並びのまま(held)
-  const calendarOf = (held: Held) => ({ dayOf: dayMaker(input, held, picking.picked), monthOf: monthMaker(input, today, held) })
+  const calendarOf = (held: Held) => ({ dayOf: dayMaker(input, held, picking.picked), monthOf: monthMaker(input, today, held, plans.book) })
   /** 並び直しの前と後で比べる、行(とマスの印)の居場所 */
   const spotsOf = (held: Held) => {
     if (view === 'week') return weekSpots(withPicked(input, held))
@@ -75,6 +78,7 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
   // 長押しの並べ替えはしない(範囲を渡さない)。左スライドだけを受ける
   const slideOf = taskReorderOf(engine, useReorder())
   useEffect(() => watchSlide(), [])
+  useEffect(() => () => events.view(null), [])
   const [adding, setAdding] = useState(false)
   const closeAdd = useCallback(() => setAdding(false), [setAdding])
   useOpenOnSeq(addSeq, () => setAdding(true))
@@ -170,7 +174,7 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
               (view === 'week' ? (
                 <WeekList view={withPicked(input, picking.held, picking.picked)} book={plans.book} rowOf={rowOf} introSeq={introSeq} addRef={addRef} />
               ) : (
-                <CalendarView at={at} today={today} onAt={setAt} {...calendarOf(picking.held)} rowOf={rowOf} onOpen={setDetailId} />
+                <CalendarView at={at} today={today} onAt={setAt} {...calendarOf(picking.held)} book={plans.book} rowOf={rowOf} onOpen={setDetailId} />
               ))}
           </div>
         </div>

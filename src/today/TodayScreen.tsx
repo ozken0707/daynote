@@ -7,6 +7,7 @@ import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
+import { useEvents } from '../app/events'
 import { loginAndSync, useEngine } from '../app/sync'
 import { dayTone, logicalDate, weekDates, weekdayOf } from '../model/dates'
 import { SECTIONS, type DateStr, type FocusLine, type Section as RepeatSection } from '../model/types'
@@ -510,6 +511,8 @@ type HeaderProps = {
 }
 
 function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
+  // 祝日の色だけ。名前も予定も、今日画面には出さない
+  const { isHoliday } = useEvents().book
   const [, m, d] = selected.split('-')
   const selRef = useRef<HTMLSpanElement>(null)
   const placed = useRef(false)
@@ -536,17 +539,18 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
       {/* 曜日を選ぶと、大きな日付と曜日も選んだ日に変わる。変わった字だけが上下で入れ替わり、帯の印と同時に動く */}
       <div className="date-row" ref={dateRef}>
         <RollText className="big-date" text={`${m}.${d}`} order={selected} />
-        <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" tone={toneClass(selected)} />
+        <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" tone={toneClass(selected, isHoliday(selected))} />
       </div>
       <div className="week-strip" ref={weekRef}>
         <span className="wsel" ref={selRef} aria-hidden />
         {weekDates(today).map((date) => {
           const wd = weekdayOf(date)
           const isSel = date === selected
+          const tone = dayTone(date, isHoliday(date))
           return (
             <button
               key={date}
-              className={`day${isSel ? ' selected' : ''}${dayTone(date) ? ` ${dayTone(date)}` : ''}`}
+              className={`day${isSel ? ' selected' : ''}${tone ? ` ${tone}` : ''}`}
               aria-pressed={isSel}
               aria-label={`${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`}
               onClick={() => onPick(date)}

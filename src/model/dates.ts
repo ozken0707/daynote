@@ -92,10 +92,11 @@ export function weekDates(date: DateStr): DateStr[] {
   return WEEKDAYS.map((_, i) => addDays(sun, i))
 }
 
-/** 土日の色の名前(tokens.css の --sunday・--saturday)。平日は無し */
+/** 土日の色の名前(tokens.css の --sunday・--saturday)。平日は無し。祝日は日曜と同じ(土曜と重なっても) */
 export type DayTone = 'sunday' | 'saturday'
 
-export function dayTone(date: DateStr): DayTone | undefined {
+export function dayTone(date: DateStr, holiday = false): DayTone | undefined {
+  if (holiday) return 'sunday'
   const day = weekdayOf(date)
   return day === 'sun' ? 'sunday' : day === 'sat' ? 'saturday' : undefined
 }

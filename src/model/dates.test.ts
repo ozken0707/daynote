@@ -86,7 +86,9 @@ describe('今日画面の帯は日曜始まり', () => {
     expect(head('04:00')).toBe('2026-12-20')
   })
   it('土日の色', () => {
-    expect(week.map(dayTone)).toEqual(['sunday', undefined, undefined, undefined, undefined, undefined, 'saturday'])
+    expect(week.map((d) => dayTone(d))).toEqual(['sunday', undefined, undefined, undefined, undefined, undefined, 'saturday'])
+    // 祝日は日曜と同じ。土曜と重なっても
+    expect(week.map((d) => dayTone(d, true))).toEqual(Array(7).fill('sunday'))
   })
 })
 

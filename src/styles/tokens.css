@@ -15,7 +15,7 @@
   /* 黒い四角の上の青は、反対のモードの青 */
   --accent-on-ink: #7ea6dc;
   --warn: #b05a00;
-  /* 土日の色(祝日は sunday と同じにする予定)。past は過ぎた日、out は前後の月、on-ink は選んだ日の黒い四角の上 */
+  /* 土日の色(祝日は sunday と同じ)。past は過ぎた日、out は前後の月、on-ink は選んだ日の黒い四角の上 */
   --sunday: #b3413c;
   --sunday-past: #cf9490;
   --sunday-out: #e2bfbd;
@@ -24,6 +24,9 @@
   --saturday-past: #91afc6;
   --saturday-out: #c2d2de;
   --saturday-on-ink: #a3cae6;
+  /* 予定の帯の面(方眼が透ける)。small はスマホの細い帯 */
+  --event-band: #14141412;
+  --event-band-small: #14141433;
   /* シートの必須の欄が足りないときの字(仮。Figma に無い) */
   --error: #c62828;
 
@@ -54,6 +57,8 @@
   --saturday-past: #526b7d;
   --saturday-out: #33404a;
   --saturday-on-ink: #2d6189;
+  --event-band: #ededed1c;
+  --event-band-small: #ededed40;
   --error: #ff6b6b;
 }
 

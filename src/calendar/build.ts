@@ -1,5 +1,6 @@
 // カレンダー画面の計算(仕様書「カレンダー画面」)。どの月にどの日を並べるか、マスに何を出すか、選ぶ日、印の幅、大きさは、このファイルだけで決める。
 // 1日の中身(どの見出しに入るか・並び・時刻・色)は week と同じ dayMaker に聞く。表示はしない。
+import { EMPTY_BOOK, type EventBook } from '../events/build'
 import { placeKey } from '../list/rowKey'
 import { addDays, dayTone, dueColor, monthOf, weekDates, type DayTone, type DueColor } from '../model/dates'
 import type { DateStr, Task } from '../model/types'
@@ -93,7 +94,7 @@ export type Cell = {
   named: number
   more: number
   squares: CellSquare[]
-  /** 読み上げ: 12月25日 締切1件 do 1件 progress 1件 */
+  /** 読み上げ: 12月25日 締切1件 do 1件 progress 1件 予定1件(祝日と行事は数えない) */
   label: string
 }
 
@@ -106,7 +107,7 @@ function squaresOf(dos: CellSquare[], progresses: CellSquare[]) {
   return [...shownDos, ...progresses.slice(0, SQUARES_MAX - shownDos.length)]
 }
 
-function cellOf(day: WeekDay, month: Month, today: DateStr, byId: ReadonlyMap<string, Task>): Cell {
+function cellOf(day: WeekDay, month: Month, today: DateStr, byId: ReadonlyMap<string, Task>, book: EventBook): Cell {
   const { date } = day
   const rows = (name: 'deadline' | 'do' | 'progress') => day.groups.find((g) => g.name === name)?.rows ?? []
   const dues = rows('deadline').map((r): CellDue => {
@@ -120,13 +121,13 @@ function cellOf(day: WeekDay, month: Month, today: DateStr, byId: ReadonlyMap<st
     date,
     day: String(Number(date.slice(8))),
     when: monthOf(date) !== month ? 'out' : date < today ? 'past' : 'ahead',
-    tone: dayTone(date),
+    tone: dayTone(date, book.isHoliday(date)),
     isToday: date === today,
     dues,
     named,
     more: dues.length - named,
     squares: squaresOf(dos, progresses),
-    label: `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日${count('締切', dues.length)}${count('do ', dos.length)}${count('progress ', progresses.length)}`,
+    label: `${Number(date.slice(5, 7))}月${Number(date.slice(8))}日${count('締切', dues.length)}${count('do ', dos.length)}${count('progress ', progresses.length)}${count('予定', book.plansOn(date).length)}`,
   }
 }
 
@@ -134,11 +135,11 @@ function cellOf(day: WeekDay, month: Month, today: DateStr, byId: ReadonlyMap<st
  * 月の表。日を決めてから約0.9秒の間(held)は、マスの名前と印も決める前のまま。
  * 返すのは作る関数で、払っている間の前後の月も同じものから作る
  */
-export function monthMaker(input: WeekInput, today: DateStr, held: HeldDays = new Map()): (month: Month) => Cell[][] {
+export function monthMaker(input: WeekInput, today: DateStr, held: HeldDays = new Map(), book: EventBook = EMPTY_BOOK): (month: Month) => Cell[][] {
   const tasks = held.size ? beforePick(input.tasks, held) : input.tasks
   const byId = new Map(tasks.map((t) => [t.id, t]))
   const dayOf = dayMaker({ ...input, tasks })
-  return (month) => monthWeeks(month).map((week) => week.map((d) => cellOf(dayOf(d), month, today, byId)))
+  return (month) => monthWeeks(month).map((week) => week.map((d) => cellOf(dayOf(d), month, today, byId, book)))
 }
 
 // ---- 動かすものの名前 ----
@@ -196,6 +197,106 @@ export function layoutOf({ from, to, height, weeks, side, aside }: Space): Layou
   const compact = day < NAMED_DAY
   const row = compact ? 72 : aside ? Math.min(144, Math.max(96, snap((height - 184) / weeks))) : 96
   return { left, day, row, compact, aside }
+}
+
+// ---- 予定の帯 ----
+
+/** パソコンのマスの段: 数字の下(26px)から23pxずつ。帯は段の上から3px(締切の左の色の線と同じ高さ) */
+const LANES_TOP = 26
+const LANE = 23
+/** スマホの帯は、1日に2本まで */
+const THIN_LANES = 2
+/** 段に入らなかった予定の線の幅と間 */
+const MARK = 10 + 2
+
+/** 帯1本。週をまたぐ予定は週ごと、締切で切れた予定は切れた所ごとに分かれる */
+export type Band = {
+  key: string
+  /** 名前(スマホと、続きの帯では空) */
+  title?: string
+  week: number
+  /** 始まりの曜日(日曜が0)と日数 */
+  col: number
+  days: number
+  /** 行の上から帯の上の端まで */
+  top: number
+  /** 予定の本当の始まり・終わり(角を丸くする) */
+  start: boolean
+  end: boolean
+}
+export type Bands = {
+  bands: Band[]
+  /** 段に入らなかった予定の数(パソコンだけ。右上の短い線の数) */
+  left: ReadonlyMap<DateStr, number>
+}
+
+/** 締切がふさぐ段の数(「+N」も1段) */
+const lanesOfDues = (c: Cell) => c.named + Math.min(1, c.more)
+
+/**
+ * 予定の帯の段を決める。締切が先で、予定は残りの段。続く予定は週の中で段を変えない
+ * (締切が一番多い日のすぐ下。足りなければ、その上の段で締切のある日だけ切る)
+ */
+export function bandsOf(weeks: Cell[][], book: EventBook, { day, row, compact }: Pick<Layout, 'day' | 'row' | 'compact'>): Bands {
+  const lanes = compact ? THIN_LANES : Math.floor((row - LANES_TOP) / LANE)
+  const topOf = (lane: number) => (compact ? 57 + 5 * lane : LANES_TOP + 3 + LANE * lane)
+  const bands: Band[] = []
+  const left = new Map<DateStr, number>()
+  weeks.forEach((cells, week) => {
+    const blocked = cells.map((c) => (compact ? 0 : lanesOfDues(c)))
+    /** その日の、予定が入った段 */
+    const taken = cells.map(() => new Set<number>())
+    const open = (col: number, lane: number) => lane >= blocked[col] && !taken[col].has(lane)
+    const missed = (col: number) => left.set(cells[col].date, (left.get(cells[col].date) ?? 0) + 1)
+    const plans = cells.map((c) => book.plansOn(c.date))
+
+    for (const e of new Set(plans.flat().filter((p) => p.kind === 'long'))) {
+      const cols = cells.flatMap((c, i) => (e.first <= c.date && c.date <= e.last ? [i] : []))
+      const under = Math.max(...cols.map((i) => blocked[i]))
+      const below = Array.from({ length: Math.max(0, lanes - under) }, (_, i) => under + i)
+      const above = Array.from({ length: Math.min(under, lanes) }, (_, i) => Math.min(under, lanes) - 1 - i)
+      // ほかの続く予定と重ならない段。締切のある日は切るので、1日でも出せればよい
+      const lane = [...below, ...above].find((l) => cols.every((i) => !taken[i].has(l)) && cols.some((i) => open(i, l)))
+      let named = false
+      let band: Band | undefined
+      for (const i of cols) {
+        if (lane === undefined || !open(i, lane)) {
+          band = undefined
+          missed(i)
+          continue
+        }
+        taken[i].add(lane)
+        if (band) band.days++
+        else {
+          band = { key: `${e.id} ${cells[i].date}`, title: compact || named ? undefined : e.title, week, col: i, days: 1, top: topOf(lane), start: cells[i].date === e.first, end: false }
+          named = true
+          bands.push(band)
+        }
+        band.end = cells[i].date === e.last
+      }
+    }
+    plans.forEach((list, i) => {
+      for (const e of list.filter((p) => p.kind !== 'long')) {
+        const lane = Array.from({ length: lanes }, (_, l) => l).find((l) => open(i, l))
+        if (lane === undefined) {
+          missed(i)
+          continue
+        }
+        taken[i].add(lane)
+        bands.push({ key: e.id, title: compact ? undefined : e.title, week, col: i, days: 1, top: topOf(lane), start: true, end: true })
+      }
+    })
+    // 線は、数字と do・progress の四角の間に入る数まで(四角は減らさない)
+    for (const c of cells) {
+      const n = left.get(c.date)
+      if (!n) continue
+      const room = day - 12 - 24 - 2 - (c.squares.length ? c.squares.length * 7 : 0)
+      const fits = compact ? 0 : Math.min(n, Math.max(0, Math.floor((room + 2) / MARK)))
+      if (fits) left.set(c.date, fits)
+      else left.delete(c.date)
+    }
+  })
+  return { bands, left }
 }
 
 // ---- 払い ----

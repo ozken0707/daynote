@@ -1,10 +1,12 @@
 // カレンダー画面の計算: 月の表、マスの中身、印の幅、選ぶ日、覚え方、朝4時、大きさ、払い
 import { describe, expect, it } from 'vitest'
+import { makeBook, type PlanEvent } from '../events/build'
 import { logicalDate } from '../model/dates'
 import type { DateStr, Task } from '../model/types'
 import { movedSpots } from '../today/sections'
 import { buildWeek, dayMaker } from '../week/build'
 import {
+  bandsOf,
   barsOf,
   calendarSpots,
   dragEnd,
@@ -213,5 +215,82 @@ describe('払い', () => {
   it('4分の1を越えたら移る。短くても速ければ移り、戻す向きに払ったら戻る', () => {
     expect([dragEnd(-83, 0, 336), dragEnd(-84, 0, 336), dragEnd(100, 0, 336)]).toEqual([0, 1, -1])
     expect([dragEnd(-30, -0.5, 336), dragEnd(30, 0.5, 336), dragEnd(-150, 0.5, 336)]).toEqual([1, -1, 0])
+  })
+})
+
+describe('予定の帯', () => {
+  const long = (id: string, first: DateStr, last: DateStr): PlanEvent => ({ id, title: id, kind: 'long', first, last })
+  const one = (id: string, date: DateStr): PlanEvent => ({ id, title: id, kind: 'allday', first: date, last: date })
+  /** 段の番号(0から)で見る。1段目の上の端は29px、段は23pxずつ */
+  const see = (events: PlanEvent[], tasks: Task[] = [], row = 96, month = '2026-12', day = 96) => {
+    const book = makeBook(events)
+    const weeks = monthMaker({ now: NOW, tasks }, TODAY, undefined, book)(month)
+    const { bands, left } = bandsOf(weeks, book, { day, row, compact: false })
+    const list = bands.map((b) => ({ id: b.key.split(' ')[0], week: b.week, col: b.col, days: b.days, lane: (b.top - 29) / 23, start: b.start, end: b.end, title: b.title }))
+    return { list, left: Object.fromEntries(left), lanes: (id: string) => list.filter((b) => b.id === id).map((b) => b.lane) }
+  }
+  const D = '2026-12-16' // wed
+
+  it('締切0〜4件と予定0〜2件: 予定は残りの段に入り、入らない分は線になる', () => {
+    const of = (row: number, due: number, plans: number) => {
+      const r = see(['a', 'b'].slice(0, plans).map((id) => one(id, D)), dues(due, D), row)
+      return [r.list.map((b) => b.lane), r.left[D] ?? 0]
+    }
+    expect([0, 1, 2, 3, 4].map((n) => of(96, n, 0))).toEqual(Array(5).fill([[], 0]))
+    expect([0, 1, 2, 3, 4].map((n) => of(96, n, 1))).toEqual([[[0], 0], [[1], 0], [[2], 0], [[], 1], [[], 1]])
+    expect([0, 1, 2, 3, 4].map((n) => of(96, n, 2))).toEqual([[[0, 1], 0], [[1, 2], 0], [[2], 1], [[], 2], [[], 2]])
+    expect([0, 1, 2, 3, 4].map((n) => of(120, n, 2))).toEqual([[[0, 1], 0], [[1, 2], 0], [[2, 3], 0], [[3], 1], [[3], 1]])
+    expect([0, 1, 2, 3, 4].map((n) => of(144, n, 2))).toEqual([[[0, 1], 0], [[1, 2], 0], [[2, 3], 0], [[3, 4], 0], [[3, 4], 0]])
+  })
+  it('続く予定は週の中で同じ段。締切が一番多い日のすぐ下で、1日の予定は空いた段に入る', () => {
+    const r = see([long('休み', '2026-12-27', '2027-01-03'), one('用事', '2026-12-28'), one('部活', '2026-12-29')], dues(2, '2026-12-29'), 120)
+    expect([r.lanes('休み'), r.lanes('用事'), r.lanes('部活')]).toEqual([[2], [0], [3]])
+  })
+  it('角は本当の始まりと終わりだけ。名前は始まりの日と、次の週の最初の日', () => {
+    const { list } = see([long('休み', '2026-12-10', '2026-12-22')])
+    expect(list.map(({ week, col, days, start, end, title }) => [week, col, days, start, end, title])).toEqual([
+      [1, 4, 3, true, false, '休み'],
+      [2, 0, 7, false, false, '休み'],
+      [3, 0, 3, false, true, '休み'],
+    ])
+    // 月をまたぐ所(表の端)も四角いまま
+    const [dec, jan] = ['2026-12', '2027-01'].map((m) => see([long('休み', '2026-12-27', '2027-01-03')], [], 96, m).list)
+    expect(dec.map((b) => [b.days, b.start, b.end])).toEqual([[7, true, false]])
+    expect(jan.map((b) => [b.week, b.days, b.start, b.end])).toEqual([[0, 7, true, false], [1, 1, false, true]])
+  })
+  it('段が足りない週は一番下の段で、締切が3件ある日だけ切れる。切れた所は四角く、名前は1回', () => {
+    const r = see([long('休み', '2026-12-13', '2026-12-19')], dues(3, D))
+    expect(r.list.map(({ lane, col, days, start, end, title }) => [lane, col, days, start, end, title])).toEqual([
+      [2, 0, 3, true, false, '休み'],
+      [2, 4, 3, false, true, undefined],
+    ])
+    expect(r.left).toEqual({ [D]: 1 })
+  })
+  it('続く予定が2つ重なる週は、別の段に入る。段が無ければ線になる', () => {
+    const two = [long('休み', '2026-12-13', '2026-12-19'), long('合宿', '2026-12-15', '2026-12-17')]
+    const free = see(two)
+    expect([free.lanes('休み'), free.lanes('合宿')]).toEqual([[0], [1]])
+    const full = see([...two, long('三つ目', D, '2026-12-17'), long('四つ目', D, '2026-12-17')])
+    expect(full.lanes('四つ目')).toEqual([])
+    expect(full.left).toEqual({ [D]: 1, '2026-12-17': 1 })
+  })
+  it('線は、数字と四角の間に入る数まで', () => {
+    const many = Array.from({ length: 9 }, (_, i) => one(`e${i}`, D))
+    expect(see(many).left[D]).toBe(5)
+    expect(see(many, [task('a', { do: D })], 96, '2026-12', 72).left[D]).toBe(2)
+  })
+  it('スマホは1日2本まで。続く予定が先で、名前と線は無い', () => {
+    const book = makeBook([one('a', D), one('b', D), long('休み', '2026-12-15', '2026-12-17')])
+    const weeks = monthMaker({ now: NOW, tasks: dues(5, D) }, TODAY, undefined, book)('2026-12')
+    const { bands, left } = bandsOf(weeks, book, { day: 48, row: 72, compact: true })
+    expect(bands.map((b) => [b.key.split(' ')[0], b.top, b.days, b.title])).toEqual([['休み', 57, 3, undefined], ['a', 62, 1, undefined]])
+    expect(left.size).toBe(0)
+  })
+  it('祝日と行事は帯にも件数にも入れず、祝日だけ赤い(土曜と重なっても)', () => {
+    const book = makeBook([one('a', '2026-12-25')], [{ date: '2026-12-25', name: 'クリスマス', off: false }, { date: '2026-12-26', name: '見本の日', off: true }])
+    const weeks = monthMaker({ now: NOW, tasks: [] }, TODAY, undefined, book)('2026-12')
+    const of = (d: DateStr) => [cell(weeks.flat(), d).tone, cell(weeks.flat(), d).label]
+    expect([of('2026-12-25'), of('2026-12-26')]).toEqual([[undefined, '12月25日 予定1件'], ['sunday', '12月26日']])
+    expect(bandsOf(weeks, book, { day: 96, row: 96, compact: false }).bands).toHaveLength(1)
   })
 })

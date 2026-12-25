@@ -1,8 +1,10 @@
 // カレンダー(仕様書「カレンダー画面」、見た目は Figma「カレンダー画面 決定版」)。月の表と、選んだ日の一覧。
 // どの日に何を出すか・大きさは build.ts、動きを1つずつにするのは motion.ts、方眼を表に合わせるのは app/grid.ts。
-// 表の重なりは下から、線と数字 → 黒い四角(上に乗る数字の写しを中に持つ)→ 日を選ぶボタン → 名前と印。
+// 表の重なりは下から、線と数字 → 予定の帯 → 黒い四角(上に乗る数字の写しを中に持つ)→ 日を選ぶボタン → 名前と印。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { anchorGrid, placeGrid } from '../app/grid'
+import type { EventBook } from '../events/build'
+import { DayName, EventRows } from '../events/EventRows'
 import { clearOfEdge } from '../list/gesture'
 import { baseKey } from '../list/rowKey'
 import { swallowClick } from '../list/slide'
@@ -18,7 +20,7 @@ import { ASIDE, matches, SIDE } from '../ui/media'
 import { dropIn, motionOK, takeDrop } from '../ui/motion'
 import type { WeekDay } from '../week/build'
 import { DayGroups } from '../week/WeekList'
-import { barsOf, CELL_SECTION, dragEnd, dragStart, firstDay, layoutOf, monthTitle, openAt, shiftMonth, type CalendarAt, type Cell, type CellDue, type CellSquare, type Month } from './build'
+import { bandsOf, barsOf, CELL_SECTION, dragEnd, dragStart, firstDay, layoutOf, monthTitle, openAt, shiftMonth, type Bands, type CalendarAt, type Cell, type CellDue, type CellSquare, type Month } from './build'
 import { finishCalendarMotion, runCalendarMotion } from './motion'
 import './calendar.css'
 
@@ -32,6 +34,7 @@ type Props = {
   onAt: (at: CalendarAt) => void
   dayOf: (date: DateStr) => WeekDay
   monthOf: (month: Month) => Cell[][]
+  book: EventBook
   rowOf: (r: TaskRow) => ReactNode
   onOpen: (id: string) => void
 }
@@ -73,7 +76,7 @@ function pageLeft(el: HTMLElement) {
   return left
 }
 
-export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, rowOf, onOpen }: Props) {
+export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, rowOf, onOpen }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
   const clipRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
@@ -233,19 +236,24 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, rowOf, 
     addEventListener('pointercancel', end)
   }
 
-  const tableOf = (month: Month, side?: -1 | 1) => (
-    <Table
-      key={side ?? 0}
-      weeks={side ? weeksOf(month) : weeks}
-      selected={side ? firstDay(month, today, dayOf) : at.day}
-      compact={compact}
-      shift={side && side * distance}
-      onPick={pickDay}
-      onOpen={onOpen}
-    />
-  )
+  const tableOf = (month: Month, side?: -1 | 1) => {
+    const shown = side ? weeksOf(month) : weeks
+    return (
+      <Table
+        key={side ?? 0}
+        weeks={shown}
+        plans={bandsOf(shown, book, layout)}
+        selected={side ? firstDay(month, today, dayOf) : at.day}
+        compact={compact}
+        shift={side && side * distance}
+        onPick={pickDay}
+        onOpen={onOpen}
+      />
+    )
+  }
   const title = monthTitle(at.month, today)
   const list = dayOf(at.day)
+  const events = book.dayRows(at.day)
   return (
     <div
       ref={rootRef}
@@ -286,10 +294,15 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, rowOf, 
       <section className="mc-list" ref={listRef}>
         <div className="week-date" key={`day ${today}`}>
           <RollText className="period-title" text={`${at.day.slice(5, 7)}.${at.day.slice(8)}`} order={at.day} />
-          <RollText className="week-weekday" text={weekdayWord(at.day)} order={at.day} by="word" tone={toneClass(at.day)} />
+          <RollText className="week-weekday" text={weekdayWord(at.day)} order={at.day} by="word" tone={toneClass(at.day, book.isHoliday(at.day))} />
+          <DayName name={book.dayName(at.day)} />
         </div>
         {/* 行は動かさず、すぐ替える */}
-        <div key={at.day}>{list.groups.length ? <DayGroups day={list} rowOf={rowOf} /> : <p className="mc-empty">この日のタスクはありません</p>}</div>
+        <div key={at.day}>
+          <DayGroups day={list} rowOf={rowOf} />
+          <EventRows rows={events} />
+          {!list.groups.length && !events.length && <p className="mc-empty">この日のタスクはありません</p>}
+        </div>
       </section>
     </div>
   )
@@ -297,6 +310,7 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, rowOf, 
 
 type TableProps = {
   weeks: Cell[][]
+  plans: Bands
   selected: DateStr
   compact: boolean
   /** 払っている間に横に置く、前後の月の表のずれ */
@@ -307,7 +321,7 @@ type TableProps = {
 
 const numberClass = (c: Cell) => `mc-num ${c.when}${c.tone ? ` ${c.tone}` : ''}`
 
-function Table({ weeks, selected, compact, shift, onPick, onOpen }: TableProps) {
+function Table({ weeks, plans, selected, compact, shift, onPick, onOpen }: TableProps) {
   const cells = weeks.flat()
   const i = cells.findIndex((c) => c.date === selected)
   const move = (sign: string) => `translate(calc(var(--mc-day) * ${sign}${i % 7}), calc(var(--mc-row) * ${sign}${Math.floor(i / 7)}))`
@@ -334,14 +348,28 @@ function Table({ weeks, selected, compact, shift, onPick, onOpen }: TableProps) 
               +{c.more}
             </span>
           )}
-          {c.squares.length > 0 && (
+          {(c.squares.length > 0 || plans.left.has(c.date)) && (
             <span className="mc-squares" aria-hidden>
+              {Array.from({ length: plans.left.get(c.date) ?? 0 }, (_, n) => (
+                <i key={n} className="mc-left" />
+              ))}
               {c.squares.map((s) => (
                 <Square key={`${s.kind} ${s.key}`} square={s} />
               ))}
             </span>
           )}
         </div>
+      ))}
+      {/* 予定の帯。押すのは受けない(その日を選ぶボタンが上にある) */}
+      {plans.bands.map((b) => (
+        <span
+          key={b.key}
+          className={`mc-band${b.start ? ' start' : ''}${b.end ? ' end' : ''}`}
+          style={{ '--col': b.col, '--week': b.week, '--days': b.days, '--top': `${b.top}px` } as CSSProperties}
+          aria-hidden
+        >
+          {b.title && <span className="mc-band-title">{b.title}</span>}
+        </span>
       ))}
       {i >= 0 && (
         // 中に数字の写しを敷き、四角と逆に動かす。四角が重なった所だけ、数字の色が替わる

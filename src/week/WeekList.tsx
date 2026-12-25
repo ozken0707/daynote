@@ -83,7 +83,7 @@ function Day({ day, today, book, rowOf }: { day: WeekDay; today: DateStr; book: 
         <h2 className="period-title">
           {day.date.slice(5, 7)}.{day.date.slice(8)}
         </h2>
-        <p className={`week-weekday ${toneClass(day.date)}`}>{weekdayWord(day.date)}</p>
+        <p className={`week-weekday ${toneClass(day.date, book.isHoliday(day.date))}`}>{weekdayWord(day.date)}</p>
         <DayName name={book.dayName(day.date)} />
       </div>
       <DayGroups day={day} rowOf={rowOf} />
