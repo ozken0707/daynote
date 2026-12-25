@@ -87,7 +87,7 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, rowOf, 
   const distance = space.side ? tableWidth : space.to - space.from
   const table = () => trackRef.current!.querySelector<HTMLElement>('.mc-table.current')!
 
-  // 方眼の横線を表の上の線に合わせる
+  // 一番上にいるときの方眼の横線を、表の上の線に合わせる
   useLayoutEffect(() => anchorGrid(() => clipRef.current), [])
   useLayoutEffect(() => placeGrid(), [layout])
   useEffect(() => finishCalendarMotion, [])

@@ -13,13 +13,10 @@
   pointer-events: none;
   will-change: transform;
 }
-/* カレンダーの間だけ、中身と同じ紙に敷く(表といっしょにスクロールする。app/grid.ts) */
+/* カレンダーの間だけ、帯が表を押し下げる分いっしょに下げる(動き方は status.css の body と同じ)。位置は app/grid.ts */
 .grid-layer.anchored {
-  position: absolute;
-  inset: -48px 0 0;
-}
-.screen:has(> .grid-layer.anchored) {
-  position: relative;
+  top: calc(-48px + var(--band-h, 0px));
+  transition: top 0.2s ease;
 }
 /* 方眼が光るのを描く所(動いている間だけ描く) */
 .fx {
