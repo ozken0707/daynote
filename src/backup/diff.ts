@@ -20,7 +20,8 @@ export type RestoreItem = {
   text: string
 }
 export type DiffField = { label: string; now: string; then: string }
-export type DiffDetail = { title?: string; now?: string; then: string }
+/** ▾ の中の1つ。子は、名前(title)・無くなったものの説明(note)・違う項目(fields)を先に出す。then があれば中身の新旧 */
+export type DiffDetail = { title?: string; note?: string; fields?: DiffField[]; now?: string; then?: string }
 
 /** 1行。親と子は1つのまとまりで、items を一緒に戻す */
 export type DiffRow = {
@@ -39,8 +40,12 @@ export type DiffRow = {
 }
 export type DiffSection = {
   kind: 'bulk' | 'gone' | 'changed' | 'closed' | 'files'
-  /** bulk だけ: まとめて変わった時刻(3/17 14:02) */
+  /** まとめて変わった・まとめて閉じた時刻(3/17 14:02)。bulk と、closed のうちまとめて閉じた分だけ */
   at?: string
+  /** まとめて閉じた分の閉じ方(完了 / 取りやめ / 完了・取りやめ) */
+  how?: string
+  /** 最初はたたんでおく(ふだんの完了だけ。まとめて閉じた分があるときは、事故かもしれないので開いておく) */
+  folded?: boolean
   rows: DiffRow[]
 }
 export type Diff = {
@@ -53,7 +58,14 @@ export type Diff = {
   broken: number
 }
 
-export const BLOCKED_TEXT = '今のファイルが読めないので戻せません。ドライブでこのファイルを消すと戻せます。'
+/** 読めなくて戻せない理由。どのファイルか(親か子か、名前。名前が無ければファイル名)を先に出す */
+function blockedText(bad: readonly One[], root: string, isParent: boolean): string {
+  const names = (list: readonly One[]) => list.map((o) => `「${nameOf(o.item) || o.blocked!.slice(o.blocked!.lastIndexOf('/') + 1)}」`).join('')
+  const kids = bad.filter((o) => o.item.key !== root)
+  const main = bad.filter((o) => o.item.key === root)
+  const which = [main.length && `${isParent ? '親' : ''}${names(main)}`, kids.length && `子${names(kids)}`].filter(Boolean).join('と')
+  return `${which}のファイルが読めないので戻せません。ドライブでこのファイルを消すと戻せます。`
+}
 
 const FILES = ['focus', 'themes', 'taskOrder', 'repeatOrder'] as const
 type FileKind = (typeof FILES)[number]
@@ -63,7 +75,7 @@ const isFile = (k: DocKind): k is FileKind => (FILES as readonly string[]).inclu
 type Now = { key: string; text: string; modifiedTime?: string }
 type Kind = 'gone' | 'changed' | 'closed'
 /** 1つのファイルの違い */
-type One = { item: RestoreItem; kind: Kind; title: string; note?: string; fields: DiffField[]; details: DiffDetail[]; at: string; blocked: boolean }
+type One = { item: RestoreItem; kind: Kind; title: string; note?: string; fields: DiffField[]; details: DiffDetail[]; at: string; /** 閉じた時刻(分まで)と閉じ方 */ closed?: { at: string; status: Task['status'] }; /** 今のファイルが読めないとき、その場所 */ blocked?: string }
 
 /** ドライブと Finder で字の組み方(濁点)が違っても同じものとして数える */
 const same = (key: string) => key.normalize('NFC')
@@ -90,13 +102,14 @@ export function compare(zip: readonly { path: string; text: string }[], snap: Sn
   const today = logicalDate(at)
   const { items, broken } = itemsOf(zip)
   const now = new Map<string, Now>(snap.files.map((f) => [same(f.key), f]))
-  const unreadable = new Set(snap.unreadable.flatMap((u) => keyFromPath(u.path.normalize('NFC'))?.key ?? []))
+  const unreadable = new Map(snap.unreadable.map((u) => [keyFromPath(u.path.normalize('NFC'))?.key, u.path]))
   const inZip = new Set(items.map((i) => i.key))
 
   const ones = new Map<string, One>()
   for (const item of items) {
     const n = now.get(item.key)
-    const one = unreadable.has(item.key) ? blockedOne(item) : diffOne(n ? { ...item, key: n.key } : item, n, today)
+    const bad = unreadable.get(item.key)
+    const one = bad ? blockedOne(item, bad) : diffOne(n ? { ...item, key: n.key } : item, n, today)
     if (one) ones.set(item.key, one)
   }
 
@@ -104,6 +117,7 @@ export function compare(zip: readonly { path: string; text: string }[], snap: Sn
   const tasks = new Map<string, Task>()
   for (const f of snap.files) if (f.kind === 'task') tasks.set(same(f.key), parseTask(f.text))
   for (const i of items) if (i.kind === 'task' && !tasks.has(i.key)) tasks.set(i.key, parseTask(i.text))
+  const parents = new Set([...tasks.values()].flatMap((t) => (t.parent ? [`task:${t.parent}`] : [])))
   const rootOf = (key: string) => {
     const parent = tasks.get(key)?.parent
     return parent && tasks.has(`task:${parent}`) ? `task:${parent}` : key
@@ -114,54 +128,67 @@ export function compare(zip: readonly { path: string; text: string }[], snap: Sn
     groups.set(root, [...(groups.get(root) ?? []), key])
   }
 
-  const rows: { row: DiffRow; kind: Kind | 'files'; at: string }[] = []
+  const rows: { row: DiffRow; kind: Kind | 'files'; at: string; closed?: One['closed'] }[] = []
   for (const [root, keys] of groups) {
     const parent = ones.get(root)
     const kids = keys.filter((k) => k !== root).map((k) => ones.get(k)!)
     const all = parent ? [parent, ...kids] : kids
     const main = parent ?? kids.find((k) => k.kind === 'gone') ?? kids.find((k) => k.kind === 'changed') ?? kids[0]
-    const blocked = all.some((o) => o.blocked)
+    const bad = all.filter((o) => o.blocked)
     rows.push({
       kind: isFile(main.item.kind) ? 'files' : main.kind,
       at: all.map((o) => o.at).sort().at(-1)!,
+      closed: main.closed,
       row: {
         id: root,
         title: parent?.title ?? tasks.get(root)!.title,
         ...(parent?.note && { note: parent.note }),
         fields: parent?.fields ?? [],
         ...(kids.length && { kids: { count: kids.length, only: !parent } }),
-        details: [...(parent?.details ?? []), ...kids.map(kidDetail)],
+        details: [...(parent?.details ?? []), ...kids.flatMap(kidDetails)],
         items: all.map((o) => o.item),
-        ...(blocked && { blocked: BLOCKED_TEXT }),
+        ...(bad.length && { blocked: blockedText(bad, root, parents.has(root)) }),
       },
     })
   }
   rows.sort((a, b) => b.at.localeCompare(a.at) || a.row.title.localeCompare(b.row.title))
 
   // 同じ時刻(分まで)に5件以上まとめて変わったものは、不具合の分を1回で選べるよう一番上に分ける
-  const byMinute = new Map<string, DiffRow[]>()
-  for (const r of rows) if (r.kind === 'changed' && r.at) byMinute.set(r.at.slice(0, 16), [...(byMinute.get(r.at.slice(0, 16)) ?? []), r.row])
-  const bulk = [...byMinute].filter(([, list]) => list.length >= BULK_COUNT)
-  const inBulk = new Set(bulk.flatMap(([, list]) => list))
+  const together = (kind: Kind, timeOf: (r: (typeof rows)[number]) => string | undefined) => {
+    const byMinute = new Map<string, typeof rows>()
+    for (const r of rows) {
+      const minute = r.kind === kind && timeOf(r)?.slice(0, 16)
+      if (minute) byMinute.set(minute, [...(byMinute.get(minute) ?? []), r])
+    }
+    return [...byMinute].filter(([, list]) => list.length >= BULK_COUNT).sort(([a], [b]) => b.localeCompare(a))
+  }
+  const bulk = together('changed', (r) => r.at)
+  // まとめて閉じた分は、そのあと別の直しが入っていても分かるよう、閉じた時刻で見る
+  const bulkClosed = together('closed', (r) => r.closed?.at)
+  const inBulk = new Set([...bulk, ...bulkClosed].flatMap(([, list]) => list.map((r) => r.row)))
   const of = (kind: Kind | 'files') => rows.filter((r) => r.kind === kind && !inBulk.has(r.row)).map((r) => r.row)
-  const sections: DiffSection[] = [
-    ...bulk.map(([minute, list]): DiffSection => ({ kind: 'bulk', at: shortTime(minute), rows: list })),
-    ...(['gone', 'changed', 'closed', 'files'] as const).map((kind): DiffSection => ({ kind, rows: of(kind) })),
-  ].filter((s) => s.rows.length)
+  const all: DiffSection[] = [
+    ...bulk.map(([minute, list]): DiffSection => ({ kind: 'bulk', at: shortTime(minute), rows: list.map((r) => r.row) })),
+    { kind: 'gone', rows: of('gone') },
+    { kind: 'changed', rows: of('changed') },
+    ...bulkClosed.map(([minute, list]): DiffSection => ({ kind: 'closed', at: shortTime(minute), how: howClosed(list.map((r) => r.closed!.status)), rows: list.map((r) => r.row) })),
+    { kind: 'closed', folded: !bulkClosed.length, rows: of('closed') },
+    { kind: 'files', rows: of('files') },
+  ]
+  const sections = all.filter((s) => s.rows.length)
 
   // あとに足したもの。毎日の完了の記録(done/ の繰り返し)と、ファイルごと入れ替えるものは数えない
   const added = snap.files.filter((f) => !inZip.has(same(f.key)) && f.kind !== 'repeatDone' && !isFile(f.kind)).length
   return { sections, count: rows.length, added, broken }
 }
 
-const kidDetail = (o: One): DiffDetail => {
-  const lines = (side: 'now' | 'then') => o.fields.map((f) => `${f.label} ${f[side]}`).join('\n')
-  if (o.kind === 'gone' || o.blocked) return { title: o.title, then: o.note ?? '' }
-  return { title: o.title, now: lines('now'), then: lines('then') }
-}
+const howClosed = (list: Task['status'][]) => [list.includes('done') && '完了', list.includes('dropped') && '取りやめ'].filter(Boolean).join('・')
 
-function blockedOne(item: RestoreItem): One {
-  return { item, kind: 'changed', title: describe(item).title, fields: [], details: [], at: '', blocked: true }
+/** 子の名前と違う項目。本文も違えば、続けて中身 */
+const kidDetails = (o: One): DiffDetail[] => [{ title: o.title, ...(o.kind === 'gone' && { note: `今は無い · ${o.note}` }), ...(o.fields.length && { fields: o.fields }) }, ...o.details]
+
+function blockedOne(item: RestoreItem, path: string): One {
+  return { item, kind: 'changed', title: describe(item).title, fields: [], details: [], at: '', blocked: path }
 }
 
 /** 違いが無ければ null */
@@ -169,16 +196,20 @@ function diffOne(item: RestoreItem, now: Now | undefined, today: DateStr): One |
   if (!now) {
     if (isFile(item.kind) && canonical(item.kind, item.text, today) === '') return null
     const d = describe(item)
-    return { item, kind: 'gone', ...d, fields: [], details: d.body ? [{ then: d.body }] : [], at: updatedOf(item.kind, item.text) ?? '', blocked: false }
+    return { item, kind: 'gone', ...d, fields: [], details: d.body ? [{ then: d.body }] : [], at: updatedOf(item.kind, item.text) ?? '' }
   }
-  if (canonical(item.kind, item.text, today) === canonical(item.kind, now.text, today)) return null
+  if (sameContent(item.kind, item.text, now.text, today)) return null
   const [a, b] = [updatedOf(item.kind, now.text), updatedOf(item.kind, item.text)]
   // 不具合などで updated を変えずに書き換わったものは、ドライブの更新日時を使う
   const at = a && a !== b ? a : now.modifiedTime ? formatDateTime(new Date(now.modifiedTime)) : (a ?? '')
   const { fields, details } = fieldsOf(item.kind, now.text, item.text, today)
-  const closed = item.kind === 'task' && parseTask(item.text).status === 'todo' && parseTask(now.text).status !== 'todo'
-  return { item, kind: closed ? 'closed' : 'changed', title: describe({ ...item, text: now.text }).title, fields, details, at, blocked: false }
+  const t = item.kind === 'task' && parseTask(item.text).status === 'todo' ? parseTask(now.text) : null
+  const closed = t && t.status !== 'todo' ? { at: t.closed ?? at, status: t.status } : undefined
+  return { item, kind: closed ? 'closed' : 'changed', title: describe({ ...item, text: now.text }).title, fields, details, at, ...(closed && { closed }) }
 }
+
+/** 戻すと変わるものがあるか(無視する違いだけなら同じ) */
+export const sameContent = (kind: DocKind, a: string, b: string, today: DateStr) => canonical(kind, a, today) === canonical(kind, b, today)
 
 /** くらべるときの形。updated と過ぎた進める日の違いは無視し、書き方だけの違い(項目の順など)もそろえる */
 function canonical(kind: DocKind, text: string, today: DateStr): string {
@@ -212,6 +243,9 @@ function updatedOf(kind: DocKind, text: string): string | undefined {
 
 const lineCount = (s: string) => (s.trim() ? s.trimEnd().split('\n').length : 0)
 const linesText = (s: string) => (lineCount(s) ? `${lineCount(s)}行` : 'なし')
+
+/** 名前。無ければ空 */
+const nameOf = ({ kind, text }: RestoreItem) => (kind === 'memo' ? memoTitle(parseMemo(text)) : describe({ key: '', kind, text }).title).trim()
 
 /** 題名と、今は無いときの説明・中身 */
 function describe({ kind, text }: RestoreItem): { title: string; note: string; body?: string } {

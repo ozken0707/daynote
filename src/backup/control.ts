@@ -164,11 +164,15 @@ export function createBackupControl(env: Env) {
       await asked?.catch(() => undefined)
       return runByHand(false)
     },
-    /** バックアップのある日。フォルダを読めなければ空(カレンダーを出さない) */
-    async days(): Promise<BackupDay[]> {
+    /** バックアップのある日。フォルダを読めないとき(選んでいない・許可が切れた・見つからない)だけ null(カレンダーを出さない) */
+    async days(): Promise<BackupDay[] | null> {
       const folder = state.record?.folder
-      if (!folder) return []
-      return backupDays(folder).catch(() => [])
+      if (!folder) return null
+      try {
+        return (await folder.queryPermission({ mode: 'readwrite' })) === 'granted' ? await backupDays(folder) : null
+      } catch {
+        return null
+      }
     },
     /** 選んだ日の zip を今とくらべる。許可を求めるのは押した直後だけなので、最初に求める */
     async open(name: string): Promise<Opened> {

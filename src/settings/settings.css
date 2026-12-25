@@ -534,7 +534,7 @@
   flex-direction: column;
   gap: 8px;
 }
-.rs-detail > .rs-name {
+.rs-kid > .rs-name {
   font-size: 12px;
 }
 .rs-side {

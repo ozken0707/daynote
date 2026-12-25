@@ -221,3 +221,36 @@ it('文', () => {
   ])
   expect(notSyncedText({ kind: 'auth' })).toMatch(/^ログインが切れているので/)
 })
+
+describe('カレンダーの日', () => {
+  it('隠すのは、フォルダを読めないときだけ。書けない・0件のときは出す', async () => {
+    const folder = new FakeFolder()
+    const s = await setup({ folder })
+    await addTask(s.engine, 'a', s.clock.now)
+    await s.engine.sync()
+    await s.c.saveNow()
+    const days = async () => (await s.c.days())?.map((d) => d.day)
+    expect(await days()).toEqual(['2026-12-24'])
+    // 書き込みの失敗
+    folder.failWrite = { from: 0, error: new DOMException('x', 'QuotaExceededError') }
+    await s.c.saveNow()
+    expect(s.c.getState().record?.failure?.reason).toBe('other')
+    expect(await days()).toEqual(['2026-12-24'])
+    folder.failWrite = null
+    // 0件
+    await s.drive.trash((await s.drive.findRootFolders('daynote'))[0].id)
+    await s.engine.sync()
+    await s.c.saveNow()
+    expect(s.c.getState().note).toBe('0件なので、保存していません。')
+    expect(await days()).toEqual(['2026-12-24'])
+    // 許可が切れた・フォルダが無い・選んでいない
+    folder.permission = 'prompt'
+    expect(await days()).toBeUndefined()
+    folder.permission = 'granted'
+    folder.gone = true
+    expect(await days()).toBeUndefined()
+    folder.gone = false
+    await s.c.stop()
+    expect(await days()).toBeUndefined()
+  })
+})

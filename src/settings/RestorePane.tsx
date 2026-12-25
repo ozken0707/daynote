@@ -1,6 +1,6 @@
 // 「戻す」の画面(backup のページで日を選ぶと右から入る)。その日のバックアップと今で違うものだけを並べ、選んだものだけを戻す。
 // 選ぶ印は丸(daynote の四角は完了の意味なので使わない)。何を並べるかは src/backup/diff.ts が決める
-import type { DiffRow, DiffSection } from '../backup/diff'
+import type { DiffField, DiffRow, DiffSection } from '../backup/diff'
 import { dayTitle, sectionText } from '../backup/text'
 import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
@@ -85,15 +85,16 @@ function Section({ section, view, control }: { section: DiffSection; view: Resto
   const { name, note } = sectionText(section, rows.length)
   const free = rows.filter((r) => !r.blocked).map((r) => r.id)
   const all = free.every((id) => view.picked.has(id))
-  // ふだんの完了はたたんでおく
+  // ふだんの完了はたたんでおく。まとめて閉じた分があるときは、最初から開いておく(diff.ts が決める)
   const folds = section.kind === 'closed'
-  const open = !folds || view.closedOpen
+  const id = section.at ?? section.kind
+  const open = !folds || view.turned.has(id) === !!section.folded
   const list = rows.map((r) => <Row key={r.id} row={r} view={view} control={control} />)
   return (
     <section>
       <div className="rs-head">
         {folds ? (
-          <button className="rs-fold" aria-expanded={open} onClick={control.toggleClosed}>
+          <button className="rs-fold" aria-expanded={open} onClick={() => control.toggle('turned', [id])}>
             <h4>{name}</h4>
             <p>{note}</p>
             <span className={`rs-chevron${open ? '' : ' shut'}`}>
@@ -117,6 +118,14 @@ function Section({ section, view, control }: { section: DiffSection; view: Resto
   )
 }
 
+/** 違う項目: due 今 3/26、戻すと 3/19 */
+const Fields = ({ list }: { list?: DiffField[] }) =>
+  list?.map((f) => (
+    <span key={f.label} className="rs-diff">
+      <span className="rs-label">{f.label}</span> 今 {f.now}、戻すと <b>{f.then}</b>
+    </span>
+  ))
+
 function Row({ row, view, control }: { row: DiffRow; view: RestoreView; control: RestoreControl }) {
   const on = view.picked.has(row.id)
   const open = view.open.has(row.id)
@@ -132,11 +141,7 @@ function Row({ row, view, control }: { row: DiffRow; view: RestoreView; control:
             ) : (
               <>
                 {row.note && <span className="rs-diff">{row.note}</span>}
-                {row.fields.map((f) => (
-                  <span key={f.label} className="rs-diff">
-                    <span className="rs-label">{f.label}</span> 今 {f.now}、戻すと <b>{f.then}</b>
-                  </span>
-                ))}
+                <Fields list={row.fields} />
                 {row.kids && <span className="rs-diff">{row.kids.only ? `子 ${row.kids.count}件` : `子 ${row.kids.count}件も一緒に`}</span>}
               </>
             )}
@@ -154,17 +159,25 @@ function Row({ row, view, control }: { row: DiffRow; view: RestoreView; control:
         <div className="rs-details">
           {row.details.map((d, i) => (
             <div key={i} className="rs-detail">
-              {d.title && <p className="rs-name">{d.title}</p>}
+              {d.title && (
+                <div className="rs-kid">
+                  <p className="rs-name">{d.title}</p>
+                  {d.note && <p className="rs-diff">{d.note}</p>}
+                  <Fields list={d.fields} />
+                </div>
+              )}
               {d.now !== undefined && (
                 <div className="rs-side">
                   <small>今</small>
                   {d.now || 'なし'}
                 </div>
               )}
-              <div className="rs-side then">
-                <small>戻すと</small>
-                {d.then || 'なし'}
-              </div>
+              {d.then !== undefined && (
+                <div className="rs-side then">
+                  <small>戻すと</small>
+                  {d.then || 'なし'}
+                </div>
+              )}
             </div>
           ))}
         </div>

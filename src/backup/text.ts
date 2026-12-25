@@ -57,7 +57,7 @@ export const STOPPED_TEXT = 'バックアップを止めました'
 export const dayTitle = (day: DateStr) => `${Number(day.slice(5, 7))}.${Number(day.slice(8))} ${weekdayOf(day)}`
 
 /** 違うものの見出しと説明。n は残っている行の数 */
-export function sectionText(s: Pick<DiffSection, 'kind' | 'at'>, n: number): { name: string; note: string } {
+export function sectionText(s: Pick<DiffSection, 'kind' | 'at' | 'how'>, n: number): { name: string; note: string } {
   switch (s.kind) {
     case 'bulk':
       return { name: 'changed', note: `${s.at} に${n}件まとめて変わった` }
@@ -66,7 +66,7 @@ export function sectionText(s: Pick<DiffSection, 'kind' | 'at'>, n: number): { n
     case 'changed':
       return { name: 'changed', note: '中身が違う' }
     case 'closed':
-      return { name: 'closed', note: `そのあと完了・取りやめにした ${n}件` }
+      return { name: 'closed', note: s.at ? `${s.at} に${n}件まとめて${s.how}` : `そのあと完了・取りやめにした ${n}件` }
     case 'files':
       return { name: 'files', note: 'ファイルごと入れ替え' }
   }

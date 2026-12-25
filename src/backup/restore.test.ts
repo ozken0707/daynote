@@ -207,6 +207,39 @@ describe('戻す', () => {
     await r.undo()
     expect(themesOf(await device(d.drive)).study).toEqual(['英語'])
   })
+  it('親と子のうち、同じ中身のファイルは書かない(updated も変えない)', async () => {
+    const d = await saved(async (e) => {
+      const p = await addTask(e, '親', clock.now)
+      await addSubtask(e, p, '子1', clock.now)
+      await addSubtask(e, p, '子2', clock.now)
+    })
+    const path = (t: string) => `tasks/${task(d.e, t).id}.md`
+    await saveTask(d.e, { ...task(d.e, '子1'), due: '2026-12-30' }, clock.now)
+    await d.e.push()
+    const before = files(d.drive)
+    const writes = d.drive.writes
+    const r = await ok(d.restore('親'))
+    expect(d.drive.writes).toBe(writes + 1)
+    for (const t of ['親', '子2']) expect(d.drive.find(path(t))!.text).toBe(before[path(t)])
+    expect(task(d.e, '子1').due).toBeUndefined()
+    await r.undo()
+    expect(d.drive.writes).toBe(writes + 2)
+    for (const t of ['親', '子2']) expect(d.drive.find(path(t))!.text).toBe(before[path(t)])
+    expect(task(d.e, '子1').due).toBe('2026-12-30')
+  })
+  it('選んだあとで同じ中身になっていたら、書かない', async () => {
+    const d = await saved(async (e) => addTask(e, { title: 'a', due: '2026-12-30' }, clock.now))
+    const old = task(d.e, 'a')
+    await saveTask(d.e, { ...old, due: undefined }, clock.now)
+    await d.e.push()
+    const rows = (await d.open()).sections[0].rows
+    await saveTask(d.e, { ...task(d.e, 'a'), due: '2026-12-30' }, clock.now)
+    await d.e.push()
+    const [before, writes] = [files(d.drive), d.drive.writes]
+    const r = await ok(restoreRows(d.deps, rows))
+    await r.undo()
+    expect([files(d.drive), d.drive.writes]).toEqual([before, writes])
+  })
   it('daynote フォルダごと消えたあと、zip は残り、全部戻せる', async () => {
     const d = await saved(async (e, drive) => {
       drive.put('done/2026-09/old.md', done('old', '2026-09-10T10:00:00+09:00'))
@@ -220,6 +253,37 @@ describe('戻す', () => {
     await ok(d.restore())
     expect(plain(files(d.drive))).toEqual(plain(d.original))
     expect(d.folder.names()).toContain(DEC24)
+  })
+  it('フォルダごと消えた → 前の日を選ぶ → all → 全部戻る → undo(今は0件なので、戻す直前の zip は作らない)', async () => {
+    const d = await saved(async (e, drive) => {
+      drive.put('done/2026-09/old.md', done('old', '2026-09-10T10:00:00+09:00'))
+      const p = await addTask(e, '親', clock.now)
+      await addSubtask(e, p, '子', clock.now)
+      await addTheme(e, 'study', '統計')
+      await addTask(e, { title: 'a', area: 'study', theme: '統計' }, clock.now)
+      await closeTask(e, (await addTask(e, 'b', clock.now)).id, 'done', clock.now)
+      await addRepeat(e, { title: '英単語', section: 'everyday' }, clock.now)
+      await addMemo(e, 'm', clock.now)
+      await saveFocus(e, [{ heading: false, text: 'x' }])
+      await saveTaskOrder(e, [task(e, 'a').id, p.id])
+    })
+    await d.drive.trash((await d.drive.findRootFolders('daynote'))[0].id)
+    // ふだんの保存は0件なので作らない。前の zip はそのまま
+    const store = new FakeStore(newRecord(d.folder))
+    await d.e.sync()
+    expect(await runBackup({ store, synced: () => d.e.isSynced(), snapshot: (k) => d.e.snapshot(k), now: () => clock.now, lock: fakeLock() }, { force: true })).toMatchObject({ kind: 'skipped', why: 'empty' })
+    const diff = await d.open()
+    expect(diff.sections.flatMap((s) => s.rows).flatMap((r) => r.items)).toHaveLength(Object.keys(d.original).length)
+    // 書き込めないフォルダでも、残すものが無いので進める
+    d.folder.failWrite = { from: 0, error: new DOMException('x', 'QuotaExceededError') }
+    const r = await ok(d.restore())
+    expect(d.folder.names()).toEqual([DEC24])
+    expect(plain(files(d.drive))).toEqual(plain(d.original))
+    expect(tasksOf(await device(d.drive)).map((t) => t.title).sort()).toEqual(['a', 'b', '子', '親'])
+    await r.undo()
+    expect(d.drive.paths()).toEqual([])
+    expect(d.e.pendingCount()).toBe(0)
+    expect((await device(d.drive)).liveDocs()).toEqual([])
   })
 })
 
@@ -275,6 +339,17 @@ describe('undo', () => {
     expect(plain(files(d.drive))).toEqual(plain(before))
     expect(task(await device(d.drive), '直した').updated).toBe('2026-12-25T21:14:04+09:00')
   })
+  it('undo の updated も、今の updated より必ずあと', async () => {
+    const d = await saved(async (e) => addTask(e, { title: 'a', due: '2026-12-30' }, clock.now))
+    await saveTask(d.e, { ...task(d.e, 'a'), due: undefined }, T('2026-12-26T09:00:00'))
+    await d.e.push()
+    const r = await ok(d.restore())
+    // 時計が戻っていても
+    at('2026-12-25T20:00:00')
+    await r.undo()
+    const a = task(await device(d.drive), 'a')
+    expect([a.due, a.updated]).toEqual([undefined, '2026-12-26T09:00:02+09:00'])
+  })
   it('戻している途中で電波が切れたら、次につながったとき続きを送る。送る前に undo もできる', async () => {
     const make = () =>
       saved(async (e) => {
@@ -314,6 +389,35 @@ describe('戻せないとき', () => {
     expect(await openBackup(d.deps, DEC24)).toEqual({ ok: false, reason: 'daynote フォルダが2つあるので、戻せません。' })
     await d.drive.trash(second.id)
     expect(await openBackup(d.deps, DEC24)).toMatchObject({ ok: true })
+  })
+  it.each([
+    ['電波なし', (d: Awaited<ReturnType<typeof memo>>) => void (d.drive.offline = true)],
+    ['ログイン切れ', (d: Awaited<ReturnType<typeof memo>>) => void (d.drive.expired = true)],
+    ['戻す直前の読み込みの失敗', (d: Awaited<ReturnType<typeof memo>>) => void (d.e.snapshot = () => Promise.reject(new TypeError('Failed to fetch')))],
+  ])('0件に見えても、確かめられなければ戻さない(%s)', async (_, breakIt) => {
+    const d = await memo()
+    await d.drive.trash((await d.drive.findRootFolders('daynote'))[0].id)
+    const rows = (await d.open()).sections.flatMap((s) => s.rows)
+    expect(rows).toHaveLength(1)
+    breakIt(d)
+    const writes = d.drive.writes
+    expect(await restoreRows(d.deps, rows)).toMatchObject({ ok: false })
+    expect(d.drive.writes).toBe(writes)
+    expect([d.e.liveDocs(), d.e.pendingCount(), d.folder.names()]).toEqual([[], 0, [DEC24]])
+  })
+  it('0件でも読めないファイルが残っていれば、いつもどおり zip を作れたときだけ戻す', async () => {
+    const d = await saved(async (e) => {
+      await addMemo(e, 'm', clock.now)
+      await addTask(e, 'a', clock.now)
+    })
+    await deleteMemo(d.e, memosOf(d.e)[0].id)
+    await d.e.push()
+    d.drive.touch(`tasks/${task(d.e, 'a').id}.md`, 'こわれた')
+    const rows = (await d.open()).sections.flatMap((s) => s.rows).filter((r) => !r.blocked)
+    expect(rows).toHaveLength(1)
+    d.folder.failWrite = { from: 0, error: new DOMException('x', 'QuotaExceededError') }
+    expect(await restoreRows(d.deps, rows)).toMatchObject({ ok: false, reason: expect.stringContaining('空き容量') })
+    expect(memosOf(d.e)).toEqual([])
   })
   it('選んだあとで電波が切れたら、zip も作らず何も書かない', async () => {
     const d = await memo()

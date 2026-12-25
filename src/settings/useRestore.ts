@@ -18,8 +18,8 @@ export type RestoreView = {
   picked: ReadonlySet<string>
   /** ▾ で中身を開いている行 */
   open: ReadonlySet<string>
-  /** 閉じている closed の見出しを開いた */
-  closedOpen: boolean
+  /** 最初の形から開け閉めした closed の見出し */
+  turned: ReadonlySet<string>
   /** 戻し終えて消した行と、薄くなっている途中の行 */
   gone: ReadonlySet<string>
   fading: ReadonlySet<string>
@@ -27,7 +27,7 @@ export type RestoreView = {
 }
 
 const EMPTY: ReadonlySet<string> = new Set()
-const start = (day: BackupDay, name: string): RestoreView => ({ day, name, busy: false, picked: EMPTY, open: EMPTY, closedOpen: false, gone: EMPTY, fading: EMPTY })
+const start = (day: BackupDay, name: string): RestoreView => ({ day, name, busy: false, picked: EMPTY, open: EMPTY, turned: EMPTY, gone: EMPTY, fading: EMPTY })
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 /** まだ戻していない行 */
@@ -35,7 +35,8 @@ export const rowsLeft = (v: RestoreView): DiffRow[] => (v.diff?.sections ?? []).
 
 export function useRestore() {
   const [view, setView] = useState<RestoreView | null>(null)
-  const [days, setDays] = useState<BackupDay[]>([])
+  /** フォルダを読めないときは null */
+  const [days, setDays] = useState<BackupDay[] | null>(null)
   /** 日や zip を選び直したら、前の結果は捨てる */
   const seq = useRef(0)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -55,7 +56,7 @@ export function useRestore() {
     })
   }
 
-  const toggle = (key: 'picked' | 'open', ids: string[], on?: boolean) =>
+  const toggle = (key: 'picked' | 'open' | 'turned', ids: string[], on?: boolean) =>
     setView((v) => {
       if (!v || v.busy) return v
       const next = new Set(v[key])
@@ -102,7 +103,7 @@ export function useRestore() {
     days,
     loadDays,
     pick: (day: string) => {
-      const d = days.find((x) => x.day === day)
+      const d = days?.find((x) => x.day === day)
       // 同じ日に別名の zip もあれば、まずその日の zip を出す
       if (d) load(d, (d.zips.find((z) => !z.name.includes('-before-')) ?? d.zips[0]).name)
     },
@@ -110,7 +111,6 @@ export function useRestore() {
       if (view && !view.busy && name !== view.name) load(view.day, name)
     },
     toggle,
-    toggleClosed: () => setView((v) => v && { ...v, closedOpen: !v.closedOpen }),
     restore: () => void restore(),
   }
 }

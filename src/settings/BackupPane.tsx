@@ -21,18 +21,19 @@ export function BackupPane({ today, restore, onBack, onClose, onRestore }: Props
   // 選べる日は、フォルダにある zip から。保存し終えたら読み直す
   const { days, loadDays } = restore
   const folder = record?.folder
+  const failure = record?.failure
   useEffect(() => {
     if (!saving) void loadDays()
-  }, [folder, saving, loadDays])
+  }, [folder, failure, saving, loadDays])
 
   const stop = async () => {
     const undo = await backup.stop()
     showNotice(STOPPED_TEXT, () => void undo())
   }
-  const failure = record?.failure
   const fix = { permission: backup.allow, notFound: backup.choose, other: backup.retry }
 
-  const showRestore = !failure && days.length > 0
+  // 隠すのは、フォルダを読めないときだけ。保存に失敗している日こそ、戻したいことが多い
+  const showRestore = !!days
 
   return (
     <div className="st bk">
@@ -86,7 +87,7 @@ export function BackupPane({ today, restore, onBack, onClose, onRestore }: Props
               {failure ? <p className="bk-note warn">{failureText(failure)}</p> : savedNotes(record.last).map((t) => <p key={t} className="bk-note">{t}</p>)}
               <FieldError text={note} />
             </section>
-            {showRestore && (
+            {days && (
               <section className="st-group last">
                 <p className="st-label">restore</p>
                 <p className="bk-note">戻したい日を選ぶと、今と違うものが出ます。</p>

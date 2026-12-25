@@ -7,7 +7,7 @@ import { emptyThemes, parseMemo, parseRepeat, parseTask, parseThemes, serializeM
 import { tidyProgress } from '../model/progress'
 import { keyFromPath, type DocKind } from '../sync/docs'
 import { classifyError, type Change, type Snapshot, type SyncEngine } from '../sync/engine'
-import { compare, type Diff, type DiffRow } from './diff'
+import { compare, sameContent, type Diff, type DiffRow } from './diff'
 import { freeBeforeName, parseName } from './plan'
 import { listNames, readBytes, toFailure, writeBackup, type BackupDeps, type BackupFolder } from './run'
 import { readZip } from './zip'
@@ -80,7 +80,11 @@ export function restoreRows(deps: RestoreDeps, rows: readonly DiffRow[], known: 
     if (!items.length || items.some((i) => bad.has(i.key))) return { ok: false, reason: '読めないファイルがあるので、戻せません。もう一度日を選んでください。' }
 
     const at = now()
-    try {
+    // 今が0件だと確かめられたとき(読めないファイルも無い)だけ、残すものが無いので zip は作らずに進む。
+    // 電波なし・読み込みの失敗では、ここまで来ない(上で止まる)
+    const nothing = !snap.files.length && !snap.unreadable.length
+    if (nothing) deps.log?.('今は0件なので、戻す前のバックアップは作りません')
+    else try {
       const name = freeBeforeName(at, await listNames(folder))
       await writeBackup(folder, name, snap.files, at)
       deps.log?.(`戻す前のバックアップを作りました: ${name} ${snap.files.length} 件`)
@@ -94,7 +98,12 @@ export function restoreRows(deps: RestoreDeps, rows: readonly DiffRow[], known: 
       const d = engine.getDoc(key)
       return d ? d.text : (byKey.get(key)?.text ?? null)
     }
-    const changes: Change[] = items.map((i) => ({ key: i.key, kind: i.kind, text: touched(i.kind, i.text, at, current(i.key)) }))
+    /** 今と同じ中身なら書かない(updated も変えない) */
+    const differs = (key: string, kind: DocKind, text: string | null, when: Date) => {
+      const n = current(key)
+      return n === null || text === null ? n !== text : !sameContent(kind, text, n, logicalDate(when))
+    }
+    const changes: Change[] = items.filter((i) => differs(i.key, i.kind, i.text, at)).map((i) => ({ key: i.key, kind: i.kind, text: touched(i.kind, i.text, at, current(i.key)) }))
     const themes = snap.unreadable.some((u) => u.path === 'themes.yaml') ? null : withThemes(changes, current('themes'))
     if (themes !== null) {
       const own = changes.find((c) => c.kind === 'themes')
@@ -110,7 +119,7 @@ export function restoreRows(deps: RestoreDeps, rows: readonly DiffRow[], known: 
 
     const undo = async () => {
       const t = now()
-      await engine.edit(before.map((b) => ({ ...b, text: b.text === null ? null : touched(b.kind, b.text, t, current(b.key)) })))
+      await engine.edit(before.filter((b) => differs(b.key, b.kind, b.text, t)).map((b) => ({ ...b, text: b.text === null ? null : touched(b.kind, b.text, t, current(b.key)) })))
       await engine.push()
     }
     return { ok: true, count: rows.filter((r) => !r.blocked).length, undo }
@@ -166,6 +175,6 @@ export async function backupDays(folder: BackupFolder): Promise<BackupDay[]> {
 
 /** その日の zip を最後に書いた時刻 */
 async function savedTime(folder: BackupFolder, name: string): Promise<string> {
-  const at = (await (await folder.getFileHandle(name)).getFile()).lastModified
+  const at = await folder.getFileHandle(name).then((h) => h.getFile()).then((f) => f.lastModified, () => undefined)
   return at ? formatDateTime(new Date(at)).slice(11, 16) : 'daily'
 }
