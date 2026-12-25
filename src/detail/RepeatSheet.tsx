@@ -2,9 +2,11 @@
 // 追加シートの repeat と同じ項目。task / repeat の切り替えと ↑ は無い。一番下に pause / delete(pause は hobbies だけ)。
 // save で保存して閉じる(題名・繰り返しの決まりが足りなければ閉じずに、その欄の下に理由)。× は変更を捨てる(変更があれば聞く)。
 // 下の pause / delete は、保存を待たず押した時点で効く。
+// 右上の × の左の印を押すと、記録(月の表)の半分のシートが上に重なる。直しかけの内容はそのまま残る。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AreaThemeLine, MemoLine, RepeatFields } from '../add/fields'
 import { isCommitEnter, type TaskForm } from '../add/form'
+import { LogSheet } from '../log/LogSheet'
 import type { Repeat } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { repeatsOf, saveRepeat } from '../sync/ops'
@@ -39,29 +41,38 @@ export function RepeatSheet({ repeatId, engine, onClose, onAction }: Props) {
   const guard = useRef<(go: () => void) => void>((go) => go())
   const repeat = shown ? repeatsOf(engine).find((r) => r.id === shown) : undefined
 
+  // 記録を開いている繰り返し。詳細シートが閉じる・別の繰り返しになる・その繰り返しが消えたら、一緒に閉じる
+  const [logId, setLogId] = useState<string | null>(null)
+  if (logId && (logId !== repeatId || !repeat)) setLogId(null)
+
   // × ・Esc は変更を捨てて閉じる(変更があれば聞く)
   const close = () => guard.current(onClose)
 
   return (
-    <Sheet open={!!repeatId} onRequestClose={close} label="repeat">
-      {repeat && (
-        <RepeatDetail
-          key={repeat.id}
-          repeat={repeat}
-          engine={engine}
-          saveRef={save}
-          guardRef={guard}
-          onClose={close}
-          onSaved={onClose}
-          onAction={(a) => {
-            const id = repeat.id
-            onClose()
-            if (a === 'delete') onAction(id, a)
-            else save.current().then(() => onAction(id, a))
-          }}
-        />
-      )}
-    </Sheet>
+    <>
+      <Sheet open={!!repeatId} onRequestClose={close} label="repeat">
+        {repeat && (
+          <RepeatDetail
+            key={repeat.id}
+            repeat={repeat}
+            engine={engine}
+            saveRef={save}
+            guardRef={guard}
+            onClose={close}
+            onSaved={onClose}
+            onLog={() => setLogId(repeatId)}
+            onAction={(a) => {
+              const id = repeat.id
+              onClose()
+              if (a === 'delete') onAction(id, a)
+              else save.current().then(() => onAction(id, a))
+            }}
+          />
+        )}
+      </Sheet>
+      {/* 詳細シートのすべる動き(transform)に引きずられないよう、中ではなくすぐ後ろに置く */}
+      <LogSheet repeat={logId && logId === repeatId && repeat ? repeat : null} engine={engine} onClose={() => setLogId(null)} />
+    </>
   )
 }
 
@@ -72,10 +83,11 @@ type DetailProps = {
   guardRef: React.RefObject<(go: () => void) => void>
   onClose: () => void
   onSaved: () => void
+  onLog: () => void
   onAction: (a: RepeatAction) => void
 }
 
-function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onAction }: DetailProps) {
+function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onLog, onAction }: DetailProps) {
   const [initial] = useState<TaskForm>(() => formFromRepeat(repeat))
   const [form, setForm] = useState<TaskForm>(initial)
   const [tried, setTried] = useState(false)
@@ -114,7 +126,15 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onA
 
   return (
     <div className="add detail">
-      <SheetHead kicker="repeat" onClose={onClose} />
+      <SheetHead
+        kicker="repeat"
+        onClose={onClose}
+        beforeClose={
+          <button className="detail-log" aria-label="log" data-tip="log" onClick={onLog}>
+            <Icon name="history" color="sub" />
+          </button>
+        }
+      />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
 
       <div className="add-title">

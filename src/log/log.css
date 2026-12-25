@@ -1,0 +1,189 @@
+/* 繰り返しの記録(月の表)と、過去8週間の棒。値は試作「daynote 繰り返しの記録」から(Figma に無い) */
+.rl-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rl-name {
+  flex: 1 0 0;
+  min-width: 0;
+  white-space: nowrap;
+}
+.rl-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+.rl-kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.rl-close {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -13px;
+}
+
+/* ---- 月の数字と名前、‹ › ---- */
+.rl-month {
+  display: flex;
+  align-items: center;
+  height: 44px;
+  margin-top: 4px;
+  margin-right: -14px;
+}
+.rl-month-title {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  white-space: nowrap;
+}
+.rl-month-number {
+  font: 300 26px/31px var(--font-mono);
+  letter-spacing: -0.6px;
+  color: var(--ink);
+}
+.rl-month-name {
+  font: 500 12px/16px var(--font-mono);
+  letter-spacing: 0.36px;
+  color: var(--ink);
+}
+.rl-today {
+  height: 44px;
+  padding: 0 8px;
+  font: 400 11px/14px var(--font-mono);
+  color: var(--sub);
+}
+.rl-step {
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.rl-step:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---- 表 ---- */
+.rl-names,
+.rl-table {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+}
+.rl-names span {
+  font: 400 11px/20px var(--font-mono);
+  text-align: center;
+}
+.rl-names span:not(.tone-sunday, .tone-saturday) {
+  color: var(--faint);
+}
+.rl-table {
+  grid-template-rows: repeat(6, 46px);
+}
+.rl-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding-top: 4px;
+  color: var(--sub);
+}
+/* 先の日と、何も出さない日 */
+.rl-day:is(.future, .none) {
+  color: var(--faint);
+}
+.rl-number {
+  position: relative;
+  font: 400 12px/16px var(--font-mono);
+}
+.rl-dot {
+  position: absolute;
+  left: calc(100% + 2px);
+  top: 5px;
+  width: 4px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+/* 角と線の太さは一覧の四角(list.css の .check)と同じ */
+.rl-box {
+  width: 14px;
+  height: 14px;
+  border: 1.25px solid var(--faint);
+  border-radius: 1px;
+}
+.rl-day.done .rl-box {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.rl-hours {
+  font: 500 12px/14px var(--font-mono);
+  color: var(--ink);
+}
+.rl-none {
+  height: 20px;
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+/* 読めないとき。曜日の見出し・表・下の1行と同じ高さ */
+.rl-unreadable {
+  height: 316px;
+  padding: 5px 0;
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+.rl .wb {
+  margin-top: 10px;
+}
+
+/* ---- 過去8週間の棒 ---- */
+.wb-heading {
+  font: 300 14px/18px var(--font-mono);
+  letter-spacing: -0.1px;
+  color: var(--sub);
+}
+.wb-bars {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 72px;
+  margin-top: 8px;
+}
+.wb-bar {
+  flex: 1 0 0;
+  /* 0時間の週は1pxの線 */
+  min-height: 1px;
+  background: var(--faint);
+}
+.wb-bar.reached {
+  background: var(--ink);
+}
+.wb-bar.unread {
+  background: none;
+}
+.wb-target {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: var(--wb-target);
+  border-top: 1px dashed var(--sub);
+}
+.wb-ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font: 400 10px/13px var(--font-mono);
+  color: var(--sub);
+}

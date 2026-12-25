@@ -1,7 +1,9 @@
 // 趣味の時間のシート(Figma「趣味の時間・設定・ログイン 決定版」の趣味の時間)。画面の半分、パソコンは真ん中の小窓。
-// 今週の合計と目標・その日の分と取り消し・分の入力と ↑・edit hobby を置く。
+// 今週の合計と目標・過去8週間の棒・その日の分と取り消し・分の入力と ↑・edit hobby を置く。
 import { matches, MOUSE } from '../ui/media'
 import { useState } from 'react'
+import { useLogWeeks } from '../log/useDoneMonths'
+import { WeekBars } from '../log/WeekBars'
 import type { DateStr } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { hobbyLogsOn, MAX_HOBBY_MIN, removeHobbyTime } from '../sync/ops'
@@ -46,6 +48,8 @@ function Body({ row, engine, date, today, onClose, onAdd, onEdit }: Omit<Props, 
   const [text, setText] = useState('')
   const min = parseMinutes(text, MAX_HOBBY_MIN)
   const logs = hobbyLogsOn(engine, id, date)
+  // 過ぎた日を開いたときも、今週までの8週
+  const weeks = useLogWeeks(engine, id, today)
   const sub = [row.tier, row.goal].filter(Boolean).join(' · ')
   const fill = row.targetMin ? Math.min(100, (row.weekMin / row.targetMin) * 100) : 0
 
@@ -74,6 +78,7 @@ function Body({ row, engine, date, today, onClose, onAdd, onEdit }: Omit<Props, 
       <div className="hs-bar">
         <div className="hs-fill" style={{ width: `${fill}%` }} />
       </div>
+      <WeekBars weeks={weeks} target={row.targetMin} />
       {logs.length > 0 && (
         <>
           <p className="hs-heading">{date === today ? 'today' : md(date)}</p>

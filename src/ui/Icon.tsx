@@ -38,6 +38,7 @@ import archive from '../assets/icons/archive.svg'
 import circle from '../assets/icons/circle.svg'
 import circleCheck from '../assets/icons/circle-check.svg'
 import refreshCw from '../assets/icons/refresh-cw.svg'
+import history from '../assets/icons/history.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
 const ICONS = {
@@ -69,6 +70,8 @@ const ICONS = {
   'corner-down-right': { src: cornerDownRight, size: 14 },
   'sliders-horizontal': { src: slidersHorizontal, size: 15 },
   square: { src: square, size: 14 },
+  // 繰り返しの記録を開く印
+  history: { src: history, size: 18 },
   'chevron-right-small': { src: chevronRightSmall, size: 14 },
   pause: { src: pause, size: 15 },
   trash: { src: trash, size: 15 },

@@ -7,10 +7,12 @@ import { useEffect, type ReactNode } from 'react'
 import { Icon } from './Icon'
 import './sheet-parts.css'
 
-export function SheetHead({ kicker, onClose, className = 'add' }: { kicker: string; onClose: () => void; className?: string }) {
+/** beforeClose: × のすぐ左に置くもの(繰り返しの記録の印) */
+export function SheetHead({ kicker, onClose, className = 'add', beforeClose }: { kicker: string; onClose: () => void; className?: string; beforeClose?: ReactNode }) {
   return (
     <div className={`${className}-head`}>
       <p className={`${className}-kicker`}>{kicker}</p>
+      {beforeClose}
       <button className={`${className}-close`} aria-label="close" onClick={onClose}>
         <Icon name="x" color="sub" />
       </button>

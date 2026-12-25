@@ -4,7 +4,9 @@
 // - 送れていない変更は端末に持ち、つながったら送る
 import { TokenExpiredError } from '../auth'
 import { doneMonthsToLoad } from '../model/dates'
-import type { Area } from '../model/types'
+import { parseRepeatDone } from '../model/files'
+import { mergeLogs } from '../model/merge'
+import type { Area, DateStr, LogEntry } from '../model/types'
 import { ParseError } from '../model/frontmatter'
 import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind, type RemoteRef } from './docs'
 import type { Remote, RemoteFile } from './remote'
@@ -98,6 +100,17 @@ export type ThemeRename = {
   doneMonths: string[]
 }
 
+/**
+ * ある繰り返しの、done/ の1か月分(記録の表と棒に使う)。days はやった日 → その日の分の合計。
+ * - read: 全部分かっている(今月と先月は手元の写し、それより前は読み終えたもの)
+ * - unread・reading・failed: まだ読んでいない・読んでいる途中・読めなかった。days は手元に写しがあればそれ
+ */
+export type DoneMonth = { state: 'read' | 'unread' | 'reading' | 'failed'; days: Map<DateStr, number>; offline?: boolean }
+type OldMonth = { state: 'read' | 'reading' | 'failed'; days: Map<DateStr, number>; offline?: boolean; job: Promise<void> }
+
+const oldMonthKey = (repeatId: string, month: string, minutes: boolean) => `${repeatId} ${month} ${minutes}`
+const totalOf = (log: LogEntry[] = []) => log.reduce((sum, l) => sum + l.min, 0)
+
 type Options = {
   now?: () => Date
   log?: (msg: string) => void
@@ -114,6 +127,10 @@ export class SyncEngine {
   private rename: ThemeRename | null = null
   private replacedListeners = new Set<(kind: ReplacedKind, mine: string) => void>()
   private queue: Promise<unknown> = Promise.resolve()
+  /** 画面で開いたので読んだ、先月より前の月。アプリを開いている間だけ覚え、docs にも端末にも足さない */
+  private oldMonths = new Map<string, OldMonth>()
+  /** 古い月の中身を読む順番待ち(いくつかの月を続けて開いても、同時に読むのは READ_AT_ONCE まで) */
+  private oldReads: Promise<unknown> = Promise.resolve()
   private now: () => Date
   private log: (msg: string) => void
   private store: DocStore
@@ -177,6 +194,94 @@ export class SyncEngine {
     return [...this.docs.values()].filter((d) => d.dirty).length
   }
 
+  // ---- 先月より前の月(記録を開いたときだけ読む) ----
+
+  /** done/ にある一番古い月。フォルダが1つも無ければ undefined */
+  oldestDoneMonth(): string | undefined {
+    return Object.keys(this.folders)
+      .map((path) => (path.startsWith('done/') ? path.slice('done/'.length) : ''))
+      .filter((m) => DONE_MONTH.test(m))
+      .sort()[0]
+  }
+
+  /** その月のフォルダの id。今月と先月(いつも手元にある)と、フォルダの無い月は読まなくてよいので undefined */
+  private oldFolder(month: string): string | undefined {
+    return doneMonthsToLoad(this.now()).includes(month) ? undefined : this.folders[`done/${month}`]
+  }
+
+  /** その月にやった日。minutes: 時間も要る(hobbies)。読みに行くのは readDoneMonth */
+  doneMonth(repeatId: string, month: string, minutes: boolean): DoneMonth {
+    const old = this.oldFolder(month) ? this.oldMonths.get(oldMonthKey(repeatId, month, minutes)) : undefined
+    const read = old?.state === 'read'
+    const days = new Map(read ? old.days : [])
+    const prefix = `repeatDone:${repeatId}_${month}-`
+    for (const d of this.docs.values()) {
+      // 読み終えた月では、まだ送っていない手元の直しだけを重ねる
+      if (!d.key.startsWith(prefix) || (read && !d.dirty)) continue
+      const date = d.key.slice(-10)
+      if (d.text === null) days.delete(date)
+      else days.set(date, totalOf(parseRepeatDone(d.text).log))
+    }
+    return { state: this.oldFolder(month) ? (old?.state ?? 'unread') : 'read', days, offline: old?.offline }
+  }
+
+  /**
+   * 先月より前の1か月分を、ある繰り返しの分だけ読む。読み終えた月と読んでいる途中の月は読みに行かず、読めなかった月は読み直す。
+   * everyday・weekly・other はファイルの名前で日が分かるので一覧だけ、minutes(hobbies)のときはその繰り返しのファイルの中身も読む。
+   * 同期の順番待ちには入れない(足した時間を送るのを待たせない)。同期の失敗としても数えない
+   */
+  readDoneMonth(repeatId: string, month: string, minutes: boolean): Promise<void> {
+    const folder = this.oldFolder(month)
+    if (!folder) return Promise.resolve()
+    const months = this.oldMonths
+    const key = oldMonthKey(repeatId, month, minutes)
+    const before = months.get(key)
+    if (before && before.state !== 'failed') return before.job
+    const put = (m: Omit<OldMonth, 'job'>) => {
+      // 読んでいる間にログアウトした・その月を手元で直したときは捨てる
+      if (this.oldMonths !== months || months.get(key) !== entry) return
+      Object.assign(entry, m)
+      this.emit()
+    }
+    const job = this.readOldMonth(folder, repeatId, month, minutes).then(
+      (days) => put({ state: 'read', days }),
+      (e) => {
+        this.log(`${month} の記録を読めませんでした: ${(e as Error).message}`)
+        put({ state: 'failed', days: new Map(), offline: classifyError(e).kind === 'network' })
+      },
+    )
+    const entry: OldMonth = { state: 'reading', days: new Map(), job }
+    months.set(key, entry)
+    this.emit()
+    return job
+  }
+
+  private async readOldMonth(folder: string, repeatId: string, month: string, minutes: boolean): Promise<Map<DateStr, number>> {
+    const prefix = `repeatDone:${repeatId}_${month}-`
+    const files = (await this.remote.list(folder)).flatMap((f) => {
+      const key = f.folder ? undefined : keyFromPath(`done/${month}/${f.name}`)?.key
+      return key?.startsWith(prefix) ? [{ id: f.id, date: key.slice(-10) }] : []
+    })
+    if (!minutes) return new Map(files.map((f) => [f.date, 0]))
+    const reads = this.oldReads.then(() => mapPool(files, READ_AT_ONCE, (f) => this.readOne(f.id, 'repeatDone')))
+    this.oldReads = reads.catch(() => {})
+    const texts = await reads
+    // 同じ日のファイルが2つあれば(2台がオフラインで足した)、両方の回を合わせる。形の違うファイルは数えない
+    const logs = new Map<DateStr, LogEntry[]>()
+    files.forEach((f, i) => {
+      const r = texts[i]
+      if ('error' in r) this.log(`読めないファイルを飛ばしました: done/${month}/${repeatId}_${f.date}.md(${r.error})`)
+      else logs.set(f.date, mergeLogs(logs.get(f.date) ?? [], parseRepeatDone(r.text).log ?? []))
+    })
+    return new Map([...logs].map(([date, log]) => [date, totalOf(log)]))
+  }
+
+  /** 手元で直した月は、次に開いたときに読み直す */
+  private forgetOldMonth(docKey: string) {
+    const [id, date] = docKey.slice('repeatDone:'.length).split('_')
+    for (const minutes of [true, false]) this.oldMonths.delete(oldMonthKey(id, date.slice(0, 7), minutes))
+  }
+
   // ---- 手元で直す ----
 
   /** 手元を直して端末に残す。送るのは push() / sync() */
@@ -186,6 +291,7 @@ export class SyncEngine {
     for (const c of changes) {
       if (c.text !== null) check(c.kind, c.text)
       const d: Doc = this.docs.get(c.key) ?? { key: c.key, kind: c.kind, text: null, base: null, remote: null, dirty: false }
+      if (c.kind === 'repeatDone') this.forgetOldMonth(c.key)
       d.text = c.text
       d.dirty = true
       d.editedAt = at
@@ -203,6 +309,7 @@ export class SyncEngine {
   reset(): Promise<void> {
     const run = this.queue.then(async () => {
       this.docs.clear()
+      this.oldMonths = new Map()
       this.folders = {}
       this.rename = null
       this.state = { syncing: false, unreadable: [] }

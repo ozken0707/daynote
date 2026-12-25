@@ -169,3 +169,20 @@
   color: var(--ink);
 }
 
+
+/* 繰り返しの記録を開く印。× のすぐ左(押せる大きさは × と同じ) */
+.detail-log {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* カーソルを0.5秒置くと出る名前。シートの上の端に近いので印の下に出す。値は src/ui/media.ts の MOUSE と同じ */
+@media (hover: hover) and (pointer: fine) {
+  .detail-log[data-tip]::before {
+    top: calc(100% - 4px);
+  }
+}

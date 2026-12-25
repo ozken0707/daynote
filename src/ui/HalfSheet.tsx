@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
 import { useScrollLock } from './scrollLock'
+import { topSheet } from './topSheet'
 import './half-sheet.css'
 
 /** つまみをこれより下へ引いたら閉じる(px)。速く払ったときも閉じる */
@@ -63,6 +64,8 @@ export function HalfSheet({ open, onRequestClose, label, children }: Props) {
   useEffect(() => {
     if (!mounted) return
     const onKey = (e: KeyboardEvent) => {
+      // 下の全画面のシートが、このキーで閉じたあとの重なりを見ないよう、閉じる前に一番上を決めておく
+      topSheet(e)
       if (e.key === 'Escape') return requestClose.current()
       const btn = isSaveKey(e) ? sheetRef.current?.querySelector<HTMLButtonElement>('[data-save]') : null
       if (!btn || !openRef.current) return
@@ -109,7 +112,7 @@ export function HalfSheet({ open, onRequestClose, label, children }: Props) {
 
   if (!mounted) return null
   return (
-    <div className="half-root">
+    <div className="half-root" data-closing={open ? undefined : ''}>
       <div className="half-dim" ref={dimRef} onClick={onRequestClose} aria-hidden />
       <div className="half" ref={sheetRef} role="dialog" aria-modal="true" aria-label={label}>
         <div className="half-grab" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} aria-hidden>

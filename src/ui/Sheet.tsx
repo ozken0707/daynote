@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { SHEET_CLOSE_EASE, SHEET_CLOSE_MS, SHEET_OPEN_EASE, SHEET_OPEN_MS } from './durations'
 import { motionOK } from './motion'
 import { useScrollLock } from './scrollLock'
+import { topSheet } from './topSheet'
 import { isSaveKey, saveKeyPresses } from '../app/keys'
 import './sheet.css'
 
@@ -55,10 +56,9 @@ export function Sheet({ open, onRequestClose, label, children }: Props) {
     const onKey = (e: KeyboardEvent) => {
       const save = isSaveKey(e)
       if (e.key !== 'Escape' && !save) return
-      // シートが重なっているときは、一番上のシートだけ(閉じる動きの途中のシートは数えない)
-      const sheets = document.querySelectorAll('.sheet:not([data-closing])')
+      // シートが重なっているときは、一番上のシートだけ(半分のシートも数え、閉じる動きの途中のシートは数えない)
       const el = ref.current
-      if (!el || sheets[sheets.length - 1] !== el) return
+      if (!el || topSheet(e) !== el) return
       if (!save) return requestClose.current()
       // ⌘(Ctrl)+Enter: save を押したのと同じ(必須の欄が欠けていれば赤い字で理由を出す)
       e.preventDefault()
