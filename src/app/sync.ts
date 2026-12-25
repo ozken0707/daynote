@@ -3,6 +3,7 @@ import { useEffect, useReducer, useState } from 'react'
 import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
 import { driveRemote, getUserEmail, onDriveAnswered } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
+import { events, setEventsLogger } from './events'
 import { place } from './place'
 import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
@@ -20,6 +21,7 @@ type LogFn = (msg: string) => void
 const logSinks = new Set<LogFn>()
 export const log: LogFn = (m) => logSinks.forEach((fn) => fn(m))
 setAuthLogger(log)
+setEventsLogger(log)
 
 export const engine = new SyncEngine(new IdbStore(place.db), driveRemote, { log, rootName: place.root })
 
@@ -171,6 +173,7 @@ export async function connectAndSync(reason: string) {
     deferredConnect = true
     // 写しがあれば読み込み中の画面をやめて前の分を出す(「つながっていない」の帯に任せる)
     if (hasCopy()) finishLoading()
+    events.missed()
     notify()
     return
   }
@@ -190,6 +193,7 @@ export async function connectAndSync(reason: string) {
     setNeedLogin(false)
   } catch (e) {
     log(`取り直せませんでした: ${(e as Error).message}`)
+    events.missed()
     if (looksOffline(e)) {
       deferredConnect = true
       if (hasCopy()) finishLoading()
@@ -200,6 +204,8 @@ export async function connectAndSync(reason: string) {
     return
   }
   deferredConnect = false
+  // 予定はタスクの同期を待たせない
+  void events.read()
   await engine.sync()
   markFirstSync()
 }
@@ -214,6 +220,7 @@ export async function loginAndSync() {
     allowCoverAfterLogin()
     if (coverDue()) loadingDone = false
     setNeedLogin(false)
+    void events.read()
     await engine.sync()
     // ログインして読み終えるたびに、開いたときの動きをもう一度出す
     loadingDone = true
@@ -221,6 +228,15 @@ export async function loginAndSync() {
   } catch (e) {
     log(`ログインできませんでした: ${(e as Error).message}`)
   }
+}
+
+/** 設定の calendar の行。off なら許可の窓を開き、on ならこの端末で出すのをやめる */
+export async function toggleEvents() {
+  if (events.getState().on) return events.turnOff()
+  // 窓が閉じて focus が戻っても、戻ってきたの同期を重ねない
+  returnGate.mark(Date.now())
+  await events.turnOn()
+  returnGate.mark(Date.now())
 }
 
 /**
@@ -233,6 +249,7 @@ export async function logout(): Promise<number> {
   if (left) return left
   dropToken()
   forgetLoginHint()
+  await events.clear()
   await engine.reset()
   loadingDone = false
   log('ログアウトしました')
@@ -244,6 +261,7 @@ let started = false
 function start() {
   if (started) return
   started = true
+  void events.init()
   engine.init().then(() => {
     initDone = true
     // 写しがあっても、ドライブと合わせ終わるまで読み込み中の画面(電波がなければ connectAndSync ですぐ写しを出す)
@@ -264,7 +282,10 @@ function start() {
     notify()
     // 起動したときに取りに行けなかったトークンは、ここで取りに行く。あとは送れていない変更を送り、新しいものを読む
     if (deferredConnect) connectAndSync('つながった')
-    else engine.sync()
+    else {
+      void events.read()
+      engine.sync()
+    }
   })
   window.addEventListener('offline', () => {
     log('電波がありません')
@@ -312,6 +333,7 @@ export async function fixSaving(kind: 'auth' | 'drive') {
         return
       }
       deferredConnect = false
+      void events.read()
       await engine.sync()
       if (engine.getState().failure?.kind === 'auth') showNotice(FIX_FAILED.auth)
       return

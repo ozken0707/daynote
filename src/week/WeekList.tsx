@@ -1,9 +1,12 @@
 // week の中身: 今日から7日間と、その下(2列では右)に日の決まっていないもの(no day、たためる)。何をどこに出すかは build.ts が決める。
 import { useRef, type ReactNode, type RefObject } from 'react'
+import type { EventBook } from '../events/build'
+import { DayName, EventRows } from '../events/EventRows'
 import { MovingItems } from '../list/Rows'
 import { glideTo, openScroll } from '../list/openScroll'
 import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
+import type { DateStr } from '../model/types'
 import { weekdayWord, type TaskRow } from '../today/sections'
 import { toneClass } from '../today/tone'
 import { Icon } from '../ui/Icon'
@@ -12,9 +15,9 @@ import { sectionName, type WeekDay, type WeekView } from './build'
 
 const NO_DAY_FOLD_KEY = 'daynote.fold.no-day'
 
-type Props = { view: WeekView; rowOf: (r: TaskRow) => ReactNode; introSeq: number; addRef: RefObject<HTMLButtonElement | null> }
+type Props = { view: WeekView; book: EventBook; rowOf: (r: TaskRow) => ReactNode; introSeq: number; addRef: RefObject<HTMLButtonElement | null> }
 
-export function WeekList({ view, rowOf, introSeq, addRef }: Props) {
+export function WeekList({ view, book, rowOf, introSeq, addRef }: Props) {
   const { leftRef, rightRef, placeNow } = useColumns(introSeq)
   /** no day を押して開いたとき: 中身が + やタブの下に隠れるなら、見出しが画面の上から3分の1に来るまで送る */
   const showNoDay = (section: HTMLElement) => {
@@ -29,7 +32,7 @@ export function WeekList({ view, rowOf, introSeq, addRef }: Props) {
     <div className="cols week-list">
       <div className="col col-left" ref={leftRef}>
         {view.days.map((d) => (
-          <Day key={d.date} day={d} rowOf={rowOf} />
+          <Day key={d.date} day={d} today={view.today} book={book} rowOf={rowOf} />
         ))}
       </div>
       <div className="col col-right" ref={rightRef}>
@@ -72,17 +75,19 @@ function NoDay({ count, children, onOpened }: { count: number; children: ReactNo
   )
 }
 
-/** 1日。大きい日付と曜日の下に、小さい見出し(deadline・do・progress)を左の列に置いて行を並べる。何も無い日は日付だけを灰色で残す */
-function Day({ day, rowOf }: { day: WeekDay; rowOf: (r: TaskRow) => ReactNode }) {
+/** 1日。大きい日付と曜日の下に、小さい見出し(deadline・do・progress)を左の列に置いて行を並べ、いちばん下に予定。何も無い日は日付だけを灰色で残す */
+function Day({ day, today, book, rowOf }: { day: WeekDay; today: DateStr; book: EventBook; rowOf: (r: TaskRow) => ReactNode }) {
   return (
-    <section className={`week-day${day.groups.length ? '' : ' none'}`}>
+    <section className={`week-day${day.groups.length || book.busy(day.date) ? '' : ' none'}`}>
       <div className="week-date">
         <h2 className="period-title">
           {day.date.slice(5, 7)}.{day.date.slice(8)}
         </h2>
         <p className={`week-weekday ${toneClass(day.date)}`}>{weekdayWord(day.date)}</p>
+        <DayName name={book.dayName(day.date)} />
       </div>
       <DayGroups day={day} rowOf={rowOf} />
+      <EventRows rows={book.weekRows(day.date, today)} />
     </section>
   )
 }

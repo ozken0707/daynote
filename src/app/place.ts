@@ -7,10 +7,12 @@ export type Place = {
   db: string
   /** バックアップの保存先の記録(IndexedDB)・窓どうしの順番待ち・フォルダを選ぶ窓の id。写しとは別の所で、ログアウトでは消さない */
   backup: string
+  /** Google カレンダーの予定の写し(IndexedDB)。ログアウトで消す */
+  events: string
 }
 
-const REAL: Place = { root: 'daynote', db: 'daynote', backup: 'daynote-backup' }
-const TEST: Place = { root: 'daynote-test', db: 'daynote-test', backup: 'daynote-test-backup' }
+const REAL: Place = { root: 'daynote', db: 'daynote', backup: 'daynote-backup', events: 'daynote-events' }
+const TEST: Place = { root: 'daynote-test', db: 'daynote-test', backup: 'daynote-test-backup', events: 'daynote-test-events' }
 
 /** devServer: vite の開発サーバーで動いている(vite.config.ts の __DEV_SERVER__。build では必ず false) */
 export function placeFor(s: { devServer: boolean; test?: string }): Place {

@@ -130,6 +130,13 @@ export const driveRemote: Remote = {
   },
 }
 
+/** 渡したトークンがどのアカウントのものか(手元のトークンは使わず、触らない) */
+export async function emailOf(token: string): Promise<string> {
+  const res = await fetch(`${API}/about?fields=user(emailAddress)`, { headers: { Authorization: `Bearer ${token}` } })
+  if (!res.ok) throw new Error(`Drive ${res.status}`)
+  return (await res.json()).user.emailAddress as string
+}
+
 /** drive.file でも読める。ログインしたアカウントのメールを login_hint に使う */
 export async function getUserEmail(): Promise<string> {
   const res = await call(`${API}/about?fields=user(emailAddress)`)

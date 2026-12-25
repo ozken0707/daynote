@@ -5,12 +5,14 @@ import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { keepGrid, settleGrid } from '../app/grid'
+import { useEvents } from '../app/events'
 import { useEngine } from '../app/sync'
 import { captureBody, finishSlide, slideBody, type Ghost } from '../app/tabSlide'
 import { calendarSpots, monthMaker, openAt, rollOver, switchView, type CalendarAt, type WeekPlace } from '../calendar/build'
 import { CalendarView } from '../calendar/CalendarView'
 import { finishCalendarMotion } from '../calendar/motion'
 import { DetailSheet } from '../detail/DetailSheet'
+import { EventsMissing } from '../events/EventRows'
 import { Row } from '../list/Rows'
 import { taskReorderOf, useReorder } from '../list/reorder'
 import { placeKey } from '../list/rowKey'
@@ -49,6 +51,8 @@ type Props = {
 
 export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
   const { engine, introSeq } = useEngine()
+  // 予定はタスクの並びにも、並び直しの動きにも混ぜない
+  const plans = useEvents()
   const now = useNow()
   const today = logicalDate(now)
   const picking = useDayPick(engine)
@@ -156,13 +160,15 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
       <main className="screen-main">
         <header className="small-header">
           <RollText className={`small-title ${view}`} text={view} order={view === 'calendar' ? '1' : '0'} by="word" />
+          {/* カレンダーでは、見ている月の分 */}
+          <EventsMissing show={plans.missing(view === 'calendar' ? at.month : undefined)} />
           <ViewSwitch view={view} onSwitch={switchTo} />
         </header>
         <div className="wk-box" ref={boxRef}>
           <div className="wk-body" ref={bodyRef}>
             {introSeq > 0 &&
               (view === 'week' ? (
-                <WeekList view={withPicked(input, picking.held, picking.picked)} rowOf={rowOf} introSeq={introSeq} addRef={addRef} />
+                <WeekList view={withPicked(input, picking.held, picking.picked)} book={plans.book} rowOf={rowOf} introSeq={introSeq} addRef={addRef} />
               ) : (
                 <CalendarView at={at} today={today} onAt={setAt} {...calendarOf(picking.held)} rowOf={rowOf} onOpen={setDetailId} />
               ))}

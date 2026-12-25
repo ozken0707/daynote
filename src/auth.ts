@@ -1,8 +1,11 @@
-// Google Identity Services(トークン方式)でのログイン。スコープは drive.file だけ。
+// Google Identity Services(トークン方式)でのログイン。必ず要るスコープは drive.file だけ。
+// カレンダーを読む2つは、設定の行を押したときだけ足して聞く(askCalendar)。もらえなくてもドライブはそのまま使える。
 // 仕様書「形と同期」: 取り直しは起動したときと裏から戻ってきたときだけ。操作の途中では取り直さない。
 // トークン方式は取り直すたびに小さい窓が一瞬開く。
 
 const SCOPE = 'https://www.googleapis.com/auth/drive.file'
+/** 自分のカレンダーの予定と、公開カレンダー(日本の祝日)の予定を読むだけの許可 */
+const CALENDAR_SCOPES = ['https://www.googleapis.com/auth/calendar.events.owned.readonly', 'https://www.googleapis.com/auth/calendar.events.public.readonly'] as const
 const HINT_KEY = 'daynote.loginHint'
 
 export class TokenExpiredError extends Error {
@@ -17,7 +20,11 @@ type Log = (msg: string) => void
 let tokenClient: google.accounts.oauth2.TokenClient | null = null
 let accessToken: string | null = null
 let expiresAt = 0 // ミリ秒
-let pending: { resolve: (t: string) => void; reject: (e: Error) => void } | null = null
+/** 今のトークンにカレンダーの許可も付いているか(トークンを取るまでは undefined) */
+let calendar: boolean | undefined
+type Got = { token: string; expiresAt: number }
+/** calendar: 許可の窓の答えを待っている。答えは手元のトークンに入れずに返す */
+let pending: { calendar?: boolean; resolve: (r: google.accounts.oauth2.TokenResponse) => void; reject: (e: Error) => void } | null = null
 let log: Log = () => {}
 
 export function setAuthLogger(fn: Log) {
@@ -67,9 +74,7 @@ async function getClient() {
         p.reject(new Error('drive.file の許可がありません'))
         return
       }
-      accessToken = resp.access_token
-      expiresAt = Date.now() + Number(resp.expires_in) * 1000
-      p.resolve(resp.access_token)
+      p.resolve(resp)
     },
     error_callback: (err) => {
       const p = pending
@@ -80,15 +85,49 @@ async function getClient() {
   return tokenClient
 }
 
+const gotOf = (resp: google.accounts.oauth2.TokenResponse): Got => ({ token: resp.access_token, expiresAt: Date.now() + Number(resp.expires_in) * 1000 })
+const hasCalendar = (resp: google.accounts.oauth2.TokenResponse) => google.accounts.oauth2.hasGrantedAllScopes(resp, ...CALENDAR_SCOPES)
+
 async function request(prompt: 'none' | ''): Promise<string> {
   const client = await getClient()
   if (pending) throw new Error('トークンの取得中です')
   const hint = getLoginHint()
-  return new Promise<string>((resolve, reject) => {
+  const resp = await new Promise<google.accounts.oauth2.TokenResponse>((resolve, reject) => {
     pending = { resolve, reject }
     client.requestAccessToken(hint ? { prompt, login_hint: hint } : { prompt })
   })
+  const got = gotOf(resp)
+  accessToken = got.token
+  expiresAt = got.expiresAt
+  // 前に許可した分もいっしょに返ってくる(include_granted_scopes は初めから true)
+  calendar = hasCalendar(resp)
+  log(`カレンダーの許可: ${calendar ? 'あり' : 'なし'}`)
+  return got.token
 }
+
+/**
+ * カレンダーを読む許可の窓を開く(設定の行を押したときだけ)。両方もらえたらトークンを返し、カレンダーを外していたら null。
+ * 窓を閉じたときなどは投げる。どの場合も手元のドライブのトークンには触らない(使うときは adoptToken)
+ */
+export async function askCalendar(): Promise<Got | null> {
+  const client = await getClient()
+  if (pending) throw new Error('トークンの取得中です')
+  const hint = getLoginHint()
+  const resp = await new Promise<google.accounts.oauth2.TokenResponse>((resolve, reject) => {
+    pending = { calendar: true, resolve, reject }
+    client.requestAccessToken({ prompt: '', scope: [SCOPE, ...CALENDAR_SCOPES].join(' '), ...(hint ? { login_hint: hint } : {}) })
+  })
+  return hasCalendar(resp) ? gotOf(resp) : null
+}
+
+/** askCalendar でもらったトークンに替える(ドライブとカレンダーの両方に使える) */
+export function adoptToken(got: Got) {
+  accessToken = got.token
+  expiresAt = got.expiresAt
+  calendar = true
+}
+
+export const calendarGranted = () => calendar
 
 /** ボタンから呼ぶ最初のログイン */
 export async function login(): Promise<string> {
@@ -109,6 +148,13 @@ export async function refresh(): Promise<string> {
 /** 残りが minRemainingMs を切っていたら取り直す */
 export async function ensureFresh(minRemainingMs: number): Promise<void> {
   if (accessToken && Date.now() < expiresAt - minRemainingMs) return
+  if (pending?.calendar) {
+    // カレンダーの許可の窓が開いたまま戻ってきた: まだ使えるなら取り直さない(窓を2つ開かない)。切れていたらドライブを先にする
+    if (hasToken()) return
+    const p = pending
+    pending = null
+    p.reject(new Error('ドライブのトークンを先に取り直します'))
+  }
   await refresh()
 }
 
@@ -122,6 +168,7 @@ export function currentToken(): string {
 export function dropToken() {
   accessToken = null
   expiresAt = 0
+  calendar = undefined
 }
 
 export function markExpired() {

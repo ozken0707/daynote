@@ -5,6 +5,9 @@
   position: relative;
   /* 下をすべる中身より上 */
   z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
 }
 /* カレンダーの小さい字は表の左の端にそろえる(week より4px右、600px 以上は8px)。入れ替えで抜けていく字は、前の場所のまま */
 .week .small-title {

@@ -3,7 +3,8 @@
 // themes の行を押すと、シートの中でテーマ一覧が右から入り、‹ で右へ戻る。保存先は表示だけ(change は今は出さない)。
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { getLoginHint } from '../auth'
-import { logout } from '../app/sync'
+import { useEvents } from '../app/events'
+import { logout, toggleEvents } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { useNow } from '../list/useNow'
@@ -175,6 +176,27 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
   )
 }
 
+/** Google カレンダーの予定を出すか(off で押すと許可の窓が開く) */
+function EventsGroup() {
+  const { on } = useEvents()
+  const [busy, setBusy] = useState(false)
+  const onToggle = async () => {
+    if (busy) return
+    setBusy(true)
+    await toggleEvents()
+    setBusy(false)
+  }
+  return (
+    <section className="st-group">
+      <p className="st-label">calendar</p>
+      <button className="st-row press" role="switch" aria-checked={on} onClick={onToggle}>
+        <span className="st-row-text">Google カレンダーの予定</span>
+        <span className="st-row-end">{on ? 'on' : 'off'}</span>
+      </button>
+    </section>
+  )
+}
+
 type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void; onKeys: () => void; onBackup: () => void }
 function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys, onBackup }: MainProps) {
   const [appearance, setLocal] = useState<Appearance>(getAppearance)
@@ -257,6 +279,7 @@ function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys, onBackup }: M
         </div>
         <BackupRow onOpen={onBackup} />
       </section>
+      <EventsGroup />
       <section className="st-group">
         <p className="st-label">account</p>
         <div className="st-row">
