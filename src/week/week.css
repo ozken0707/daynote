@@ -42,16 +42,8 @@
   letter-spacing: 0.36px;
   white-space: nowrap;
 }
-/* 今日の印。曜日の字の真ん中の高さに */
-.week-today {
-  align-self: center;
-  width: 4px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--accent);
-}
-/* 何も無い日は日付だけを灰色で */
-.week-day.none :is(.period-title, .week-weekday) {
+/* 何も無い日は日付を灰色で。土日の曜日の字だけは色のまま(Figma「週の日付」) */
+.week-day.none :is(.period-title, .week-weekday:not(.tone-sunday, .tone-saturday)) {
   color: var(--sub);
 }
 /* 見出しは名前の左の列(68px)。1行目の名前の字の下の線にそろえる */

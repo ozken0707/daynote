@@ -3,14 +3,16 @@ import { useLayoutEffect, useRef } from 'react'
 import { motionOK, MOVE_EASE } from './motion'
 import { ROLL_MS, rollCells, rollDir } from './roll'
 
-/** text が変わったら、変わった字だけを入れ替える。order(日付)が先へ進んだら古い字が上へ抜け、戻ったら下へ抜ける */
-export function RollText({ text, order, className, by = 'char' }: { text: string; order: string; className?: string; by?: 'char' | 'word' }) {
+/** tone: 字の色の class(曜日の土日の色)。抜けていく前の字は、前の色のまま。
+ * text が変わったら、変わった字だけを入れ替える。order(日付)が先へ進んだら古い字が上へ抜け、戻ったら下へ抜ける */
+export function RollText({ text, order, className, by = 'char', tone = '' }: { text: string; order: string; className?: string; tone?: string; by?: 'char' | 'word' }) {
   const ref = useRef<HTMLParagraphElement>(null)
-  const shown = useRef({ text, order })
+  const shown = useRef({ text, order, tone })
   useLayoutEffect(() => {
     const prev = shown.current.text
+    const prevTone = shown.current.tone
     const dir = rollDir(shown.current.order, order)
-    shown.current = { text, order }
+    shown.current = { text, order, tone }
     const root = ref.current
     if (!root) return
     // 前の入れ替えがまだ動いていたら、途中の古い字を片付けてから始める
@@ -30,7 +32,7 @@ export function RollText({ text, order, className, by = 'char' }: { text: string
       }
       const now = cell.querySelector<HTMLElement>('.roll-ch')
       const old = document.createElement('span')
-      old.className = 'roll-ch roll-old'
+      old.className = `roll-ch roll-old ${prevTone}`
       old.textContent = c.from
       cell.append(old)
       cell.classList.add('rolling')
@@ -45,12 +47,12 @@ export function RollText({ text, order, className, by = 'char' }: { text: string
       if (anim) anim.finished.then(done, done)
       else setTimeout(done, ROLL_MS)
     })
-  }, [text, order, by])
+  }, [text, order, by, tone])
   return (
     <p className={className} ref={ref} aria-label={text}>
       {(by === 'word' ? [text] : [...text]).map((ch, i) => (
         <span className="roll-cell" key={i} aria-hidden>
-          <span className="roll-ch">{ch}</span>
+          <span className={`roll-ch ${tone}`}>{ch}</span>
         </span>
       ))}
     </p>

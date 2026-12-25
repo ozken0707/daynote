@@ -19,6 +19,7 @@ import { logicalDate } from '../model/dates'
 import { DaySheet } from '../pick/DaySheet'
 import { useDayPick, type Held } from '../pick/useDayPick'
 import { closeTask, reopenTask, setTaskStatus, taskOrderOf, tasksOf } from '../sync/ops'
+import { toneClass } from '../today/tone'
 import { weekdayWord, type TaskRow } from '../today/sections'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
@@ -125,7 +126,7 @@ export default function WeekScreen({ addSeq = 0 }: { addSeq?: number }) {
           <div className="cols week-list">
             <div className="col col-left" ref={leftRef}>
               {view.days.map((d) => (
-                <Day key={d.date} day={d} isToday={d.date === view.today} rowOf={rowOf} />
+                <Day key={d.date} day={d} rowOf={rowOf} />
               ))}
             </div>
             <div className="col col-right" ref={rightRef}>
@@ -179,15 +180,14 @@ function NoDay({ count, children, onOpened }: { count: number; children: ReactNo
 }
 
 /** 1日。大きい日付と曜日の下に、小さい見出し(deadline・do・progress)を左の列に置いて行を並べる。何も無い日は日付だけを灰色で残す */
-function Day({ day, isToday, rowOf }: { day: WeekDay; isToday: boolean; rowOf: (r: TaskRow) => ReactNode }) {
+function Day({ day, rowOf }: { day: WeekDay; rowOf: (r: TaskRow) => ReactNode }) {
   return (
     <section className={`week-day${day.groups.length ? '' : ' none'}`}>
       <div className="week-date">
         <h2 className="period-title">
           {day.date.slice(5, 7)}.{day.date.slice(8)}
         </h2>
-        <p className="week-weekday">{weekdayWord(day.date)}</p>
-        {isToday && <span className="week-today" />}
+        <p className={`week-weekday ${toneClass(day.date)}`}>{weekdayWord(day.date)}</p>
       </div>
       {day.groups.map((g) => (
         <div key={g.name} className="week-group" data-section={sectionName(day.date, g.name)}>

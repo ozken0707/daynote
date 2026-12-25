@@ -1,7 +1,7 @@
 // 日付の決まりはすべてここ(仕様書「日付と週」)。
 // - 時刻はいつも日本時間(+09:00)。端末の時間帯の設定には左右されない
 // - 日付が変わるのは朝4時。夜中の0〜4時は前の日
-// - 週は月曜の朝4時から
+// - 週(趣味の合計)は月曜の朝4時から。今日画面の帯の並びだけ日曜始まり
 // - 時刻つきの締切はその時刻を過ぎたら overdue、日付だけの締切は日付が変わったら(朝4時)overdue
 import { WEEKDAYS, type DateStr, type DateTimeStr, type Task, type TimeStr, type Weekday } from './types'
 
@@ -86,10 +86,18 @@ export function weekStart(date: DateStr): DateStr {
   return addDays(date, -WEEKDAYS.indexOf(weekdayOf(date)))
 }
 
-/** その週の mon〜sun の7日 */
+/** 今日画面の帯の7日。並びだけ日曜始まり(sun〜sat)で、趣味の合計が使う weekStart・isSameWeek(月曜から)とは別 */
 export function weekDates(date: DateStr): DateStr[] {
-  const mon = weekStart(date)
-  return WEEKDAYS.map((_, i) => addDays(mon, i))
+  const sun = addDays(date, -new Date(dateToUtcMs(date)).getUTCDay())
+  return WEEKDAYS.map((_, i) => addDays(sun, i))
+}
+
+/** 土日の色の名前(tokens.css の --sunday・--saturday)。平日は無し */
+export type DayTone = 'sunday' | 'saturday'
+
+export function dayTone(date: DateStr): DayTone | undefined {
+  const day = weekdayOf(date)
+  return day === 'sun' ? 'sunday' : day === 'sat' ? 'saturday' : undefined
 }
 
 export function isSameWeek(a: DateStr, b: DateStr) {

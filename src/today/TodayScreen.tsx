@@ -8,7 +8,7 @@ import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { loginAndSync, useEngine } from '../app/sync'
-import { logicalDate, weekDates, weekdayOf } from '../model/dates'
+import { dayTone, logicalDate, weekDates, weekdayOf } from '../model/dates'
 import { SECTIONS, type DateStr, type FocusLine, type Section as RepeatSection } from '../model/types'
 import {
   addHobbyTime,
@@ -51,6 +51,7 @@ import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { RollText } from './RollText'
+import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
 import { focusSummary, glowOf, groupsOf, movedRows, placesOf, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
@@ -535,18 +536,17 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
       {/* 曜日を選ぶと、大きな日付と曜日も選んだ日に変わる。変わった字だけが上下で入れ替わり、帯の印と同時に動く */}
       <div className="date-row" ref={dateRef}>
         <RollText className="big-date" text={`${m}.${d}`} order={selected} />
-        <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" />
+        <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" tone={toneClass(selected)} />
       </div>
       <div className="week-strip" ref={weekRef}>
         <span className="wsel" ref={selRef} aria-hidden />
         {weekDates(today).map((date) => {
           const wd = weekdayOf(date)
           const isSel = date === selected
-          const weekend = wd === 'sat' || wd === 'sun'
           return (
             <button
               key={date}
-              className={`day${isSel ? ' selected' : ''}${weekend ? ' weekend' : ''}`}
+              className={`day${isSel ? ' selected' : ''}${dayTone(date) ? ` ${dayTone(date)}` : ''}`}
               aria-pressed={isSel}
               aria-label={`${Number(date.slice(5, 7))}月${Number(date.slice(8))}日`}
               onClick={() => onPick(date)}

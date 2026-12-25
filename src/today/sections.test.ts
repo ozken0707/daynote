@@ -166,6 +166,21 @@ describe('繰り返し', () => {
   })
 })
 
+describe('帯が日曜始まりでも、趣味の合計は月曜4時に0へ戻る', () => {
+  const h = repeat({ title: 'h', section: 'hobbies', target_min: 60 })
+  // 土曜 12/19 と日曜 12/20 に30分ずつ
+  const repeatDones = ['2026-12-19', '2026-12-20'].map((date) => ({ repeat: h.id, title: 'h', date, log: [{ at: `${date}T20:00:00+09:00`, min: 30 }], body: '' }))
+  const total = (s: string) => view({ now: at(s), repeats: [h], repeatDones }).hobbies[0].weekMin
+  it('日曜の4時には戻らず、土曜の分も残る', () => {
+    expect(total('2026-12-20T03:59:00+09:00')).toBe(60)
+    expect(total('2026-12-20T04:00:00+09:00')).toBe(60)
+  })
+  it('月曜の4時に戻る', () => {
+    expect(total('2026-12-21T03:59:00+09:00')).toBe(60)
+    expect(total('2026-12-21T04:00:00+09:00')).toBe(0)
+  })
+})
+
 describe('空のとき', () => {
   it('全部空なら empty', () => {
     expect(view({}).empty).toBe(true)

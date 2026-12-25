@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   addDays,
   dayStart,
+  dayTone,
   deadlineDate,
   doneMonthForClosed,
   doneMonthsToLoad,
@@ -66,10 +67,26 @@ describe('週は月曜の朝4時から', () => {
     expect(isSameWeek(sunNight, '2026-12-21')).toBe(false)
   })
   it('月・年をまたぐ週', () => {
-    expect(weekDates('2027-01-01')).toEqual([
-      '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03',
-    ])
     expect(weekStart('2027-03-01')).toBe('2027-03-01')
+  })
+})
+
+describe('今日画面の帯は日曜始まり', () => {
+  const week = ['2026-12-20', '2026-12-21', '2026-12-22', '2026-12-23', '2026-12-24', '2026-12-25', '2026-12-26']
+  it('日曜の日はその日が先頭。土曜でも同じ7日', () => {
+    expect(weekDates('2026-12-20')).toEqual(week)
+    expect(weekDates('2026-12-26')).toEqual(week)
+  })
+  it('年をまたぐ週', () => {
+    expect(weekDates('2027-01-01')).toEqual(['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02'])
+  })
+  it('日曜 3:59 はまだ前の週、4:00 から次の週', () => {
+    const head = (time: string) => weekDates(logicalDate(at(`2026-12-20T${time}:00+09:00`)))[0]
+    expect(head('03:59')).toBe('2026-12-13')
+    expect(head('04:00')).toBe('2026-12-20')
+  })
+  it('土日の色', () => {
+    expect(week.map(dayTone)).toEqual(['sunday', undefined, undefined, undefined, undefined, undefined, 'saturday'])
   })
 })
 
