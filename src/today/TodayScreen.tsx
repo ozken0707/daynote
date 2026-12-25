@@ -88,11 +88,13 @@ type Props = {
   /** 選んだ曜日。タブを切り替えても覚えておくので外枠(App)が持つ。開き直したら null(今日) */
   picked: DateStr | null
   onPick: (d: DateStr) => void
+  /** すべて画面へ移る(essential の「あとN件」) */
+  onAll: () => void
   /** 増えたら追加シートを開く(Control+N・アイコンの add) */
   addSeq?: number
 }
 
-export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
+export default function TodayScreen({ picked, onPick, onAll, addSeq = 0 }: Props) {
   const { engine, needLogin, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
@@ -302,8 +304,14 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
 
   const rowsOf = (section: string, rows: TaskRow[]) => order(`${view.date}:${section}`, rows, (r) => r.key)
 
+  /** essential の一番下: 今日画面のどこにも出ない essential の数。押すとすべて画面へ */
+  const more = view.moreEssential > 0 && (
+    <button className="more-essential" onClick={onAll}>
+      あと{view.moreEssential}件
+    </button>
+  )
   const sectionOfRows = (name: string, rows: TaskRow[], everyday = false) => (
-    <Section key={name} title={name} rowsKey={view.date}>
+    <Section key={name} title={name} rowsKey={view.date} foot={name === 'essential' && more}>
       {rowsOf(name, rows).map((r) => (
         <Row
           key={r.key}
@@ -333,6 +341,8 @@ export default function TodayScreen({ picked, onPick, addSeq = 0 }: Props) {
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
         </div>
       )}
+      {/* essential に出すものが無くても、「あとN件」があれば見出しとこの行だけを出す */}
+      {more && !view.tasks.some((s) => s.name === 'essential') && sectionOfRows('essential', [])}
       {view.tasks.map((s) => sectionOfRows(s.name, s.rows))}
     </>
   )

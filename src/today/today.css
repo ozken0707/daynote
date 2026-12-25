@@ -121,6 +121,19 @@
   font: 400 11px/15px var(--font-ja);
   color: var(--sub);
 }
+/* essential の一番下の「あとN件」。字は小さいまま、押せる範囲だけ上下に広げる */
+.more-essential {
+  position: relative;
+  align-self: flex-start;
+  padding: 4px 0;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.more-essential::after {
+  content: '';
+  position: absolute;
+  inset: -4px -16px -10px 0;
+}
 
 /* focus */
 .heading-row {

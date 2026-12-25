@@ -182,7 +182,7 @@ function Shell() {
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
       <div className="page" ref={pageRef}>
         {tab === 'today' ? (
-          <TodayScreen picked={picked} onPick={setPicked} addSeq={addSeq} />
+          <TodayScreen picked={picked} onPick={setPicked} onAll={() => pick('all')} addSeq={addSeq} />
         ) : tab === 'week' ? (
           <WeekScreen addSeq={addSeq} />
         ) : tab === 'all' ? (

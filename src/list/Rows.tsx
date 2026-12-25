@@ -51,8 +51,8 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
   )
 }
 
-/** 見出し(細く大きく、区切り線と件数なし)と行の並び */
-export function Section({ title, rowsKey, children }: { title: string; rowsKey: string; children: ReactNode }) {
+/** 見出し(細く大きく、区切り線と件数なし)と行の並び。foot は行の下に置く、タスクではない行 */
+export function Section({ title, rowsKey, children, foot }: { title: string; rowsKey: string; children: ReactNode; foot?: ReactNode }) {
   return (
     <section className="section" data-section={title}>
       <h2 className="heading">{title}</h2>
@@ -60,6 +60,7 @@ export function Section({ title, rowsKey, children }: { title: string; rowsKey: 
       <MovingItems key={rowsKey} className="items">
         {children}
       </MovingItems>
+      {foot}
     </section>
   )
 }

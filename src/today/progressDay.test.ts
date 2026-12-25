@@ -136,7 +136,7 @@ describe('親子', () => {
   })
   it('子を進めても、親のまとまりは見出しの中で動かない', () => {
     const a = task({ title: 'A', priority: 'essential' })
-    const b = task({ title: 'B', priority: 'essential', due: '2026-12-22' })
+    const b = task({ title: 'B', priority: 'essential', due: '2026-12-21' })
     const k = task({ title: 'k', parent: a.id, due: '2026-12-20', progress: [TODAY] })
     expect(names(today([a, b, k]))).toEqual({ essential: ['A', '>k', 'B'] })
     expect(names(today([a, b, { ...k, progressed: [TODAY] }]))).toEqual({ essential: ['A', '>k', 'B'] })

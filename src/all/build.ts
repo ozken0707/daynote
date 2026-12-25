@@ -59,13 +59,13 @@ function allMark(t: Task, now: Date): ProgressMark | undefined {
  * 行の右の2段。上=期限、下=やる日と進める日の早いほう(前に小さく do・progress)。
  * 今日が進める日なら progress today(締切が今日か過ぎたものには出さず、その次の日付)。
  * 期限の色は dueColor(過ぎた・今日は橙、先は青)。過ぎた日数は出さない。
- * 今日・明日は日付の代わりに today・tomorrow と出し、時刻はそのあと(dueText)
+ * 今日・明日は日付の代わりに today・tomorrow と出し、時刻はそのあと(dueText)。この画面だけは7日以上先の締切にも時刻を出す
  */
 export function allRowDate(t: Task, now: Date): RowDate | undefined {
   const today = logicalDate(now)
   const next = nextDay(t, today, allMark(t, now) === 'todo' ? today : undefined)
   const lower = next ? { extra: dayWord(next.date, today), ...wordAt(next, 'extra') } : undefined
-  const due = dueText(t, today)
+  const due = dueText(t, today, true)
   if (!due) return lower ? { main: '\u00a0', ...lower } : undefined
   return { main: due, ...lower, color: dueColor(t, today) }
 }

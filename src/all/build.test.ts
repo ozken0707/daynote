@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, Task } from '../model/types'
-import { allSortKey } from '../today/sections'
+import { allSortKey, dueText } from '../today/sections'
 import { allRowDate, buildAll, repeatGroups, repeatSub, rowsOfGroup, type AllView } from './build'
 
 const titles = (gs: ReturnType<typeof repeatGroups>) => Object.fromEntries(gs.map((g) => [g.name, g.lines.map((l) => l.title)]))
@@ -205,5 +205,27 @@ describe('夜中0時ちょうどの締切(すべて画面の行の右)', () => {
     const list = [task({ title: 'なし', due: '2026-12-17' }), task({ title: '3:00', due: '2026-12-18', due_time: '03:00' }), task({ title: '24:00', due: '2026-12-18', due_time: '00:00' }), task({ title: '23:59', due: '2026-12-17', due_time: '23:59' }), task({ title: '締切なし' })]
     const sorted = list.map((t) => ({ t, k: allSortKey(t, false) })).sort((a, b) => a.k.localeCompare(b.k))
     expect(sorted.map((x) => x.t.title)).toEqual(['23:59', '24:00', '3:00', 'なし', '締切なし'])
+  })
+})
+
+describe('先の締切の時刻(すべて画面だけ)', () => {
+  const main = (due: string, due_time?: string) => allRowDate(task({ due, due_time }), NOW)?.main
+  it('7日以上先にも時刻を出す。時刻が無ければ日付だけ', () => {
+    expect(main('2027-01-04', '09:00')).toBe('1/4 09:00')
+    expect(main('2027-01-04')).toBe('1/4')
+    expect(main('2026-12-22', '04:00')).toBe('12/22 04:00')
+    expect(main('2026-12-22', '03:59')).toBe('monday 03:59')
+  })
+  it('0時ちょうどは前の日の 24:00', () => {
+    expect(main('2027-01-04', '00:00')).toBe('1/3 24:00')
+    expect(main('2027-01-01', '00:00')).toBe('12/31 24:00')
+  })
+  it('過ぎた締切は日付だけ', () => {
+    expect(main('2026-12-14', '09:00')).toBe('12/14')
+    expect(main('2026-12-15', '00:00')).toBe('12/14')
+  })
+  it('今日画面と week の書き方は変えない(dueText はそのまま)', () => {
+    expect(dueText({ due: '2027-01-04', due_time: '09:00' }, '2026-12-15')).toBe('1/4')
+    expect(dueText({ due: '2027-01-04', due_time: '00:00' }, '2026-12-15')).toBe('1/3')
   })
 })

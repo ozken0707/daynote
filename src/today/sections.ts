@@ -67,8 +67,30 @@ const TASK_RULES: Record<TaskSection, (t: Task, c: Ctx) => boolean> = {
   'carried over': (t, c) => !!t.do && t.do < c.today,
 }
 
-export function sectionOf(t: Task, c: Ctx): TaskSection | undefined {
-  return TASK_SECTIONS.find((s) => TASK_RULES[s](t, c))
+/** near: essential に出す範囲のまとまりか(farFamilies に無い)。範囲の外なら、残りの見出しの決まりに当てはめる */
+export function sectionOf(t: Task, c: Ctx, near: boolean): TaskSection | undefined {
+  return TASK_SECTIONS.find((s) => (near || s !== 'essential') && TASK_RULES[s](t, c))
+}
+
+/** essential に出す締切の範囲: 今日と先の6日(week 画面の7日と同じ) */
+const ESSENTIAL_DAYS = 7
+
+/** 親と子は1つのまとまり(親の id で呼ぶ) */
+const familyOf = (t: Task) => t.parent ?? t.id
+
+/**
+ * 一番近い締切が essential の範囲より先のまとまり。過ぎた締切は範囲の中、締切が1つも無いまとまりも範囲の中。
+ * shown は未完了と今日完了にしたもの(今日終えた子の締切もその日のうちは数え、終えたとたんにまとまりごと消えないようにする)
+ */
+function farFamilies(shown: Task[], today: DateStr): Set<string> {
+  const nearest = new Map<string, DateStr>()
+  for (const t of shown) {
+    const day = deadlineDate(t)
+    const before = nearest.get(familyOf(t))
+    if (day && (!before || day < before)) nearest.set(familyOf(t), day)
+  }
+  const end = addDays(today, ESSENTIAL_DAYS)
+  return new Set([...nearest].filter(([, day]) => day >= end).map(([family]) => family))
 }
 
 /**
@@ -135,6 +157,8 @@ export type TodayView = {
   /** 今日以外では出さない */
   focus: FocusLine[] | null
   tasks: { name: TaskSection | DaySection; rows: TaskRow[] }[]
+  /** 今日画面のどこにも出ない essential の数(親子は1件)。essential の一番下に「あとN件」と出す。行ではないので、光り方や並べ替えには数えない */
+  moreEssential: number
   everyday: TaskRow[]
   weekly: TaskRow[]
   hobbies: HobbyRow[]
@@ -187,14 +211,14 @@ export function dayWord(date: DateStr, today: DateStr): string {
 /**
  * 行の右の締切の字。today・tomorrow・曜日(6日先まで)は締切が入る日(朝4時の決まり)で数え、時刻はそのあとに時計どおり(today 23:59・wednesday 23:59)。
  * 12/21 00:00 は今日の夜なら today 24:00、12/16 00:01 も 12/15 なら today 00:01。0時ちょうどは前の日の曜日で 24:00。
- * 7日以上先と過ぎた日は日付だけ(0時ちょうどは前の日の日付)
+ * 7日以上先と過ぎた日は日付だけ(0時ちょうどは前の日の日付)。farTime なら7日以上先にも時刻を付ける(1/4 09:00。すべて画面だけ)
  */
-export function dueText(t: Pick<Task, 'due' | 'due_time'>, today: DateStr): string | undefined {
+export function dueText(t: Pick<Task, 'due' | 'due_time'>, today: DateStr, farTime = false): string | undefined {
   const shown = dueShown(t)
   if (!shown) return undefined
   const day = deadlineDate(t)!
   const word = dayWord(day, today)
-  if (word === md(day)) return md(shown.date)
+  if (word === md(day)) return farTime && day > today && shown.time ? `${md(shown.date)} ${shown.time}` : md(shown.date)
   return shown.time ? `${word} ${shown.time}` : word
 }
 
@@ -435,16 +459,20 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   }
 
   let tasks: TodayView['tasks']
+  let moreEssential = 0
   if (isToday) {
     // 未完了と、今日完了にしたもの(完了したときの時点で見出しを決める)
     const entries: Entry<TaskSection>[] = []
-    for (const t of input.tasks) {
-      const done = closedToday(t, today)
-      if (t.status !== 'todo' && !done) continue
+    const shown = input.tasks.filter((t) => t.status === 'todo' || closedToday(t, today))
+    const far = farFamilies(shown, today)
+    for (const t of shown) {
+      const done = t.status !== 'todo'
       const c: Ctx = { today, at: done ? parseDateTime(t.closed!) : now }
-      entries.push({ t, done, section: sectionOf(t, c), ctx: c, mark: urgentAt(t, c) ? undefined : progressMark(t, today, today) })
+      entries.push({ t, done, section: sectionOf(t, c, !far.has(familyOf(t))), ctx: c, mark: urgentAt(t, c) ? undefined : progressMark(t, today, today) })
     }
     tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank, copyToDoToday)
+    const placed = new Set(tasks.flatMap((s) => s.rows.map((r) => familyOf(byId.get(r.id)!))))
+    moreEssential = new Set(shown.filter((t) => t.status === 'todo' && t.priority === 'essential' && !placed.has(familyOf(t))).map(familyOf)).size
   } else {
     // その日が期限・やる日・進める日のもの。完了したものは線を引いて出す(やめたものは出さない)
     const c: Ctx = { today: date, at: now }
@@ -515,6 +543,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     isToday,
     focus: isToday ? input.focus : null,
     tasks,
+    moreEssential,
     everyday,
     weekly,
     hobbies,
