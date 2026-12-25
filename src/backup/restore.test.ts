@@ -352,6 +352,42 @@ describe('戻せないとき', () => {
     expect(await restoreRows(d.deps, rows)).toMatchObject({ ok: false })
     expect(d.e.pendingCount()).toBe(0)
   })
+  it.each([
+    [
+      'テーマの名前の変え途中',
+      async (d: Awaited<ReturnType<typeof memo>>) => {
+        // 途中の印だけを付ける(実際に途中で切れる形は themes.test.ts で見ている)
+        d.e.pendingRename = () => ({ area: 'study', from: '統計', to: '統計学' }) as ReturnType<SyncEngine['pendingRename']>
+      },
+      'テーマの名前を変えている途中なので、戻せません。',
+    ],
+    [
+      '送っていない変更',
+      async (d: Awaited<ReturnType<typeof memo>>) => {
+        // 直したファイルがドライブで読めなくなると、送れずに残る
+        const t = task(d.e, 'a')
+        await saveTask(d.e, { ...t, title: 'b' }, clock.now)
+        d.drive.touch(`tasks/${t.id}.md`, 'こわれた')
+        await d.e.sync()
+      },
+      'ドライブに送っていない変更があるので、戻せません。',
+    ],
+  ])('%sは戻せない。選んだあとでも何も書かない', async (_, block, reason) => {
+    const d = await saved(async (e) => {
+      await addMemo(e, 'm', clock.now)
+      await addTask(e, 'a', clock.now)
+    })
+    await deleteMemo(d.e, memosOf(d.e)[0].id)
+    await d.e.push()
+    const rows = (await d.open()).sections[0].rows
+    await block(d)
+    const writes = d.drive.writes
+    expect(await openBackup(d.deps, DEC24)).toEqual({ ok: false, reason })
+    expect(await restoreRows(d.deps, rows)).toEqual({ ok: false, reason })
+    expect(d.drive.writes).toBe(writes)
+    expect(memosOf(d.e)).toEqual([])
+    expect(d.folder.names()).toEqual([DEC24])
+  })
   it('読めない zip・無くなった zip', async () => {
     const d = await memo()
     d.folder.files.set('daynote-2026-12-20.zip', new Uint8Array([1, 2, 3]))
