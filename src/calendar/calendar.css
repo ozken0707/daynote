@@ -290,8 +290,8 @@
 
 /* ---- 選んだ日の一覧(行と見出しは week と同じ) ---- */
 .mc-list {
-  /* 下のタブ(48px+下の余白)と、+の高さ+16px */
-  padding: 18px 20px calc(72px + 48px + var(--tabs-bottom)) var(--mc-left);
+  /* 下のタブ(48px+下の余白)、+(下から16px、高さ56px)と、最後の行との間16px */
+  padding: 18px 20px calc(48px + var(--tabs-bottom) + 16px + 56px + 16px) var(--mc-left);
 }
 .mc-empty {
   font: 400 11px/15px var(--font-ja);
