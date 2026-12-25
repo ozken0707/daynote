@@ -41,6 +41,8 @@ export function RollText({ text, order, className, by = 'char', tone = '' }: { t
       const box = cell
       const done = () => {
         old.remove()
+        // 途中でもう一度替わったときは、次の入れ替えがもう動いている。上下を切ったままにする
+        if (box.querySelector('.roll-old')) return
         box.classList.remove('rolling')
         if (box.classList.contains('roll-old-cell')) box.remove()
       }

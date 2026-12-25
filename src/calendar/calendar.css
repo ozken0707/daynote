@@ -16,10 +16,15 @@
 .mc-title {
   position: absolute;
   left: var(--mc-left);
-  top: calc(var(--mc-head) - 57.5px);
+  /* 数字の真ん中を ‹ › の真ん中とそろえる(名前は数字と下の線をそろえる) */
+  top: calc(var(--mc-head) - 63.3px);
   display: flex;
   align-items: baseline;
   gap: 10px;
+}
+/* 月の数字だけ大きく(選んだ日や week・すべての見出しは 26px のまま) */
+.mc-title .period-title {
+  font-size: 36px;
 }
 .mc-nav {
   position: absolute;
@@ -309,7 +314,7 @@
     --mc-head: 64px;
   }
   .mc-title {
-    top: calc(var(--mc-head) - 63.5px);
+    top: calc(var(--mc-head) - 69.3px);
   }
   .mc-nav {
     top: calc(var(--mc-head) - 70px);
