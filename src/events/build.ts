@@ -88,8 +88,8 @@ export function comparePlans(a: PlanEvent, b: PlanEvent): number {
   )
 }
 
-/** 予定の1行。time は右の上の段、end は下の段 */
-export type EventRow = { key: string; title: string; time: string; end?: string; link?: string }
+/** 予定の1行。time は右の字(17:00–21:00、all day、–1/3) */
+export type EventRow = { key: string; title: string; time: string; link?: string }
 
 const clock = (ms: number) => formatDateTime(new Date(ms)).slice(11, 16)
 const monthDay = (d: DateStr) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`
@@ -98,7 +98,8 @@ function rowOf(e: PlanEvent): EventRow {
   const base = { key: e.id, title: e.title, link: e.link }
   if (e.kind === 'long') return { ...base, time: `–${monthDay(e.last)}` }
   if (e.kind === 'allday') return { ...base, time: 'all day' }
-  return { ...base, time: clock(e.start!), end: e.end! > e.start! ? `–${clock(e.end!)}` : undefined }
+  // 終わりが無いか、始まりと同じなら、始まりだけ
+  return { ...base, time: e.end! > e.start! ? `${clock(e.start!)}–${clock(e.end!)}` : clock(e.start!) }
 }
 
 export type EventBook = {

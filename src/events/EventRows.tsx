@@ -13,10 +13,7 @@ export function EventRows({ rows }: { rows: EventRow[] }) {
           const inside = (
             <>
               <span className="ev-title">{r.title}</span>
-              <span className="ev-time">
-                <span>{r.time}</span>
-                {r.end && <span className="ev-end">{r.end}</span>}
-              </span>
+              <span className="ev-time">{r.time}</span>
             </>
           )
           return r.link ? (

@@ -62,7 +62,7 @@ describe('どの日に出すか', () => {
     expect(day(timed('2026-12-25T00:00', '2026-12-25T01:00'))).toEqual(['timed', '2026-12-24', '2026-12-24'])
     expect(day(timed('2026-12-25T03:59', '2026-12-25T05:00'))).toEqual(['timed', '2026-12-24', '2026-12-24'])
     expect(day(timed('2026-12-25T04:00', '2026-12-25T05:00'))).toEqual(['timed', '2026-12-25', '2026-12-25'])
-    expect(book(timed('2026-12-25T00:00', '2026-12-25T01:00')).dayRows('2026-12-24')).toMatchObject([{ time: '00:00', end: '–01:00' }])
+    expect(book(timed('2026-12-25T00:00', '2026-12-25T01:00')).dayRows('2026-12-24')).toMatchObject([{ time: '00:00–01:00' }])
   })
   it('21:00〜翌2:00 も、翌10:00 までも、始まる日だけ', () => {
     for (const end of ['2026-12-26T02:00', '2026-12-26T10:00']) expect(day(timed('2026-12-25T21:00', end))).toEqual(['timed', '2026-12-25', '2026-12-25'])
@@ -76,7 +76,14 @@ describe('どの日に出すか', () => {
   it('終日1日は all day、終日2日から続く予定。終わりの日は1日引く', () => {
     expect(day(allday('2026-12-25', '2026-12-26'))).toEqual(['allday', '2026-12-25', '2026-12-25'])
     expect(day(allday('2026-12-25', '2026-12-27'))).toEqual(['long', '2026-12-25', '2026-12-26'])
-    expect(book(allday('2026-12-25', '2026-12-26')).dayRows('2026-12-25').map((r) => [r.time, r.end])).toEqual([['all day', undefined]])
+    expect(book(allday('2026-12-25', '2026-12-26')).dayRows('2026-12-25').map((r) => r.time)).toEqual(['all day'])
+  })
+  it('時刻は1行で。終わりが無いか始まりと同じなら、始まりだけ', () => {
+    const time = (r: RawEvent) => book(r).dayRows('2026-12-25')[0].time
+    expect(time(timed('2026-12-25T17:00', '2026-12-25T21:00'))).toBe('17:00–21:00')
+    expect(time(timed('2026-12-25T21:00', '2026-12-26T02:00'))).toBe('21:00–02:00')
+    expect(time(timed('2026-12-25T17:00', '2026-12-25T17:00'))).toBe('17:00')
+    expect(time(timed('2026-12-25T17:00', '2026-12-25T18:00', { end: undefined }))).toBe('17:00')
   })
 })
 
