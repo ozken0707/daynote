@@ -183,7 +183,7 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
         <Icon name="plus" color="onink" />
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
-      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo(view, at.day, today)} />
+      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo(view, at.day, today)} eventDate={view === 'calendar' ? at.day : undefined} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
     </div>

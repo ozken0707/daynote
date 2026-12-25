@@ -30,6 +30,7 @@ import settings from '../assets/icons/settings.svg'
 import house from '../assets/icons/house.svg'
 import calendarDays from '../assets/icons/calendar-days.svg'
 import rows3 from '../assets/icons/rows-3.svg'
+import arrowUpRight from '../assets/icons/arrow-up-right.svg'
 import back from '../assets/icons/back.svg'
 import cloudOff from '../assets/icons/cloud-off.svg'
 import triangleAlert from '../assets/icons/triangle-alert.svg'
@@ -77,6 +78,8 @@ const ICONS = {
   // focus 編集シート・趣味の時間(取り消し)
   grip: { src: grip, size: 18 },
   'x-small': { src: xSmall, size: 16 },
+  // 追加シートの event(Google カレンダーを開く)
+  'arrow-up-right': { src: arrowUpRight, size: 12 },
   // 設定シート・テーマ一覧
   back: { src: back, size: 18 },
   'chevron-right-thin': { src: chevronRightThin, size: 14 },

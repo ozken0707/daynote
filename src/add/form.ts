@@ -48,6 +48,12 @@ export function defaultDo(screen: 'today' | 'week' | 'calendar' | 'all' | 'memo'
   return screen === 'today' ? viewing : undefined
 }
 
+/** Google カレンダーの予定を作る画面。date があれば、その日の終日で開く(終わりは次の日で渡す) */
+export function newEventUrl(date?: DateStr): string {
+  const url = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+  const plain = (d: DateStr) => d.replaceAll('-', '')
+  return date ? `${url}&dates=${plain(date)}/${plain(addDays(date, 1))}` : url
+}
 
 export function emptyForm(doDate?: DateStr): TaskForm {
   return { mode: 'task', title: '', do: doDate, progress: [], priority: 'soon', body: '', days: [], targetHours: '', goal: '', tier: 'main' }

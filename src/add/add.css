@@ -28,7 +28,17 @@
   margin-right: -13px;
 }
 
-/* task | repeat */
+/* task | repeat と、event ↗ */
+.add-kinds {
+  display: flex;
+  gap: 2px;
+}
+.add-event {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  text-decoration: none;
+}
 .add-modes {
   position: relative;
   display: flex;
@@ -38,6 +48,9 @@
   height: 32px;
   padding: 0 10px;
   color: var(--faint);
+}
+.add-mode.add-event {
+  color: var(--sub);
 }
 .add-mode.on {
   color: var(--ink);

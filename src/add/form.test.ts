@@ -4,6 +4,7 @@ import {
   canGoPrevMonth,
   canSubmit,
   defaultDo,
+  newEventUrl,
   emptyForm,
   isCalendarDate,
   isCommitEnter,
@@ -237,5 +238,14 @@ describe('進める日', () => {
   it('足すタスクに入る。空なら書かない', () => {
     expect(toNewTask({ ...emptyForm(), title: 'a' }).progress).toBeUndefined()
     expect(toNewTask({ ...emptyForm(), title: 'a', progress: ['2026-12-26'] }).progress).toEqual(['2026-12-26'])
+  })
+})
+
+describe('event ↗ の開く先', () => {
+  it('カレンダーで選んでいる日を、終わりを次の日にして渡す(月末・年末も)', () => {
+    const base = 'https://calendar.google.com/calendar/render?action=TEMPLATE'
+    expect(newEventUrl()).toBe(base)
+    expect(newEventUrl('2026-12-29')).toBe(`${base}&dates=20261229/20261230`)
+    expect(newEventUrl('2026-12-31')).toBe(`${base}&dates=20261231/20270101`)
   })
 })

@@ -13,6 +13,7 @@ import {
   canSubmit,
   emptyForm,
   isCommitEnter,
+  newEventUrl,
   pickPriority,
   toNewRepeat,
   toNewTask,
@@ -31,9 +32,11 @@ type Props = {
   today: DateStr
   /** やる日の最初の値。今日画面なら今日、メモ画面なら空 */
   initialDo?: DateStr
+  /** event ↗ で開く日。カレンダー画面で選んでいる日(過ぎた日でも) */
+  eventDate?: DateStr
 }
 
-export function AddSheet({ open, onClose, engine, today, initialDo }: Props) {
+export function AddSheet({ open, onClose, engine, today, initialDo, eventDate }: Props) {
   // 開くたびに作り直して、毎回 task・最初の値から始める(閉じる動きの間は中身を残す)
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
@@ -43,12 +46,12 @@ export function AddSheet({ open, onClose, engine, today, initialDo }: Props) {
   }
   return (
     <Sheet open={open} onRequestClose={onClose} label="new task">
-      <TaskSheet key={session} engine={engine} today={today} initialDo={initialDo} onClose={onClose} />
+      <TaskSheet key={session} engine={engine} today={today} initialDo={initialDo} eventDate={eventDate} onClose={onClose} />
     </Sheet>
   )
 }
 
-function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
+function TaskSheet({ engine, today, initialDo, eventDate, onClose }: Omit<Props, 'open'>) {
   const [form, setForm] = useState<TaskForm>(() => emptyForm(initialDo))
   const titleRef = useRef<HTMLInputElement>(null)
   // task / repeat の下線: 押した方へ横にすべる(チップと同じ0.35秒)
@@ -82,19 +85,26 @@ function TaskSheet({ engine, today, initialDo, onClose }: Omit<Props, 'open'>) {
         </button>
       </div>
 
-      <div className="add-modes" role="tablist" ref={modesRef}>
-        <span className="add-mode-line" ref={lineRef} aria-hidden />
-        {MODES.map((m) => (
-          <button
-            key={m}
-            className={`add-mode${form.mode === m ? ' on' : ''}`}
-            role="tab"
-            aria-selected={form.mode === m}
-            onClick={() => setForm((f) => ({ ...f, mode: m }))}
-          >
-            {m}
-          </button>
-        ))}
+      <div className="add-kinds">
+        <div className="add-modes" role="tablist" ref={modesRef}>
+          <span className="add-mode-line" ref={lineRef} aria-hidden />
+          {MODES.map((m) => (
+            <button
+              key={m}
+              className={`add-mode${form.mode === m ? ' on' : ''}`}
+              role="tab"
+              aria-selected={form.mode === m}
+              onClick={() => setForm((f) => ({ ...f, mode: m }))}
+            >
+              {m}
+            </button>
+          ))}
+        </div>
+        {/* 予定は Google カレンダーで足す。切り替えではなくリンクで、シートは開いたまま */}
+        <a className="add-mode add-event" href={newEventUrl(eventDate)} target="_blank" rel="noopener noreferrer">
+          event
+          <Icon name="arrow-up-right" color="sub" />
+        </a>
       </div>
 
       <div className="add-title">
