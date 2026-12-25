@@ -165,11 +165,23 @@
   position: absolute;
   left: -1.25px;
   top: -1.25px;
+  /* 線の長さは1(pathLength)。ずらす量を 1.02 から 0 にすると、左から右へ書かれる */
+  overflow: visible;
+  stroke: var(--onink);
+  stroke-width: 1.6;
+  stroke-dasharray: 1.02 2;
+  stroke-dashoffset: 1.02;
   opacity: 0;
-  transition: opacity 0.14s;
+  transition: stroke-dashoffset 0.1s ease-in, opacity 0s 0.1s;
 }
-.row.done .check .mark {
+.check .mark.round {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:is(.row.done, .row.progressed) .check .mark {
+  stroke-dashoffset: 0;
   opacity: 1;
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.4, 0, 0.5, 1);
 }
 .row-text {
   flex: 1 0 0;
@@ -182,12 +194,10 @@
   font: 400 15px/21px var(--font-ja);
   color: var(--ink);
 }
-/* 取り消し線は左から右へ、ペンで引くように伸びる */
+/* 取り消し線は左から右へ、ペンで引くように伸びる。ここは外したときの時間(完了の側は .row.done) */
 .row-title span {
   background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
-  transition:
-    background-size 0.46s cubic-bezier(0.65, 0, 0.35, 1),
-    color 0.3s 0.22s;
+  transition: background-size 0.24s ease-in, color 0.2s;
 }
 .row-sub {
   font: 400 11px/15px var(--font-ja);
@@ -234,19 +244,30 @@
 .row-date-do.alone {
   margin-right: 0;
 }
+/* 完了したとき: 四角を塗る → チェックを書く → 線を引く → 薄くなる。0.46秒は today/motion.ts の PEN_MS と同じ */
 .row.done {
   opacity: 0.55;
+  transition: opacity 0.35s 0.46s;
+}
+/* 並べ替えを終えた直後は、ほかの行と一緒に元の薄さへ戻す(reorder.ts の dim) */
+.reordered .row.done {
+  transition-delay: 0s;
 }
 .row.done .check {
   background: var(--ink);
   border-color: var(--ink);
+  transition-duration: 0.06s, 0.06s, 0.14s;
 }
 .row.done .row-title span {
   color: var(--faint);
   background-size: 100% 1px;
+  transition: background-size 0.34s 0.12s cubic-bezier(0.5, 0.05, 0.3, 1), color 0.3s 0.46s;
 }
 .row.done .row-date {
   color: var(--faint);
+}
+.row.done :is(.row-date-main, .row-date-extra) {
+  transition: color 0.3s 0.46s;
 }
 
 /* 今日の分を進めた行: 完了を反転させた形(塗らずに灰色の枠と灰色のチェック)。題名と日付だけ薄くし、四角は薄くしない。線は引かない */
@@ -258,7 +279,7 @@
   opacity: 0.55;
 }
 .row.progressed .check .mark {
-  opacity: 1;
+  stroke: var(--sub);
 }
 
 /* ---- タブ(スマホは下の帯) ---- */

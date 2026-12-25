@@ -19,6 +19,16 @@ describe('Row', () => {
     expect(html({ main: '', doAt: 'main' })).toContain('<p class="row-date-main"><span class="row-date-do alone">do</span></p>')
     expect(html({ main: '10:00', extra: '', progressAt: 'extra', color: 'accent' })).toContain('<p class="row-date-extra"><span class="row-date-do alone">progress</span></p>')
   })
+  it('チェックは左から書ける線。everyday だけ丸い端', () => {
+    const html = (everyday?: boolean) => renderToStaticMarkup(<Row row={row} everyday={everyday} onToggle={() => {}} />)
+    expect(html()).toContain('<svg class="mark" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path pathLength="1" d="M3.3 7.2L5.7 9.6L10.7 4.6"></path></svg>')
+    expect(html(true)).toContain('<svg class="mark round" width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path pathLength="1" d="M2.33333 7L5.25 9.91667L11.6667 3.5"></path></svg>')
+  })
+  it('進めた行は progressed で、完了にはせず、チェックの線が出る', () => {
+    const html = renderToStaticMarkup(<Row row={{ ...row, progress: 'done' }} onToggle={() => {}} />)
+    expect(html).toContain('<div class="row progressed"')
+    expect(html).toContain('d="M3.3 7.2L5.7 9.6L10.7 4.6"')
+  })
 })
 
 it('落とす行は何行でも、同じ描き直しの中で1回だけ', async () => {

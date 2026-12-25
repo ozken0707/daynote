@@ -22,7 +22,6 @@ import pause from '../assets/icons/pause.svg'
 import trash from '../assets/icons/trash.svg'
 import chevronRightSmall from '../assets/icons/chevron-right-small.svg'
 import check from '../assets/icons/check.svg'
-import checkTask from '../assets/icons/check-task.svg'
 import chevronDown from '../assets/icons/chevron-down.svg'
 import memo from '../assets/icons/memo.svg'
 import plus from '../assets/icons/plus.svg'
@@ -53,7 +52,6 @@ const ICONS = {
   plus: { src: plus, size: 22 },
   'chevron-down': { src: chevronDown, size: 16 },
   check: { src: check, size: 14 },
-  'check-task': { src: checkTask, size: 14 },
   // 追加シート
   calendar: { src: calendar, size: 15 },
   'row-calendar': { src: rowCalendar, size: 14 },

@@ -77,6 +77,15 @@ function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
 /** 締切の段だけに付ける色(橙・青)。やる日・進める日の段は灰色のまま */
 const dueClass = (date: RowDate, at: 'main' | 'extra') => (date.color && date.doAt !== at && date.progressAt !== at ? ` due-${date.color}` : '')
 
+/** 四角の中のチェック。左から右へ書く動きを付けるので、Icon(形を切り抜いて塗る)ではなく線で描く。色と動きは list.css */
+function CheckMark({ everyday }: { everyday?: boolean }) {
+  return (
+    <svg className={everyday ? 'mark round' : 'mark'} width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden>
+      <path pathLength={1} d={everyday ? 'M2.33333 7L5.25 9.91667L11.6667 3.5' : 'M3.3 7.2L5.7 9.6L10.7 4.6'} />
+    </svg>
+  )
+}
+
 /** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。onToggle が無ければ四角なし(week 画面)。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる */
 export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: RowProps) {
   // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
@@ -98,7 +107,7 @@ export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: Row
             disabled={!row.checkable}
             onClick={(e) => onToggle(e.currentTarget)}
           >
-            <Icon name={everyday ? 'check' : 'check-task'} color={progressed ? 'sub' : 'onink'} className="mark" />
+            <CheckMark everyday={everyday} />
           </button>
         )}
         <div className="row-text press" {...pressable(onOpen)}>

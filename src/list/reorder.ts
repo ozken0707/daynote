@@ -80,6 +80,9 @@ function dim(box: HTMLElement, blocks: HTMLElement[][]) {
   return () => {
     area.classList.remove('reordering')
     for (const el of blocks.flat()) el.classList.remove('in-range')
+    // 完了した行も、待たずにほかの行と一緒に戻す
+    area.classList.add('reordered')
+    window.setTimeout(() => area.classList.remove('reordered'), 400)
   }
 }
 

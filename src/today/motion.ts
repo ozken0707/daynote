@@ -6,6 +6,7 @@ import { motionOK } from '../ui/motion'
 export { motionOK }
 
 // ---- 時間(ここだけで決める) ----
+/** 四角を押してから線を引き終わるまで。list.css の値とそろえる */
 export const PEN_MS = 460
 /** ペンの線を引き終わってから一番下へ移るまで */
 export const SINK_AFTER_PEN_MS = 600
