@@ -40,7 +40,10 @@ import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { FOLD_DEFAULT_CLOSED, foldKey, rowsOfGroup, withPicked, type AllGroup, type AllView, type RepeatGroup } from './build'
+import { FilterSheet } from './FilterSheet'
+import { FilterButton, FilterTags } from './FilterTags'
+import { countTodo, isFiltered, matchedBy, NOTHING_LEFT, prefillOf, tagsOf, type Filter } from './filter'
+import { filterAll, FOLD_DEFAULT_CLOSED, foldKey, glowOf, withPicked, type AllGroup, type AllView, type RepeatGroup } from './build'
 import './all.css'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
@@ -62,21 +65,40 @@ function findPlace(v: AllView, key: string): (Place & { row: TaskRow }) | null {
   return null
 }
 
-/** addSeq: 増えたら追加シートを開く(Control+N) */
-export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
+type Props = {
+  /** 増えたら追加シートを開く(Control+N) */
+  addSeq?: number
+  /** 選んでいる絞り。タブを移っても残すので App が持つ */
+  filter: Filter
+  onFilter: (f: Filter) => void
+}
+
+export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
   const picking = useDayPick(engine)
+  const themes = themesOf(engine)
   const input = {
     now,
     tasks: tasksOf(engine),
     repeats: repeatsOf(engine),
     repeatOrder: repeatOrderOf(engine),
     taskOrder: taskOrderOf(engine),
-    areaOrder: themesOf(engine).order,
+    areaOrder: themes.order,
   }
+  // 光り方と並びの止め方は、絞る前の一覧(view)で決める。画面に出すのは絞ったあと(shown)
   const view = withPicked(input, picking.held)
+  const shown = filterAll(view, input, filter, picking.held)
+  const tags = tagsOf(filter, themes, today)
+  const [filtering, setFiltering] = useState(false)
+  const openFilter = useCallback(() => setFiltering(true), [])
+  const closeFilter = useCallback(() => setFiltering(false), [])
+  const changeFilter = (f: Filter) => {
+    onFilter(f)
+    // 選ぶたびに一覧が変わるので、いつも一番上から見せる
+    scrollTo({ top: 0 })
+  }
   const reorder = useReorder()
   useEffect(() => watchSlide(), [])
   /** エリアの中のタスク・親の下の子は、締切とやる日が同じ行(range)の中だけ長押しで並べ替えられる(今日画面と同じ並び) */
@@ -111,12 +133,7 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
     const r = el.getBoundingClientRect()
     const x = r.left + r.width / 2
     const y = r.top + r.height / 2
-    const item = place.group.items.find((i) => i.row.key === row.key)
-    const closing = new Set([row.key, ...(item?.kids.map((k) => k.key) ?? [])])
-    const after = (o: TaskRow) => o.done || closing.has(o.key)
-    if (v.periods.every((p) => p.groups.every((g) => rowsOfGroup(g).every(after)))) glow('day', x, y)
-    else if (rowsOfGroup(place.group).every(after)) glow('section', x, y)
-    else glow('check', x, y)
+    glow(glowOf(v, place.group, row.key), x, y)
     hold(place.hold, place.keys)
   }
 
@@ -180,7 +197,7 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
     )
   }
 
-  const { leftRef, rightRef } = useColumns(introSeq)
+  const { leftRef, rightRef } = useColumns(`${introSeq}:${tags.length}`)
 
   const rowOf = (r: TaskRow) => (
     <Row
@@ -194,10 +211,12 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
   )
 
   const period = (name: Priority) => {
-    const p = view.periods.find((x) => x.name === name)
+    const p = shown.periods.find((x) => x.name === name)
     if (!p) return null
+    // someday を選んでいる間だけ、たたんであっても開いて出す(端末の覚えは変えない)
+    const forced = name === 'someday' && filter.priority.includes('someday')
     return (
-      <Period key={name} name={name} summary={p.summary}>
+      <Period key={forced ? `${name}:open` : name} name={name} summary={p.summary} forced={forced}>
         {p.groups.map((g) => {
           const hold = `${name}:${g.name}`
           return (
@@ -226,16 +245,19 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
       <main className="screen-main">
         <header className="small-header">
           <p className="small-title">all</p>
+          <FilterButton on={isFiltered(filter)} onOpen={openFilter} />
         </header>
+        <FilterTags tags={tags} onChange={changeFilter} onOpen={openFilter} />
         {introSeq > 0 && (
           <div className="cols all-list">
             <div className="col col-left" ref={leftRef}>
+              {tags.length > 0 && !shown.periods.length && <p className="flt-none">{matchedBy(tags) + NOTHING_LEFT}</p>}
               {period('essential')}
               {period('soon')}
             </div>
             <div className="col col-right" ref={rightRef}>
               {period('someday')}
-              {view.repeats.length > 0 && <Repeats groups={view.repeats} onOpen={setRepeatId} reorderOf={repeatReorder} />}
+              {shown.repeats.length > 0 && <Repeats groups={shown.repeats} onOpen={setRepeatId} reorderOf={repeatReorder} />}
             </div>
           </div>
         )}
@@ -244,7 +266,8 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
         <Icon name="plus" color="onink" />
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
-      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} />
+      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} prefill={prefillOf(filter, today)} />
+      <FilterSheet open={filtering} onClose={closeFilter} filter={filter} onChange={changeFilter} themes={themes} today={today} count={`${countTodo(input.tasks, filter)}件`} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show })} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
@@ -272,11 +295,11 @@ function PeriodHeading({ name, closed, onToggle }: { name: string; closed?: bool
 
 /**
  * 時期のまとまり。soon・someday はたためて、たたんだら中のタスク名を1行に収める(はみ出す分は …)。
- * 閉じたかは端末ごとに覚える
+ * 閉じたかは端末ごとに覚える。forced: 覚えにかかわらず開いて始め、覚えも変えない
  */
-function Period({ name, summary, children }: { name: Priority; summary: string; children: ReactNode }) {
+function Period({ name, summary, forced = false, children }: { name: Priority; summary: string; forced?: boolean; children: ReactNode }) {
   const foldable = name !== 'essential'
-  const fold = useFold(foldKey(name === 'essential' ? 'soon' : name), name === 'essential' ? false : FOLD_DEFAULT_CLOSED[name])
+  const fold = useFold(foldKey(name === 'essential' ? 'soon' : name), name === 'essential' ? false : FOLD_DEFAULT_CLOSED[name], undefined, forced)
   const closed = foldable && fold.closed
   return (
     <section className={`period${closed ? ' closed' : ''}`}>

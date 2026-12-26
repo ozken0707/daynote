@@ -22,9 +22,12 @@ export function setFoldOpen(key: string) {
   }
 }
 
-/** onOpened: 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ */
-export function useFold(key: string, closedByDefault = false, onOpened?: () => void) {
-  const [closed, setClosed] = useState(() => read(key, closedByDefault))
+/**
+ * onOpened: 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ。
+ * temporary: 覚えている形にかかわらず開いて始め、押しても端末に覚えない(絞り込みで someday を選んでいる間)
+ */
+export function useFold(key: string, closedByDefault = false, onOpened?: () => void, temporary = false) {
+  const [closed, setClosed] = useState(() => !temporary && read(key, closedByDefault))
   const bodyRef = useRef<HTMLDivElement>(null)
   const fromHeight = useRef<number | null>(null)
 
@@ -32,6 +35,7 @@ export function useFold(key: string, closedByDefault = false, onOpened?: () => v
     fromHeight.current = bodyRef.current?.offsetHeight ?? null
     const next = !closed
     setClosed(next)
+    if (temporary) return
     try {
       localStorage.setItem(key, next ? '1' : '0')
     } catch {

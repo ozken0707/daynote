@@ -58,10 +58,12 @@ type DateChipsProps = {
   onPick: (d: DateStr) => void
   calendarOpen: boolean
   onToggleCalendar: () => void
+  /** 過ぎた日と過ぎた月も選べる(絞り込み) */
+  past?: boolean
 }
 
 /** today / tomorrow / calendar。カレンダーはその場で下に開き、日を押しても閉じない */
-export function DateChips({ today, values, locked, onPick, calendarOpen, onToggleCalendar }: DateChipsProps) {
+export function DateChips({ today, values, locked, onPick, calendarOpen, onToggleCalendar, past }: DateChipsProps) {
   // カレンダーのチップには today・tomorrow 以外の選んだ日を出す
   const others = values.filter((d) => isCalendarDate(d, today))
   const onCalendar = others.length > 0
@@ -85,7 +87,7 @@ export function DateChips({ today, values, locked, onPick, calendarOpen, onToggl
         </button>
       </div>
       <Fold open={calendarOpen}>
-        <Calendar today={today} values={values} onPick={onPick} ring={locked} locked={locked} />
+        <Calendar today={today} values={values} onPick={onPick} ring={locked} locked={locked} past={past} />
         {locked?.length ? <p className="cal-note">枠は do {datesText(locked)}</p> : null}
       </Fold>
     </>
@@ -223,7 +225,7 @@ export function TimeChip({ value, onChange }: { value?: string; onChange: (t: st
   )
 }
 
-type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: { date: DateStr; color?: DueColor }; only?: readonly DateStr[]; start?: DateStr }
+type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: { date: DateStr; color?: DueColor }; only?: readonly DateStr[]; start?: DateStr; past?: boolean }
 
 const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
@@ -231,14 +233,15 @@ const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
  * 月のカレンダー。日曜始まり。日を押しても閉じない。
  * 今日より前の日は選べない。ただし今入っている日だけは、外せるように押せる。
  * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字に色を付ける締切の日(dueColor)
+ * past: 過ぎた日と過ぎた月も選べる(絞り込み)
  * only: この日だけを枠付きで選べるようにし、ほかは薄くする(過ぎた日も選べる。バックアップの日)/ start: 最初に出す月の日
  */
-export function Calendar({ today, values, onPick, ring, locked, due, only, start = values[0] ?? today }: CalendarProps) {
+export function Calendar({ today, values, onPick, ring, locked, due, only, start = values[0] ?? today, past }: CalendarProps) {
   const [ym, setYm] = useState<[number, number]>([Number(start.slice(0, 4)), Number(start.slice(5, 7))])
   const [y, m] = ym
-  const canPick = (d: DateStr) => (only ? only.includes(d) : !locked?.includes(d) && (isSelectableDay(d, today) || values.includes(d)))
+  const canPick = (d: DateStr) => (only ? only.includes(d) : !locked?.includes(d) && (past || isSelectableDay(d, today) || values.includes(d)))
   const month = `${y}-${String(m).padStart(2, '0')}`
-  const canPrev = only ? only.some((d) => d.slice(0, 7) < month) : canGoPrevMonth(y, m, today)
+  const canPrev = only ? only.some((d) => d.slice(0, 7) < month) : past || canGoPrevMonth(y, m, today)
   const canNext = !only || month < today.slice(0, 7) || only.some((d) => d.slice(0, 7) > month)
   return (
     <div className={`cal${only ? ' only' : ''}`}>

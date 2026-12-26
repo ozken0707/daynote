@@ -4,6 +4,7 @@ import { matches, SIDE } from './ui/media'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import AllScreen from './all/AllScreen'
 import { foldKey } from './all/build'
+import { followThemes, NO_FILTER, type Filter } from './all/filter'
 import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
@@ -19,6 +20,7 @@ import { useOpening } from './app/useOpening'
 import { StatusBand } from './app/StatusBand'
 import { SettingsSheet } from './settings/SettingsSheet'
 import type { DateStr } from './model/types'
+import { themesOf } from './sync/ops'
 import { openScroll } from './list/openScroll'
 import { setFoldOpen } from './list/useFold'
 import { TABS, type Tab } from './list/tabOrder'
@@ -66,6 +68,8 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('today')
   // 今日画面で選んだ曜日は、タブを切り替えても覚えておく(アプリを開き直したら今日に戻る)
   const [picked, setPicked] = useState<DateStr | null>(null)
+  // すべて画面の絞り込み。タブを移っても残り、アプリを開き直すと消える(端末には書かない)
+  const [filter, setFilter] = useState<Filter>(NO_FILTER)
   // week とカレンダーのどちらか、見ている月と選んだ日。ほかのタブへ移ったら忘れる(いつも week から始まる)
   const [place, setPlace] = useState<WeekPlace>(freshPlace)
   // メモのタブをもう一度押した回数(入力欄にカーソルを置く合図)
@@ -73,6 +77,12 @@ function Shell() {
   const { band, loading, fixing, busy, needLogin, initDone } = useStatus()
   const backupState = useBackup()
   const opening = useOpening(loading, needLogin)
+  // テーマの名前の変更・削除は設定シートからどの画面でも起きるので、絞りはここで追いかける(useStatus が engine の変化で描き直す)
+  const [renamesSeen, setRenamesSeen] = useState(0)
+  const renames = engine.themeRenames
+  if (renames.length !== renamesSeen) setRenamesSeen(renames.length)
+  const followed = followThemes(filter, themesOf(engine), renames.slice(renamesSeen))
+  if (followed !== filter) setFilter(followed)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const pageRef = useRef<HTMLDivElement>(null)
@@ -132,10 +142,15 @@ function Shell() {
     }
   }
 
+  // 今日画面の「あと◯件」と「休止中 N件」からは、絞りを外して全部を見せる
+  const showAll = () => {
+    setFilter(NO_FILTER)
+    pick('all')
+  }
   const showPaused = () => {
     setFoldOpen(foldKey('repeats'))
     toRepeats.current = true
-    pick('all')
+    showAll()
   }
 
   // パソコンのキー: Control+N で追加、Control+T・W・A・M でタブ(押したときと同じ)。
@@ -178,11 +193,11 @@ function Shell() {
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
       <div className="page" ref={pageRef}>
         {tab === 'today' ? (
-          <TodayScreen picked={picked} onPick={setPicked} onAll={() => pick('all')} onPaused={showPaused} addSeq={addSeq} />
+          <TodayScreen picked={picked} onPick={setPicked} onAll={showAll} onPaused={showPaused} addSeq={addSeq} />
         ) : tab === 'week' ? (
           <WeekScreen addSeq={addSeq} place={place} onPlace={setPlace} />
         ) : tab === 'all' ? (
-          <AllScreen addSeq={addSeq} />
+          <AllScreen addSeq={addSeq} filter={filter} onFilter={setFilter} />
         ) : (
           <MemoScreen focusSeq={memoFocus} addSeq={addSeq} />
         )}

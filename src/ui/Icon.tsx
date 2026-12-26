@@ -39,6 +39,7 @@ import archive from '../assets/icons/archive.svg'
 import circle from '../assets/icons/circle.svg'
 import circleCheck from '../assets/icons/circle-check.svg'
 import refreshCw from '../assets/icons/refresh-cw.svg'
+import listFilter from '../assets/icons/list-filter.svg'
 import history from '../assets/icons/history.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
@@ -48,6 +49,8 @@ const ICONS = {
   'calendar-days': { src: calendarDays, size: 20 },
   // week の右上の切り替えの、week の方
   'rows-3': { src: rows3, size: 20 },
+  // すべて画面の右上(絞り込み)
+  'list-filter': { src: listFilter, size: 20 },
   all: { src: all, size: 20 },
   memo: { src: memo, size: 20 },
   settings: { src: settings, size: 18 },

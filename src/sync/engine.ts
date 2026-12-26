@@ -325,6 +325,9 @@ export class SyncEngine {
     return this.rename
   }
 
+  /** この端末で、アプリを開いてから変えたテーマの名前(古い順)。絞り込みを新しい名前に付け替えるため */
+  themeRenames: readonly { area: Area; from: string; to: string }[] = []
+
   /**
    * テーマの名前を変える。手元はすぐ全部新しい名前にし、送るのは push() / sync()。
    * themes.yaml は、ほかのファイルを全部送り終えるまで送らない
@@ -335,6 +338,8 @@ export class SyncEngine {
     this.rename.keys = changes.map((c) => c.key)
     for (const c of changes) this.rename.produced[c.key] = c.text!
     await this.store.setMeta('themeRename', this.rename)
+    // 手元の themes.yaml が新しくなるのと同じ時に知らせる(edit は待つ前に手元を書き換える)
+    this.themeRenames = [...this.themeRenames, { area, from, to }]
     await this.edit([...changes, { key: 'themes', kind: 'themes', text: themesText }])
   }
 

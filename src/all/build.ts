@@ -3,6 +3,7 @@ import { dueColor, logicalDate, parseDateTime } from '../model/dates'
 import { pauseOn } from '../model/pause'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
+import { isFiltered, matches, matchesRepeat, type Filter } from './filter'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Pause, type Priority, type Repeat, type Section, type Task } from '../model/types'
 import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, md, nextDay, progressMark, subLine, urgentAt, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
 
@@ -94,6 +95,13 @@ function subOf(t: Task, parentTitle?: string) {
 
 const bySort = (a: { s: string }, b: { s: string }) => a.s.localeCompare(b.s)
 
+const summaryOf = (groups: AllGroup[]) =>
+  groups
+    .flatMap((g) => g.items)
+    .filter((i) => !i.row.done)
+    .map((i) => i.row.title)
+    .join(' · ')
+
 export function buildAll(input: AllInput): AllView {
   const { now } = input
   const today = logicalDate(now)
@@ -135,12 +143,7 @@ export function buildAll(input: AllInput): AllView {
       markRanges(items, (x, range) => (x.item.row = { ...x.item.row, range }))
       return { name: g, items: items.map((x) => x.item) }
     }).filter((g) => g.items.length)
-    const summary = groups
-      .flatMap((g) => g.items)
-      .filter((i) => !i.row.done)
-      .map((i) => i.row.title)
-      .join(' · ')
-    return { name, groups, summary }
+    return { name, groups, summary: summaryOf(groups) }
   }).filter((p) => p.groups.length)
 
   return { periods, repeats: repeatGroups(input.repeats, input.repeatOrder, logicalDate(input.now)) }
@@ -195,9 +198,49 @@ export function withPicked(input: AllInput, held: Parameters<typeof beforePick>[
   return { ...old, periods }
 }
 
+/** 並べ替えられる相手が一緒に残っていない行は、範囲を外す */
+function keepRanges<T extends { range?: string }>(list: T[]): T[] {
+  const count = new Map<string, number>()
+  for (const x of list) if (x.range) count.set(x.range, (count.get(x.range) ?? 0) + 1)
+  return list.map((x) => (x.range && count.get(x.range)! < 2 ? { ...x, range: undefined } : x))
+}
+
+/**
+ * 一覧を絞る。並び・見出し・行の形はそのままで、当てはまらないものと空になった見出しを落とすだけ。
+ * 親か子のどちらかが当てはまれば、親子を一緒に残す。
+ * 日を決めてから並び直すまで(held)は、決める前の日で見る(並び直すときに消える)
+ */
+export function filterAll(view: AllView, input: Pick<AllInput, 'tasks' | 'repeats'>, filter: Filter, held: Parameters<typeof beforePick>[1] = new Map()): AllView {
+  if (!isFiltered(filter)) return view
+  const hit = new Set(beforePick(input.tasks, held).filter((t) => matches(t, filter)).map((t) => t.id))
+  const repeats = new Set(input.repeats.filter((r) => matchesRepeat(r, filter)).map((r) => r.id))
+  const periods = view.periods
+    .map((p) => {
+      const groups = p.groups
+        .map((g) => {
+          const items = g.items.filter((i) => hit.has(i.row.id) || i.kids.some((k) => hit.has(k.id)))
+          const rows = keepRanges(items.map((i) => i.row))
+          return { ...g, items: items.map((i, n) => ({ ...i, row: rows[n] })) }
+        })
+        .filter((g) => g.items.length)
+      return { ...p, groups, summary: summaryOf(groups) }
+    })
+    .filter((p) => p.groups.length)
+  return { periods, repeats: view.repeats.map((g) => ({ ...g, lines: keepRanges(g.lines.filter((l) => repeats.has(l.id))) })).filter((g) => g.lines.length) }
+}
+
 /** 時期・エリアの中の行を全部(子もふくめて)並べる */
 export function rowsOfGroup(g: AllGroup): TaskRow[] {
   return g.items.flatMap((i) => [i.row, ...i.kids])
+}
+
+/** 完了したときの光り方。v は絞る前の一覧(見えている分を終えただけで、波を出さないため)。親を終えると残りの子もいっしょに終わる */
+export function glowOf(v: AllView, group: AllGroup, key: string): 'day' | 'section' | 'check' {
+  const item = group.items.find((i) => i.row.key === key)
+  const closing = new Set([key, ...(item?.kids.map((k) => k.key) ?? [])])
+  const after = (o: TaskRow) => o.done || closing.has(o.key)
+  if (v.periods.every((p) => p.groups.every((g) => rowsOfGroup(g).every(after)))) return 'day'
+  return rowsOfGroup(group).every(after) ? 'section' : 'check'
 }
 
 /** たためる時期。初めて開いた端末では soon と repeats は開き、someday は閉じている */

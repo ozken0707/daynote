@@ -32,11 +32,13 @@ type Props = {
   today: DateStr
   /** やる日の最初の値。今日画面なら今日、メモ画面なら空 */
   initialDo?: DateStr
+  /** 先に入れておくもの(すべて画面で絞っているとき)。シートの中で外したり変えたりできる */
+  prefill?: Partial<TaskForm>
   /** event ↗ で開く日。カレンダー画面で選んでいる日(過ぎた日でも) */
   eventDate?: DateStr
 }
 
-export function AddSheet({ open, onClose, engine, today, initialDo, eventDate }: Props) {
+export function AddSheet({ open, onClose, engine, today, initialDo, prefill, eventDate }: Props) {
   // 開くたびに作り直して、毎回 task・最初の値から始める(閉じる動きの間は中身を残す)
   const [session, setSession] = useState(0)
   const [wasOpen, setWasOpen] = useState(open)
@@ -46,13 +48,13 @@ export function AddSheet({ open, onClose, engine, today, initialDo, eventDate }:
   }
   return (
     <Sheet open={open} onRequestClose={onClose} label="new task">
-      <TaskSheet key={session} engine={engine} today={today} initialDo={initialDo} eventDate={eventDate} onClose={onClose} />
+      <TaskSheet key={session} engine={engine} today={today} initialDo={initialDo} prefill={prefill} eventDate={eventDate} onClose={onClose} />
     </Sheet>
   )
 }
 
-function TaskSheet({ engine, today, initialDo, eventDate, onClose }: Omit<Props, 'open'>) {
-  const [form, setForm] = useState<TaskForm>(() => emptyForm(initialDo))
+function TaskSheet({ engine, today, initialDo, prefill, eventDate, onClose }: Omit<Props, 'open'>) {
+  const [form, setForm] = useState<TaskForm>(() => ({ ...emptyForm(initialDo), ...prefill }))
   const titleRef = useRef<HTMLInputElement>(null)
   // task / repeat の下線: 押した方へ横にすべる(チップと同じ0.35秒)
   const modesRef = useRef<HTMLDivElement>(null)
