@@ -52,6 +52,15 @@ export function saveKeyPresses(s: { hasButton: boolean; disabled: boolean; confi
   return s.hasButton && !s.disabled && !s.confirming
 }
 
+/**
+ * 「消しますか」「変更を捨てますか」の窓が、下のシートより先に受けるキー。Esc は cancel と同じ、⌘(Ctrl)+Enter は何もしない
+ * (押しっぱなしの2回目以降も下のシートへ渡さない)。ほかのキーは null(そのまま)
+ */
+export function confirmKey(e: KeyLike): 'cancel' | 'ignore' | null {
+  if (e.key === 'Escape') return 'cancel'
+  return e.key === 'Enter' && (e.metaKey || e.ctrlKey) ? 'ignore' : null
+}
+
 /** 字を打てる所か(入力欄・メモ欄・選ぶ欄・字を直せる所) */
 export function isTypingTarget(el: Element | null): boolean {
   if (!el) return false

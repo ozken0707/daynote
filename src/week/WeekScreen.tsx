@@ -12,6 +12,7 @@ import { calendarSpots, monthMaker, openAt, rollOver, switchView, type CalendarA
 import { CalendarView } from '../calendar/CalendarView'
 import { finishCalendarMotion } from '../calendar/motion'
 import { DetailSheet } from '../detail/DetailSheet'
+import { removeTask } from '../detail/removeTask'
 import { EventsMissing } from '../events/EventRows'
 import { Row } from '../list/Rows'
 import { taskReorderOf, useReorder } from '../list/reorder'
@@ -185,7 +186,7 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo(view, at.day, today)} eventDate={view === 'calendar' ? at.day : undefined} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
     </div>
   )
 }

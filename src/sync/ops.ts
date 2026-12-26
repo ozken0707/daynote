@@ -347,6 +347,26 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
   return true
 }
 
+/** 消したタスクのファイル。元に戻すときに、消す前の中身をそのまま書き直す */
+export type DeletedTask = { id: string; text: string }
+
+/**
+ * タスクを消す: ドライブのゴミ箱へ送る。親なら、読んでいる子も全部(done・dropped も)まとめて消す。
+ * task-order.yaml に残る id はそのまま(次に並べ替えたときに外れる)。元に戻すための中身を返す
+ */
+export async function deleteTask(engine: SyncEngine, id: string): Promise<DeletedTask[]> {
+  getTask(engine, id)
+  const ids = [id, ...tasksOf(engine).filter((t) => t.parent === id).map((t) => t.id)]
+  const files = ids.map((i) => ({ id: i, text: engine.getDoc(`task:${i}`)!.text! }))
+  await engine.edit(files.map((f): Change => ({ key: `task:${f.id}`, kind: 'task', text: null })))
+  return files
+}
+
+/** 消したタスク(と子)をまとめて元に戻す。置き場所(tasks/ か done/YYYY-MM/)は中身から決まる */
+export async function restoreTask(engine: SyncEngine, files: DeletedTask[]) {
+  await engine.edit(files.map((f): Change => ({ key: `task:${f.id}`, kind: 'task', text: f.text })))
+}
+
 const samePlace = (a: Task, b: Task) => (a.area ?? '') === (b.area ?? '') && (a.theme ?? '') === (b.theme ?? '')
 
 /**

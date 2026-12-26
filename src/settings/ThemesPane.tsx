@@ -1,7 +1,7 @@
-// テーマ一覧(設定の themes から)。エリアごとに名前・未完了の件数・× を並べる。
-// 名前を押すとその場で直せる。未完了のタスクか止めていない繰り返しが残っているテーマの × は、その行の下に残りを開く
+// テーマ一覧(設定の themes から)。エリアごとに名前・未完了の件数・ゴミ箱の印を並べる。
+// 名前を押すとその場で直せる。未完了のタスクか止めていない繰り返しが残っているテーマの印は、その行の下に残りを開く
 // (タスクは詳細シート、繰り返しは繰り返しの詳細を開く)。件数はタスクと繰り返しを足したもの。
-// 残りがないテーマは確認なしで消え、「元に戻す」を5秒出す。
+// 残りがないテーマは窓で確かめてから消し、「元に戻す」を5秒出す。
 // エリアの見出しとテーマの行は、今日画面と同じ部品(useReorder)で並べ替えられる(パソコンはつまみ、スマホは長押し、↑↓キー)。
 // テーマは同じエリアの中だけ。エリアの順もテーマの順も themes.yaml に書く。
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
@@ -17,7 +17,8 @@ import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
 import { fadeOutGhost, motionOK } from '../ui/motion'
 import { showNotice } from '../ui/notice'
-import { FieldError } from '../ui/SheetParts'
+import { themeDeleteText } from '../ui/deleteText'
+import { DeleteConfirm, FieldError } from '../ui/SheetParts'
 import { cannotDeleteText, RENAME_ERROR, THEME_DELETED } from './text'
 
 type Props = {
@@ -74,12 +75,18 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
     setRenameError(undefined)
   }
 
+  const [deleting, setDeleting] = useState<{ area: Area; name: string } | null>(null)
+  const hasLeft = (area: Area, name: string) => openTasksOfTheme(engine, area, name).length + activeRepeatsOfTheme(engine, area, name).length > 0
+  /** 印を押したとき: 残りがあれば行の下に開く(閉じる)。無ければ窓で聞く */
+  const askRemove = (area: Area, name: string) => {
+    const key = rowKey(area, name)
+    if (hasLeft(area, name)) setOpened((o) => (o === key ? null : key))
+    else setDeleting({ area, name })
+  }
   const remove = async (area: Area, name: string) => {
     const key = rowKey(area, name)
-    if (openTasksOfTheme(engine, area, name).length || activeRepeatsOfTheme(engine, area, name).length) {
-      setOpened((o) => (o === key ? null : key))
-      return
-    }
+    // 窓を開いている間に残りが増えていたら、消さずに残りを開く
+    if (hasLeft(area, name)) return setOpened(key)
     const el = listRef.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
     if (el) fadeOutGhost(el)
     const index = await deleteTheme(engine, area, name)
@@ -108,6 +115,16 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
 
   return (
     <div className="st">
+      <DeleteConfirm
+        open={!!deleting}
+        outside
+        text={themeDeleteText(deleting?.name ?? '')}
+        onCancel={() => setDeleting(null)}
+        onOk={() => {
+          setDeleting(null)
+          if (deleting) remove(deleting.area, deleting.name).catch((e) => console.error(e))
+        }}
+      />
       <div className="st-head themes">
         <button className="st-back" aria-label="back" onClick={onBack}>
           <Icon name="back" color="sub" />
@@ -151,8 +168,8 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
                       </button>
                     )}
                     {count > 0 && <span className="tm-count">{count}</span>}
-                    <button className="tm-remove" aria-label={`${name} を消す`} aria-expanded={count ? isOpen : undefined} onClick={() => remove(area, name)}>
-                      <Icon name="x-small" color="faint" />
+                    <button className="tm-remove" aria-label={`${name} を消す`} aria-expanded={count ? isOpen : undefined} onClick={() => askRemove(area, name)}>
+                      <Icon name="trash" color="faint" />
                     </button>
                   </div>
                   {editing === key && <FieldError text={renameError} />}
@@ -160,7 +177,7 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
                     <div className="tm-left">
                       <p className="tm-left-note">{cannotDeleteText(tasks.length, repeats.length)}</p>
                       {tasks.map((t) => (
-                        <button key={t.id} className="tm-task" onClick={() => onOpenTask(t.id)}>
+                        <button key={t.id} className="tm-task" data-task={t.id} onClick={() => onOpenTask(t.id)}>
                           {t.title}
                         </button>
                       ))}

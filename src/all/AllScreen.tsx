@@ -7,6 +7,7 @@ import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { useEngine } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
+import { removeTask } from '../detail/removeTask'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { MovingItems, ReorderGrip, Row } from '../list/Rows'
 import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
@@ -273,7 +274,7 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
     </div>
   )
 }

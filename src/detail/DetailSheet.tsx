@@ -1,6 +1,6 @@
 // 詳細・編集シート(Figma「詳細・編集シート 決定版」)。1段目は task と subtask。
 // save で保存して閉じる(題名が無ければ閉じずに題名の下に理由)。× は変更を捨てる(変更があれば聞く)。何も変えずに保存したら書かない。
-// 下の done / dropped と子タスクの ↑ は、保存を待たず押した時点で効く。
+// 下の done / dropped と子タスクの ↑ は、保存を待たず押した時点で効く。左端の delete は窓で確かめてから消す。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AreaThemeLine, DateLines, KindLine, MemoLine } from '../add/fields'
 import { kindAllowed } from '../model/kind'
@@ -21,7 +21,8 @@ import { applyForm, childrenOf, formFromTask, hasErrors, kidBase, sameForm, subt
 import { SubtaskSheet } from './SubtaskSheet'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { useDiscardGuard } from '../ui/discardGuard'
-import { DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
+import { taskDeleteText } from '../ui/deleteText'
+import { DeleteConfirm, DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './detail.css'
 
@@ -36,9 +37,11 @@ type Props = {
    * シートは閉じ、動きと書き込みは一覧の側でする
    */
   onStatus: (id: string, status: 'done' | 'dropped') => void
+  /** delete を押して窓でも delete を選んだとき。シートは閉じ(子を消しても親へは戻らない)、直した中身は捨てる。動きと書き込みは一覧の側でする */
+  onDelete: (id: string) => void
 }
 
-export function DetailSheet({ taskId, engine, today, onClose, onStatus }: Props) {
+export function DetailSheet({ taskId, engine, today, onClose, onStatus, onDelete }: Props) {
   // 親・子へ移ったときは、シートを閉じずに中身だけ入れ替える
   const [shown, setShown] = useState(taskId)
   const [opened, setOpened] = useState(taskId)
@@ -74,6 +77,10 @@ export function DetailSheet({ taskId, engine, today, onClose, onStatus }: Props)
             onClose()
             save.current().then(() => onStatus(id, s))
           }}
+          onDelete={() => {
+            onClose()
+            onDelete(task.id)
+          }}
         />
       )}
     </Sheet>
@@ -92,9 +99,10 @@ type DetailProps = {
   onSaved: () => void
   onGo: (id: string) => void
   onStatus: (s: 'done' | 'dropped') => void
+  onDelete: () => void
 }
 
-function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, onGo, onStatus }: DetailProps) {
+function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, onGo, onStatus, onDelete }: DetailProps) {
   const [initial] = useState<TaskForm>(() => formFromTask(task, today))
   const [form, setForm] = useState<TaskForm>(initial)
   // save を押して足りない欄があったら、その欄の下に理由を出す(直すと消える)
@@ -102,6 +110,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
   const errors = taskErrors(form)
   const dirty = !sameForm(form, initial)
   const discard = useDiscardGuard(dirty)
+  const [deleting, setDeleting] = useState(false)
   const isSub = !!task.parent
   const all = tasksOf(engine)
   const parent = isSub ? all.find((t) => t.id === task.parent) : undefined
@@ -140,6 +149,15 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
     <div className="add detail">
       <SheetHead kicker={isSub ? 'subtask' : 'task'} onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
+      <DeleteConfirm
+        open={deleting}
+        text={taskDeleteText(task, kids)}
+        onCancel={() => setDeleting(false)}
+        onOk={() => {
+          setDeleting(false)
+          onDelete()
+        }}
+      />
 
       <div className="add-title">
         <input
@@ -185,7 +203,7 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
         {!isSub && <Subtasks engine={engine} today={today} kids={kids} parent={task} onGo={onGo} />}
       </div>
 
-      <SheetFoot onSave={onSave}>
+      <SheetFoot onSave={onSave} onDelete={() => setDeleting(true)}>
         <StatusButton status="done" current={task.status} onClick={() => onState('done')} />
         <StatusButton status="dropped" current={task.status} onClick={() => onState('dropped')} />
       </SheetFoot>

@@ -6,6 +6,7 @@ import { AddSheet } from '../add/AddSheet'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
+import { removeTask } from '../detail/removeTask'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { useEvents } from '../app/events'
 import { loginAndSync, useEngine } from '../app/sync'
@@ -464,7 +465,7 @@ export default function TodayScreen({ picked, onPick, onAll, addSeq = 0 }: Props
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
     </div>
   )
 }

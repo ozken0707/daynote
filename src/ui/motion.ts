@@ -55,5 +55,9 @@ export function fadeOutGhost(el: HTMLElement) {
   // 見た目の決まりが親の場所に付いていることがあるので、画面の一番外の箱に置く
   // シートの中の行はシートの中に置く(シートより下に隠れないように)
   ;(el.closest<HTMLElement>('[role="dialog"]') ?? el.closest('main')?.parentElement ?? document.body).appendChild(ghost)
+  // 半分のシートの小窓(translate がある)の中では、fixed の基準が画面ではなくシートになるので、ずれた分を直す
+  const g = ghost.getBoundingClientRect()
+  if (g.left !== r.left) ghost.style.left = `${2 * r.left - g.left}px`
+  if (g.top !== r.top) ghost.style.top = `${2 * r.top - g.top}px`
   ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: FADE_OUT_MS, fill: 'forwards' }).onfinish = () => ghost.remove()
 }

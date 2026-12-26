@@ -1,5 +1,5 @@
 // メモを開いたシート。題名と本文を直し、save で保存して閉じる(題名も本文も空なら閉じずに理由を出す)。
-// × は変更を捨てる(変更があれば聞く)。一番下の delete は押した時点で消す。Figma に決定版がまだ無いので、詳細シートの形を借りている。
+// × は変更を捨てる(変更があれば聞く)。一番下の delete は窓で確かめてから消す。Figma に決定版がまだ無いので、詳細シートの形を借りている。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isCommitEnter } from '../add/form'
 import { grow } from '../add/text'
@@ -10,7 +10,8 @@ import { saveMemo } from '../sync/ops'
 import { Sheet } from '../ui/Sheet'
 import { editedMemoBody, memoError, splitMemo } from './build'
 import { useDiscardGuard } from '../ui/discardGuard'
-import { DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
+import { MEMO_DELETE } from '../ui/deleteText'
+import { DeleteConfirm, DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import '../detail/detail.css'
 import './memo.css'
@@ -71,6 +72,7 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
   useLayoutEffect(() => grow(bodyRef.current), [])
   const error = memoError(form.title, form.rest)
   const discard = useDiscardGuard(form.title !== initial.title || form.rest !== initial.rest)
+  const [deleting, setDeleting] = useState(false)
   useLayoutEffect(() => {
     guardRef.current = discard.request
   })
@@ -91,6 +93,15 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
     <div className="add detail">
       <SheetHead kicker="memo" onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
+      <DeleteConfirm
+        open={deleting}
+        text={MEMO_DELETE}
+        onCancel={() => setDeleting(false)}
+        onOk={() => {
+          setDeleting(false)
+          onDelete()
+        }}
+      />
 
       <div className="add-title">
         <input
@@ -122,7 +133,7 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
         }}
       />
 
-      <SheetFoot onSave={onSave} onDelete={onDelete} />
+      <SheetFoot onSave={onSave} onDelete={() => setDeleting(true)} />
     </div>
   )
 }

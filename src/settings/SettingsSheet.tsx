@@ -6,6 +6,7 @@ import { getLoginHint } from '../auth'
 import { useEvents } from '../app/events'
 import { logout, toggleEvents } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
+import { removeTask } from '../detail/removeTask'
 import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
 import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
@@ -170,7 +171,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
           )}
         </div>
       </HalfSheet>
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} onDelete={(id) => removeTask(engine, id, showNotice)} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
     </>
   )

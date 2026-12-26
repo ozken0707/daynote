@@ -1,6 +1,6 @@
 // パソコンのキー操作: 一覧の Control+N・T・W・A・M と、シートの ⌘(Ctrl)+Enter
 import { describe, expect, it } from 'vitest'
-import { isSaveKey, isTypingTarget, KEY_GUIDE, listKey, saveKeyPresses, type KeyLike } from './keys'
+import { confirmKey, isSaveKey, isTypingTarget, KEY_GUIDE, listKey, saveKeyPresses, type KeyLike } from './keys'
 
 const key = (k: string, o: Partial<KeyLike> = {}): KeyLike => ({
   key: k,
@@ -41,6 +41,16 @@ describe('一覧のキー', () => {
   it('日本語入力がオンで key が字でなくても、キーの場所(KeyN)で読む', () => {
     expect(listKey(key('ｎ', { ctrlKey: true, code: 'KeyN' }), free)).toBe('add')
     expect(listKey(key('Process', { ctrlKey: true, code: 'KeyM' }), free)).toBe('memo')
+  })
+})
+
+describe('消しますか・変更を捨てますかの窓', () => {
+  it('Esc は cancel、⌘(Ctrl)+Enter は何も起こさない。Enter だけ・Tab はボタンに任せる', () => {
+    expect(confirmKey(key('Escape'))).toBe('cancel')
+    expect(confirmKey(key('Enter', { metaKey: true }))).toBe('ignore')
+    expect(confirmKey(key('Enter', { ctrlKey: true, repeat: true }))).toBe('ignore')
+    expect(confirmKey(key('Enter'))).toBeNull()
+    expect(confirmKey(key('Tab'))).toBeNull()
   })
 })
 
