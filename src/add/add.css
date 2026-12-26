@@ -203,6 +203,14 @@
 .add-chip-label {
   font: 400 12px/20px var(--font-ja);
 }
+/* 詳細と絞り込みのシートでは、長いテーマ名のチップをシートの幅に収めて終わりを … にする */
+:is(.detail, .flt) .add-themes .add-chip {
+  max-width: 100%;
+}
+:is(.detail, .flt) .add-themes .add-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .add-chip-date {
   font: 400 11px/14px var(--font-mono);
   letter-spacing: 0.33px;

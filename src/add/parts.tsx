@@ -120,7 +120,7 @@ export function ThemeChips({ chips, area, theme, onPick, onCreate }: ThemeChipsP
 
   return (
     <>
-      <div className="add-chips">
+      <div className="add-chips add-themes">
         {chips.map((c) => (
           <Chip key={`${c.area}/${c.name}`} on={area === c.area && theme === c.name} onClick={() => onPick(c.area, c.name)} label={c.name} />
         ))}

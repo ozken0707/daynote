@@ -94,7 +94,7 @@ function Body({ onClose, filter, onChange, themes, today, mode, onMode, count }:
             {chips.length > 0 && (
               <>
                 <p className="add-inner-name">theme</p>
-                <div className="add-chips flt-themes">
+                <div className="add-chips add-themes">
                   {chips.map((t) => (
                     <Chip key={`${t.area}/${t.name}`} on={hasTheme(filter, t)} onClick={() => onChange(flipTheme(filter, t))} label={t.name} />
                   ))}

@@ -85,14 +85,6 @@
 .flt-mode .st-seg-item {
   flex: 1 0 0;
 }
-/* 長いテーマ名のチップは、シートの幅に収めて終わりを … にする */
-.flt-themes .add-chip {
-  max-width: 100%;
-}
-.flt-themes .add-chip-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
 /* 下の段は、中を送っても下に残る。シートの下の余白は、この段が受け持つ */
 .half:has(.flt-foot) {
   padding-bottom: 0;
