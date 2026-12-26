@@ -88,10 +88,15 @@
 }
 .repeat-state {
   flex-shrink: 0;
+  text-align: right;
   font: 400 11px/14px var(--font-mono);
-  letter-spacing: 0.33px;
   color: var(--sub);
   white-space: nowrap;
+}
+.repeat-state-day {
+  font-size: 10px;
+  line-height: 13px;
+  color: var(--faint);
 }
 
 /* 値は src/ui/media.ts の COLS と同じ */

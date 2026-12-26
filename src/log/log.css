@@ -92,6 +92,7 @@
   grid-template-rows: repeat(6, 46px);
 }
 .rl-day {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -99,8 +100,8 @@
   padding-top: 4px;
   color: var(--sub);
 }
-/* 先の日と、何も出さない日 */
-.rl-day:is(.future, .none) {
+/* 先の日と、何も出さない日と、休んだ日 */
+.rl-day:is(.future, .none, .rest) {
   color: var(--faint);
 }
 .rl-number {
@@ -126,6 +127,21 @@
 .rl-day.done .rl-box {
   border-color: var(--ink);
   background: var(--ink);
+}
+/* 休んだ日の線: 四角の真ん中の高さ。ふだんは四角の幅、隣の日も休みならマスの端まで */
+.rl-line {
+  position: absolute;
+  top: 33.375px;
+  left: calc(50% - 7px);
+  right: calc(50% - 7px);
+  height: 1.25px;
+  background: var(--faint);
+}
+.rl-line.left {
+  left: 0;
+}
+.rl-line.right {
+  right: 0;
 }
 .rl-hours {
   font: 500 12px/14px var(--font-mono);
@@ -172,6 +188,12 @@
 }
 .wb-bar.unread {
   background: none;
+}
+/* 7日とも休んだ週: 棒の代わりに休止の印を下の端に */
+.wb-rest {
+  flex: 1 0 0;
+  display: flex;
+  justify-content: center;
 }
 .wb-target {
   position: absolute;

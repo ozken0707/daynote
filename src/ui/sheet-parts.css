@@ -33,7 +33,7 @@
   display: flex;
   flex-direction: column;
 }
-/* delete: ゴミ箱の印だけの 36×36。押せる範囲は縦44。名前はボタンの上に出す(一番下の段なので) */
+/* delete: ゴミ箱の印だけの 36×36。押せる範囲は縦44 */
 .sheet-delete {
   width: 36px;
   padding: 0;
@@ -44,7 +44,8 @@
   position: absolute;
   inset: -4px 0;
 }
-.sheet-delete[data-tip]::before {
+/* カーソルを置いたときの名前は、一番下の段なのでボタンの上に出す */
+.sheet-foot [data-tip]::before {
   left: 0;
   bottom: calc(100% + 6px);
 }

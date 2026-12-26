@@ -7,7 +7,8 @@ import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
 import { DetailSheet } from '../detail/DetailSheet'
 import { removeTask } from '../detail/removeTask'
-import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
+import { runRepeatAction } from '../detail/repeatAction'
+import { RepeatSheet } from '../detail/RepeatSheet'
 import { useEvents } from '../app/events'
 import { loginAndSync, useEngine } from '../app/sync'
 import { dayTone, logicalDate, weekDates, weekdayOf } from '../model/dates'
@@ -16,7 +17,6 @@ import {
   addHobbyTime,
   checkRepeat,
   closeTask,
-  deleteRepeat,
   focusOf,
   repeatOrderOf,
   saveRepeatOrder,
@@ -25,9 +25,7 @@ import {
   reopenTask,
   repeatDonesOf,
   repeatsOf,
-  restoreRepeat,
   setProgressed,
-  setRepeatPaused,
   setTaskStatus,
   tasksOf,
   uncheckRepeat,
@@ -56,7 +54,7 @@ import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { focusSummary, glowOf, groupsOf, movedRows, placesOf, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
+import { focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -85,7 +83,6 @@ function findRow(v: TodayView, key: string): Place | null {
 }
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
-const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
 
 type Props = {
   /** 選んだ曜日。タブを切り替えても覚えておくので外枠(App)が持つ。開き直したら null(今日) */
@@ -93,11 +90,13 @@ type Props = {
   onPick: (d: DateStr) => void
   /** すべて画面へ移る(essential の「あとN件」) */
   onAll: () => void
+  /** すべて画面の repeats へ移る(「休止中 N件」) */
+  onPaused: () => void
   /** 増えたら追加シートを開く(Control+N・アイコンの add) */
   addSeq?: number
 }
 
-export default function TodayScreen({ picked, onPick, onAll, addSeq = 0 }: Props) {
+export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 0 }: Props) {
   const { engine, needLogin, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
@@ -224,27 +223,6 @@ export default function TodayScreen({ picked, onPick, onAll, addSeq = 0 }: Props
     }, motionOK() ? SHEET_CLOSE_MS : 0)
   }
 
-  // 繰り返しの pause / delete もシートが下りてから。行は 0.2秒で薄くなり、下の行が詰まる(ファイルはすぐ書く)
-  const onRepeatAction = (id: string, action: RepeatAction) => {
-    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
-    setTimeout(() => {
-      if (action === 'resume') {
-        run(setRepeatPaused(engine, id, false))
-        return
-      }
-      const el = document.querySelector<HTMLElement>(`[data-key="repeat:${id}"]`)
-      if (el) fadeOutGhost(el)
-      if (action === 'pause') {
-        run(setRepeatPaused(engine, id, true))
-        undo.show(REPEAT_TEXT.pause, () => run(setRepeatPaused(engine, id, false)))
-        return
-      }
-      const removed = deleteRepeat(engine, id)
-      run(removed)
-      undo.show(REPEAT_TEXT.delete, () => run(removed.then((text) => restoreRepeat(engine, id, text))))
-    }, motionOK() ? SHEET_CLOSE_MS : 0)
-  }
-
   // ---- 趣味の時間を足す: シートが先に閉じ、一覧の行で数字が数え上がり棒が伸びる ----
   // 足すのは見ている日(過ぎた日は付け忘れの分)。先の日を見ているときは今日
   const hobbyDate = selected <= today ? selected : today
@@ -361,6 +339,11 @@ export default function TodayScreen({ picked, onPick, onAll, addSeq = 0 }: Props
           reorderOf={(h) => reorderOf('hobbies', h.tier ?? 'main', h.key)}
         />}
       {view.other.length > 0 && sectionOfRows('other', view.other)}
+      {view.pausedCount > 0 && (
+        <button className="paused-count" onClick={onPaused}>
+          休止中 {view.pausedCount}件
+        </button>
+      )}
     </>
   )
 
@@ -463,7 +446,7 @@ export default function TodayScreen({ picked, onPick, onAll, addSeq = 0 }: Props
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine)) })} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
     </div>

@@ -13,6 +13,15 @@ function read(key: string, closedByDefault: boolean) {
   }
 }
 
+/** 次にその見出しを出すとき、開いた形にする(ほかの画面から、そこを見せに行くとき) */
+export function setFoldOpen(key: string) {
+  try {
+    localStorage.setItem(key, '0')
+  } catch {
+    // 残せなければ、閉じたままの見出しへ移る
+  }
+}
+
 /** onOpened: 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ */
 export function useFold(key: string, closedByDefault = false, onOpened?: () => void) {
   const [closed, setClosed] = useState(() => read(key, closedByDefault))

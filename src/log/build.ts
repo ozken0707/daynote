@@ -2,6 +2,7 @@
 // 表示はしない。ドライブから読むのは sync/engine.ts。
 import { monthWeeks, shiftMonth, type Month } from '../calendar/build'
 import { addDays, monthOf, weekdayOf, weekStart } from '../model/dates'
+import { pauseOn } from '../model/pause'
 import type { DateStr, Repeat } from '../model/types'
 import { hours, md } from '../today/sections'
 
@@ -10,18 +11,22 @@ export type DoneDays = ReadonlyMap<DateStr, number>
 
 // ---- 月の表 ----
 
-/** done: やった / missed: チェックが無い / none: 何も出さない / today: 今日でまだ / future: 先の日 */
-export type DayState = 'done' | 'missed' | 'none' | 'today' | 'future'
-export type LogDay = { date: DateStr; day: number; state: DayState; isToday: boolean; min: number }
+/** done: やった / missed: チェックが無い / none: 何も出さない / today: 今日でまだ / future: 先の日 / rest: 休んだ日 */
+export type DayState = 'done' | 'missed' | 'none' | 'today' | 'future' | 'rest'
+export type LogDay = { date: DateStr; day: number; state: DayState; isToday: boolean; min: number; line?: RestLine }
+/** 休んだ日の線。隣の日も休みなら、その側のマスの端まで引く(週や月をまたいでも) */
+export type RestLine = { left: boolean; right: boolean }
 
 export type MonthInput = {
-  repeat: Pick<Repeat, 'section' | 'days'>
+  repeat: Pick<Repeat, 'section' | 'days' | 'pauses'>
   month: Month
   today: DateStr
   /** この月にやった日。まだ分からなければ null(日付だけを出す) */
   done: DoneDays | null
   /** 前の月に1回でもやっている。まだ読めていなければ false */
   doneBefore: boolean
+  /** この月の外の日にやったか(月をまたぐ線の端を決める。手元で分かる分だけ) */
+  doneOutside?: (date: DateStr) => boolean
 }
 
 /** チェックが無い日に枠を出す見出しか。hobbies と other はやった日だけ */
@@ -39,22 +44,29 @@ export function monthLog(input: MonthInput): (LogDay | null)[][] {
   const { repeat, month, today, done } = input
   const from = framesFrom(input)
   const expected = (d: DateStr) => repeat.section === 'everyday' || (repeat.section === 'weekly' && !!repeat.days?.includes(weekdayOf(d)))
+  /** 休んでいて、やってもいない日(先の日は入れない)。まだ読めていない月には出さない */
+  const rests = (d: DateStr) =>
+    !!done && d <= today && !!pauseOn(repeat, d) && !(monthOf(d) === month ? done.has(d) : input.doneOutside?.(d))
+  const lineOf = (d: DateStr): RestLine => ({ left: rests(addDays(d, -1)), right: rests(addDays(d, 1)) })
   const stateOf = (d: DateStr): DayState => {
     if (done?.has(d)) return 'done'
     if (d > today) return 'future'
+    if (rests(d)) return 'rest'
     if (d === today) return 'today'
     return from !== undefined && d >= from && expected(d) ? 'missed' : 'none'
   }
   return monthWeeks(month).map((week) =>
-    week.map((date) =>
-      monthOf(date) === month ? { date, day: Number(date.slice(8)), state: stateOf(date), isToday: date === today, min: done?.get(date) ?? 0 } : null,
-    ),
+    week.map((date) => {
+      if (monthOf(date) !== month) return null
+      const cell: LogDay = { date, day: Number(date.slice(8)), state: stateOf(date), isToday: date === today, min: done?.get(date) ?? 0 }
+      return cell.state === 'rest' ? { ...cell, line: lineOf(date) } : cell
+    }),
   )
 }
 
 /** 読み上げ: 12/24 チェック無し */
 export function dayLabel(c: LogDay, hobby: boolean): string {
-  const state = c.state === 'done' ? (hobby ? `${hours(c.min)}h` : 'やった') : c.state === 'missed' ? 'チェック無し' : ''
+  const state = c.state === 'done' ? (hobby ? `${hours(c.min)}h` : 'やった') : c.state === 'missed' ? 'チェック無し' : c.state === 'rest' ? '休止' : ''
   return [md(c.date), c.isToday ? '今日' : '', state].filter(Boolean).join(' ')
 }
 
@@ -74,8 +86,8 @@ export function unreadableText(month: Month, offline: boolean): string {
 // ---- 週ごとの合計 ----
 
 export const LOG_WEEKS = 8
-/** start: その週の月曜。min: 月曜から日曜の合計(分)。まだ読めていない日が入る週は null */
-export type LogWeek = { start: DateStr; min: number | null }
+/** start: その週の月曜。min: 月曜から日曜の合計(分)。まだ読めていない日が入る週は null。rest: 7日とも休みで、時間も0 */
+export type LogWeek = { start: DateStr; min: number | null; rest?: boolean }
 
 /** 今週までの8週の月曜。左が古い */
 const weekStarts = (today: DateStr) => Array.from({ length: LOG_WEEKS }, (_, i) => addDays(weekStart(today), 7 * (i - LOG_WEEKS + 1)))
@@ -87,8 +99,8 @@ export function weekMonths(today: DateStr): Month[] {
   return out
 }
 
-/** monthDays: その月にやった日。まだ読めていなければ null */
-export function weekTotals(today: DateStr, monthDays: (month: Month) => DoneDays | null): LogWeek[] {
+/** monthDays: その月にやった日。まだ読めていなければ null。repeat は休んだ週を見るため */
+export function weekTotals(today: DateStr, monthDays: (month: Month) => DoneDays | null, repeat: Pick<Repeat, 'pauses'> = {}): LogWeek[] {
   const months = new Map(weekMonths(today).map((m) => [m, monthDays(m)]))
   return weekStarts(today).map((start) => {
     let min = 0
@@ -99,7 +111,8 @@ export function weekTotals(today: DateStr, monthDays: (month: Month) => DoneDays
       if (!days) return { start, min: null }
       min += days.get(d) ?? 0
     }
-    return { start, min }
+    const rest = !min && Array.from({ length: 7 }, (_, i) => addDays(start, i)).every((d) => pauseOn(repeat, d))
+    return rest ? { start, min, rest } : { start, min }
   })
 }
 
@@ -119,4 +132,4 @@ export function barsOf(weeks: LogWeek[], target: number) {
 }
 
 /** 読み上げ: 11/2 の週 1.5h */
-export const weekLabel = (w: LogWeek) => `${md(w.start)} の週 ${w.min === null ? '読めていません' : `${hours(w.min)}h`}`
+export const weekLabel = (w: LogWeek) => `${md(w.start)} の週 ${w.min === null ? '読めていません' : w.rest ? '休止' : `${hours(w.min)}h`}`

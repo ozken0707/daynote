@@ -6,6 +6,9 @@
 // テーマは同じエリアの中だけ。エリアの順もテーマの順も themes.yaml に書く。
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { isCommitEnter } from '../add/form'
+import { useNow } from '../list/useNow'
+import { logicalDate } from '../model/dates'
+import { pauseOn } from '../model/pause'
 import type { Area } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { activeRepeatsOfTheme, deleteTheme, openTasksOfTheme, renameTheme, restoreTheme, saveAreaOrder, saveThemeOrder, themesOf } from '../sync/ops'
@@ -34,6 +37,7 @@ const areaKey = (area: Area) => `area:${area}`
 
 export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }: Props) {
   const themes = themesOf(engine)
+  const today = logicalDate(useNow())
   const [editing, setEditing] = useState<string | null>(null)
   const [opened, setOpened] = useState<string | null>(null)
   const listRef = useRef<HTMLDivElement>(null)
@@ -175,14 +179,14 @@ export function ThemesPane({ engine, onBack, onClose, onOpenTask, onOpenRepeat }
                   {editing === key && <FieldError text={renameError} />}
                   <Fold open={isOpen}>
                     <div className="tm-left">
-                      <p className="tm-left-note">{cannotDeleteText(tasks.length, repeats.length)}</p>
+                      <p className="tm-left-note">{cannotDeleteText(tasks.length, repeats.length, repeats.filter((r) => pauseOn(r, today)).length)}</p>
                       {tasks.map((t) => (
                         <button key={t.id} className="tm-task" data-task={t.id} onClick={() => onOpenTask(t.id)}>
                           {t.title}
                         </button>
                       ))}
                       {repeats.map((r) => (
-                        <button key={r.id} className="tm-task" onClick={() => onOpenRepeat(r.id)}>
+                        <button key={r.id} className="tm-task" data-repeat={r.id} onClick={() => onOpenRepeat(r.id)}>
                           {r.title}
                         </button>
                       ))}

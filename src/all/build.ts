@@ -1,9 +1,10 @@
 // すべての画面で、何をどこに出すか(仕様書「すべて画面」)。決まりはこのファイルだけにまとめる。
 import { dueColor, logicalDate, parseDateTime } from '../model/dates'
+import { pauseOn } from '../model/pause'
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
-import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, nextDay, progressMark, subLine, urgentAt, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
+import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Pause, type Priority, type Repeat, type Section, type Task } from '../model/types'
+import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, md, nextDay, progressMark, subLine, urgentAt, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -24,8 +25,9 @@ export type RepeatLine = {
   id: string
   title: string
   sub?: string
-  paused: boolean
-  /** 長押しで並べ替えられる範囲(hobbies は区分ごと)。動かせる相手がいなければ無し */
+  /** 今日休んでいれば、右の下の段(since 12/15 か、再開の日があれば resume 2/8) */
+  paused?: string
+  /** 長押しで並べ替えられる範囲(hobbies は区分ごと)。休止中と、動かせる相手がいないものは無し */
   range?: string
 }
 /** repeats の中の小見出し(everyday / weekly / hobbies / other)ごとのまとまり */
@@ -141,7 +143,7 @@ export function buildAll(input: AllInput): AllView {
     return { name, groups, summary }
   }).filter((p) => p.groups.length)
 
-  return { periods, repeats: repeatGroups(input.repeats, input.repeatOrder) }
+  return { periods, repeats: repeatGroups(input.repeats, input.repeatOrder, logicalDate(input.now)) }
 }
 
 /**
@@ -156,22 +158,25 @@ export function repeatSub(r: Repeat): string | undefined {
   return parts.length ? parts.join(' · ') : undefined
 }
 
-/** 小見出しの順(everyday → weekly → hobbies → other)、その中は repeat-order.yaml の順(今日画面と同じ)。休止中も同じ位置に出す */
-export function repeatGroups(repeats: Repeat[], order?: RepeatOrder): RepeatGroup[] {
+const pausedSince = (p: Pause | undefined) => p && (p.to ? `resume ${md(p.to)}` : `since ${md(p.from)}`)
+
+/** 小見出しの順(everyday → weekly → hobbies → other)、その中は repeat-order.yaml の順(今日画面と同じ)。休止中は小見出しの一番下(hobbies は区分をまたぐ) */
+export function repeatGroups(repeats: Repeat[], order: RepeatOrder | undefined, today: DateStr): RepeatGroup[] {
   const byOrder = compareRepeats(order)
+  const rests = (r: Repeat) => !!pauseOn(r, today)
   return SECTIONS.map((name) => {
-    const list = repeats.filter((r) => r.section === name).sort(byOrder)
+    const list = repeats.filter((r) => r.section === name).sort((a, b) => Number(rests(a)) - Number(rests(b)) || byOrder(a, b))
     // 今日画面と同じ並び。hobbies は区分(main・sub・training)をまたがない
     const rangeOf = (r: Repeat) => (name === 'hobbies' ? (r.tier ?? 'main') : name)
     const count = new Map<string, number>()
-    for (const r of list) count.set(rangeOf(r), (count.get(rangeOf(r)) ?? 0) + 1)
+    for (const r of list) if (!rests(r)) count.set(rangeOf(r), (count.get(rangeOf(r)) ?? 0) + 1)
     const lines = list.map((r) => ({
       key: `repeat:${r.id}`,
       id: r.id,
       title: r.title,
       sub: repeatSub(r),
-      paused: r.section === 'hobbies' && !!r.paused,
-      range: count.get(rangeOf(r))! > 1 ? rangeOf(r) : undefined,
+      paused: pausedSince(pauseOn(r, today)),
+      range: !rests(r) && count.get(rangeOf(r))! > 1 ? rangeOf(r) : undefined,
     }))
     return { name, lines }
   }).filter((g) => g.lines.length)
@@ -198,4 +203,6 @@ export function rowsOfGroup(g: AllGroup): TaskRow[] {
 /** たためる時期。初めて開いた端末では soon と repeats は開き、someday は閉じている */
 export const FOLDABLE = ['soon', 'someday', 'repeats'] as const
 export type Foldable = (typeof FOLDABLE)[number]
+/** 閉じたかを端末に覚える名前 */
+export const foldKey = (name: Foldable) => `daynote.fold.${name}`
 export const FOLD_DEFAULT_CLOSED: Record<Foldable, boolean> = { soon: false, someday: true, repeats: false }

@@ -18,7 +18,6 @@ import {
   restoreRepeat,
   saveRepeat,
   saveTask,
-  setRepeatPaused,
   setTaskStatus,
   tasksOf,
 } from '../sync/ops'
@@ -312,13 +311,13 @@ describe('繰り返しの詳細の中身', () => {
     expect([hoursText(90), hoursText(100), hoursText(undefined)]).toEqual(['1.5', '1.67', ''])
   })
 
-  it('見出しを変えたら、合わない項目は書かない。hobbies をやめたら paused も消える', () => {
-    const paused = { ...hobby, paused: true }
+  it('見出しを変えたら、合わない項目は書かない。休止した期間は残る', () => {
+    const paused = { ...hobby, pauses: [{ from: '2026-12-10' }] }
     let f = pickSection(formFromRepeat(paused), 'weekly')
     f = { ...f, days: toggleDay(toggleDay(f.days, 'sun'), 'tue') }
     const r = applyRepeatForm(paused, f)
-    expect(r).toMatchObject({ section: 'weekly', days: ['tue', 'sun'] })
-    for (const k of ['target_min', 'goal', 'tier', 'paused']) expect(k in r).toBe(false)
+    expect(r).toMatchObject({ section: 'weekly', days: ['tue', 'sun'], pauses: [{ from: '2026-12-10' }] })
+    for (const k of ['target_min', 'goal', 'tier']) expect(k in r).toBe(false)
   })
 
   it('決まりを満たさないまま閉じたら(曜日なし・目標なし)、見出しまわりは前のまま。ほかの項目は残す', () => {
@@ -354,7 +353,7 @@ describe('繰り返しの詳細の中身', () => {
   })
 
   it('名前を空にしたら前の名前に戻す。休止中の区分は残る', () => {
-    const paused = { ...hobby, paused: true }
+    const paused = { ...hobby, pauses: [{ from: '2026-12-10' }] }
     expect(applyRepeatForm(paused, { ...formFromRepeat(paused), title: ' ' })).toEqual(paused)
   })
 })
@@ -368,20 +367,6 @@ describe('繰り返しを保存・休止・消す', () => {
     expect(e.getDoc('repeat:r1')!.dirty).toBe(false)
     expect(await saveRepeat(e, applyRepeatForm(r, { ...formFromRepeat(r), targetHours: '4' }), LATER)).toBe(true)
     expect(parseRepeat(e.getDoc('repeat:r1')!.text!)).toMatchObject({ target_min: 240, created: '2026-12-17T12:00:00+09:00', updated: '2026-12-17T13:00:00+09:00' })
-  })
-
-  it('pause は hobbies だけ。休止しても区分は消えず、やめると前の区分のまま', async () => {
-    const { e } = await setup()
-    await addRepeat(e, { title: 'ギター', section: 'hobbies', target_min: 180, tier: 'sub' }, NOW, 'r1')
-    await addRepeat(e, { title: '英語', section: 'everyday' }, NOW, 'r2')
-    await setRepeatPaused(e, 'r1', true, LATER)
-    await setRepeatPaused(e, 'r2', true, LATER)
-    const get = (id: string) => repeatsOf(e).find((r) => r.id === id)!
-    expect(get('r1')).toMatchObject({ paused: true, tier: 'sub' })
-    expect('paused' in get('r2')).toBe(false)
-    await setRepeatPaused(e, 'r1', false, LATER)
-    expect(get('r1').tier).toBe('sub')
-    expect('paused' in get('r1')).toBe(false)
   })
 
   it('delete: repeats/ のファイルはゴミ箱へ、done/ の記録は残す。元に戻すとまた出る', async () => {

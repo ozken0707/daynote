@@ -19,9 +19,13 @@ export const RENAME_ERROR: Partial<Record<ThemeNameResult, string>> = {
 
 export const THEME_DELETED = 'テーマを消しました'
 
-/** 未完了のタスク・止めていない繰り返しが残っているテーマの × を押したときの説明(Figma のテーマ一覧) */
-export function cannotDeleteText(tasks: number, repeats = 0) {
+/**
+ * 未完了のタスク・止めていない繰り返しが残っているテーマの印を押したときの説明(Figma のテーマ一覧)。
+ * waiting: repeats のうち、休んでいて再開の日が決まっているもの。それだけが残っているときは、日を外せば消せると伝える
+ */
+export function cannotDeleteText(tasks: number, repeats = 0, waiting = 0) {
   if (!repeats) return `未完了が${tasks}件あるので消せません。完了か、やめたか、別のテーマに移すと消せます。`
+  if (!tasks && waiting === repeats) return `再開の日が決まっている繰り返しが${repeats}件あるので消せません。再開の日を外すか、別のテーマに移すと消せます。`
   const what = tasks ? `未完了が${tasks}件、止めていない繰り返しが${repeats}件` : `止めていない繰り返しが${repeats}件`
   const how = tasks ? '完了か、やめたか、止めるか、別のテーマに移すと' : '止めるか、別のテーマに移すと'
   return `${what}あるので消せません。${how}消せます。`

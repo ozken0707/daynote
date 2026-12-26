@@ -19,7 +19,8 @@ import {
   serializeTask,
   serializeThemes,
 } from '../model/files'
-import type { Area, DateStr, FocusLine, Memo, Repeat, RepeatDone, Section, Status, Task, Themes } from '../model/types'
+import { endPause, movePauseEnd, pauseOn, startPause } from '../model/pause'
+import type { Area, DateStr, FocusLine, Memo, Pause, Repeat, RepeatDone, Section, Status, Task, Themes } from '../model/types'
 import { WEEKDAYS } from '../model/types'
 import { kindAllowed, withoutStrayKind } from '../model/kind'
 import type { Change, SyncEngine } from './engine'
@@ -217,18 +218,22 @@ export function openTasksOfTheme(engine: SyncEngine, area: Area, name: string): 
 
 /**
  * そのテーマの止めていない繰り返し(hobbies も含む)。残っていると消せない(消した名前のまま新しいタスクが作られ続けるため)。
- * 止めた(pause)ものは数えない
+ * 決めずに休んでいるものは数えない。再開の日があるものは、その日にまた出るので数える
  */
-export function activeRepeatsOfTheme(engine: SyncEngine, area: Area, name: string): Repeat[] {
-  return repeatsOf(engine).filter((r) => !r.paused && r.area === area && r.theme === name)
+export function activeRepeatsOfTheme(engine: SyncEngine, area: Area, name: string, now = new Date()): Repeat[] {
+  const today = logicalDate(now)
+  return repeatsOf(engine).filter((r) => {
+    const pause = pauseOn(r, today)
+    return !(pause && !pause.to) && r.area === area && r.theme === name
+  })
 }
 
 /**
  * テーマを消す。未完了のタスクか止めていない繰り返しが残っていたら消さずに null。消したら元に戻すための並びの位置を返す。
  * 終わったタスクと止めた繰り返しのテーマ名は文字のまま残す
  */
-export async function deleteTheme(engine: SyncEngine, area: Area, name: string): Promise<number | null> {
-  if (openTasksOfTheme(engine, area, name).length || activeRepeatsOfTheme(engine, area, name).length) return null
+export async function deleteTheme(engine: SyncEngine, area: Area, name: string, now = new Date()): Promise<number | null> {
+  if (openTasksOfTheme(engine, area, name).length || activeRepeatsOfTheme(engine, area, name, now).length) return null
   const themes = themesOf(engine)
   const i = themes[area].indexOf(name)
   if (i < 0) return null
@@ -505,9 +510,9 @@ function getRepeat(engine: SyncEngine, id: string): Repeat {
   return parseRepeat(d.text)
 }
 
-const REPEAT_EDITABLE = ['title', 'section', 'days', 'target_min', 'goal', 'tier', 'paused', 'area', 'theme', 'body'] as const
+const REPEAT_EDITABLE = ['title', 'section', 'days', 'target_min', 'goal', 'tier', 'area', 'theme', 'body'] as const
 
-/** 詳細シートで直した繰り返しを残す。何も変えていなければ書かない(updated も変えない)。書いたら true */
+/** 詳細シートで直した繰り返しを残す。休止(pauses)はここでは変えず、ファイルの今の値を残す。何も変えていなければ書かない(updated も変えない)。書いたら true */
 export async function saveRepeat(engine: SyncEngine, next: Repeat, now = new Date()): Promise<boolean> {
   const before = getRepeat(engine, next.id)
   const same = (k: (typeof REPEAT_EDITABLE)[number]) => JSON.stringify(before[k] ?? null) === JSON.stringify(next[k] ?? null)
@@ -521,14 +526,37 @@ export async function saveRepeat(engine: SyncEngine, next: Repeat, now = new Dat
   return true
 }
 
-/** 休止する・やめる(hobbies だけ)。区分(tier)は消さない */
-export async function setRepeatPaused(engine: SyncEngine, id: string, paused: boolean, now = new Date()) {
+/** 休止の書き込みを元に戻す: pauses だけを押す前に戻す(同時に保存したほかの直しはそのまま) */
+export type UndoPause = (now?: Date) => Promise<void>
+
+/** pauses だけを書き換える。変わらなければ書かずに null */
+async function writePauses(engine: SyncEngine, id: string, change: (r: Repeat) => Pause[] | undefined, now: Date): Promise<UndoPause | null> {
+  const write = async (r: Repeat, pauses: Pause[] | undefined, at: Date) => {
+    const next: Repeat = { ...r, pauses, updated: formatDateTime(at) }
+    if (!pauses) delete next.pauses
+    await engine.edit([repeatChange(next)])
+  }
   const r = getRepeat(engine, id)
-  if (r.section !== 'hobbies' || !!r.paused === paused) return
-  const next: Repeat = { ...r, updated: formatDateTime(now) }
-  if (paused) next.paused = true
-  else delete next.paused
-  await engine.edit([repeatChange(next)])
+  const before = r.pauses
+  const after = change(r)
+  if (JSON.stringify(before ?? null) === JSON.stringify(after ?? null)) return null
+  await write(r, after, now)
+  return (at = new Date()) => write(getRepeat(engine, id), before, at)
+}
+
+/** 今日から休む(4種類とも)。to は再開の日で、無ければ決めずに休む。もう休んでいれば何もしない */
+export function pauseRepeat(engine: SyncEngine, id: string, to?: DateStr, now = new Date()) {
+  return writePauses(engine, id, (r) => startPause(r, logicalDate(now), to), now)
+}
+
+/** 休んでいる間に、再開の日を変える(undefined で外す)。休んでいなければ何もしない */
+export function setResumeDay(engine: SyncEngine, id: string, to?: DateStr, now = new Date()) {
+  return writePauses(engine, id, (r) => movePauseEnd(r, logicalDate(now), to), now)
+}
+
+/** 今日からまた出す。to に今日を入れ、休み始めた日ならその期間ごと消す */
+export function resumeRepeat(engine: SyncEngine, id: string, now = new Date()) {
+  return writePauses(engine, id, (r) => endPause(r, logicalDate(now)), now)
 }
 
 /**

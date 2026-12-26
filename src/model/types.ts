@@ -54,6 +54,9 @@ export type Task = {
 }
 
 /** repeats/ の id.md */
+/** 休止した1つの期間。from は休み始めた日、to は再開の日(その日からまた出る)。to が無ければ決めずに休んでいる */
+export type Pause = { from: DateStr; to?: DateStr }
+
 export type Repeat = {
   id: string
   title: string
@@ -64,7 +67,8 @@ export type Repeat = {
   target_min?: number
   goal?: string
   tier?: Tier
-  paused?: boolean
+  /** 休止した期間(from の順)。休止中かどうかは model/pause.ts の pauseOn で決める */
+  pauses?: Pause[]
   area?: Area
   theme?: string
   created: DateTimeStr

@@ -14,11 +14,14 @@ import {
   type FocusLine,
   type LogEntry,
   type Memo,
+  type Pause,
   type Repeat,
   type RepeatDone,
   type Task,
   type Themes,
 } from './types'
+import { logicalDate, parseDateTime } from './dates'
+import { pauseOn, tidyPauses } from './pause'
 import { sortDates } from './progress'
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -183,6 +186,22 @@ export function serializeTask(t: Task): string {
 
 // ---- 繰り返し ----
 
+/**
+ * 休止した期間。前の paused: true(期間なし)は、updated の日から決めずに休んでいるとして読む。
+ * 読んだだけでは書き直さず、次に書くときに pauses になる。paused: false は無いのと同じ
+ */
+function readPauses(r: Reader, updated: string): Pause[] | undefined {
+  const pauses = r.optList('pauses')?.map((e, i): Pause => {
+    const pr = new Reader((e ?? {}) as Fields, `繰り返し の pauses ${i + 1}件目`)
+    return { from: pr.date('from'), to: pr.optDate('to') }
+  })
+  if (r.optBool('paused')) {
+    const from = logicalDate(parseDateTime(updated))
+    if (!pauseOn({ pauses }, from)) return tidyPauses([...(pauses ?? []), { from }])
+  }
+  return tidyPauses(pauses)
+}
+
 export function parseRepeat(text: string): Repeat {
   const { fields, body } = splitFrontmatter(text)
   const r = new Reader(fields, '繰り返し')
@@ -190,6 +209,7 @@ export function parseRepeat(text: string): Repeat {
   if (days && !days.every((d) => WEEKDAYS.includes(d as never))) {
     throw new ParseError(`繰り返し の days: mon〜sun ではない値があります(${days.join(', ')})`)
   }
+  const updated = r.dateTime('updated')
   const rep: Repeat = {
     id: r.text('id'),
     title: r.text('title'),
@@ -198,11 +218,11 @@ export function parseRepeat(text: string): Repeat {
     target_min: r.optNumber('target_min'),
     goal: r.optText('goal'),
     tier: r.optOneOf('tier', TIERS),
-    paused: r.optBool('paused'),
+    pauses: readPauses(r, updated),
     area: r.optOneOf('area', AREAS),
     theme: r.optText('theme'),
     created: r.dateTime('created'),
-    updated: r.dateTime('updated'),
+    updated,
     body,
   }
   const extra = r.extra()
@@ -220,7 +240,7 @@ export function serializeRepeat(t: Repeat): string {
         target_min: t.target_min,
         goal: t.goal,
         tier: t.tier,
-        paused: t.paused,
+        pauses: tidyPauses(t.pauses),
         area: t.area,
         theme: t.theme,
         created: t.created,

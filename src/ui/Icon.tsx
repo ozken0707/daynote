@@ -19,6 +19,7 @@ import cornerDownRight from '../assets/icons/corner-down-right.svg'
 import slidersHorizontal from '../assets/icons/sliders-horizontal.svg'
 import square from '../assets/icons/square.svg'
 import pause from '../assets/icons/pause.svg'
+import play from '../assets/icons/play.svg'
 import trash from '../assets/icons/trash.svg'
 import chevronRightSmall from '../assets/icons/chevron-right-small.svg'
 import check from '../assets/icons/check.svg'
@@ -74,6 +75,8 @@ const ICONS = {
   history: { src: history, size: 18 },
   'chevron-right-small': { src: chevronRightSmall, size: 14 },
   pause: { src: pause, size: 15 },
+  'pause-small': { src: pause, size: 12 },
+  play: { src: play, size: 15 },
   trash: { src: trash, size: 15 },
   ban: { src: ban, size: 15 },
   // focus 編集シート・趣味の時間(取り消し)

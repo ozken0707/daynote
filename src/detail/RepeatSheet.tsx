@@ -1,26 +1,31 @@
 // 繰り返しの詳細・編集シート(Figma「詳細・編集シート 決定版」 詳細シート/繰り返し)。
-// 追加シートの repeat と同じ項目。task / repeat の切り替えと ↑ は無い。一番下に pause / delete(pause は hobbies だけ)。
+// 追加シートの repeat と同じ項目。task / repeat の切り替えと ↑ は無い。一番下に delete と pause。
+// pause は小さいシート(PauseSheet)で再開の日を聞く。休止中は resume と、再開の日を変えるカレンダーの印に変わる。
 // save で保存して閉じる(題名・繰り返しの決まりが足りなければ閉じずに、その欄の下に理由)。× は変更を捨てる(変更があれば聞く)。
-// 下の pause は、保存を待たず押した時点で効く。左端の delete は窓で確かめてから消す。
+// 下の pause・resume は、保存を待たず押した時点で効く(直しかけの内容も一緒に残す)。左端の delete は窓で確かめてから消す。
 // 右上の × の左の印を押すと、記録(月の表)の半分のシートが上に重なる。直しかけの内容はそのまま残る。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { AreaThemeLine, MemoLine, RepeatFields } from '../add/fields'
 import { isCommitEnter, type TaskForm } from '../add/form'
 import { LogSheet } from '../log/LogSheet'
-import type { Repeat } from '../model/types'
+import { useNow } from '../list/useNow'
+import { logicalDate } from '../model/dates'
+import { pauseOn } from '../model/pause'
+import type { Pause, Repeat } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { repeatDonesOf, repeatsOf, saveRepeat } from '../sync/ops'
-import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { applyRepeatForm, formFromRepeat, hasErrors, repeatErrors, sameForm } from './form'
+import { PauseSheet, type PauseAsk } from './PauseSheet'
+import { pausedLine } from './pauseText'
+import type { RepeatAction } from './repeatAction'
+import { md } from '../add/text'
 import { useDiscardGuard } from '../ui/discardGuard'
 import { repeatDeleteText } from '../ui/deleteText'
 import { DeleteConfirm, DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './detail.css'
-
-export type RepeatAction = 'pause' | 'resume' | 'delete'
 
 type Props = {
   /** 開いている繰り返し。null なら閉じている */
@@ -28,8 +33,8 @@ type Props = {
   engine: SyncEngine
   onClose: () => void
   /**
-   * pause / delete を押したとき。シートは閉じ、書き込みと動きは一覧の側でする。
-   * pause は直した中身を一緒に残してから呼ぶ(必須の欄が欠けていれば理由を出して効かせない)。delete は直した中身を捨てる
+   * pause・resume・再開の日・delete を決めたとき。シートは閉じ、書き込みと動きは一覧の側でする(repeatAction.ts)。
+   * delete のほかは直した中身を一緒に残してから呼ぶ(必須の欄が欠けていれば理由を出して効かせない)。delete は直した中身を捨てる
    */
   onAction: (id: string, action: RepeatAction) => void
 }
@@ -45,6 +50,21 @@ export function RepeatSheet({ repeatId, engine, onClose, onAction }: Props) {
   // 記録を開いている繰り返し。詳細シートが閉じる・別の繰り返しになる・その繰り返しが消えたら、一緒に閉じる
   const [logId, setLogId] = useState<string | null>(null)
   if (logId && (logId !== repeatId || !repeat)) setLogId(null)
+
+  // 再開の日を聞く小さいシート。記録と同じく、詳細シートが閉じる・別の端末で休止が変わって合わなくなったら閉じる
+  const today = logicalDate(useNow())
+  const pause = repeat && pauseOn(repeat, today)
+  const [asking, setAsking] = useState<Pick<PauseAsk, 'kind' | 'title'> | null>(null)
+  if (asking && (!repeatId || !repeat || !!pause !== (asking.kind === 'resume day'))) setAsking(null)
+
+  const act = (a: RepeatAction) => {
+    if (!repeat) return
+    const id = repeat.id
+    setAsking(null)
+    onClose()
+    if (a.type === 'delete') onAction(id, a)
+    else save.current().then(() => onAction(id, a))
+  }
 
   // × ・Esc は変更を捨てて閉じる(変更があれば聞く)
   const close = () => guard.current(onClose)
@@ -62,17 +82,20 @@ export function RepeatSheet({ repeatId, engine, onClose, onAction }: Props) {
             onClose={close}
             onSaved={onClose}
             onLog={() => setLogId(repeatId)}
-            onAction={(a) => {
-              const id = repeat.id
-              onClose()
-              if (a === 'delete') onAction(id, a)
-              else save.current().then(() => onAction(id, a))
-            }}
+            pause={pause}
+            onAsk={setAsking}
+            onAction={act}
           />
         )}
       </Sheet>
       {/* 詳細シートのすべる動き(transform)に引きずられないよう、中ではなくすぐ後ろに置く */}
       <LogSheet repeat={logId && logId === repeatId && repeat ? repeat : null} engine={engine} onClose={() => setLogId(null)} />
+      <PauseSheet
+        ask={asking && { ...asking, to: pause?.to }}
+        today={today}
+        onClose={() => setAsking(null)}
+        onDecide={(to) => asking && act({ type: asking.kind, to })}
+      />
     </>
   )
 }
@@ -85,10 +108,14 @@ type DetailProps = {
   onClose: () => void
   onSaved: () => void
   onLog: () => void
+  /** 今日の休止(休んでいなければ無し) */
+  pause: Pause | undefined
+  /** 小さいシートを開く。題名は直しかけのもの(pause で一緒に残るので) */
+  onAsk: (ask: Pick<PauseAsk, 'kind' | 'title'>) => void
   onAction: (a: RepeatAction) => void
 }
 
-function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onLog, onAction }: DetailProps) {
+function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onLog, pause, onAsk, onAction }: DetailProps) {
   const [initial] = useState<TaskForm>(() => formFromRepeat(repeat))
   const [form, setForm] = useState<TaskForm>(initial)
   const [tried, setTried] = useState(false)
@@ -117,14 +144,8 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onL
     onSaved()
   }
   const shownErrors = tried ? errors : {}
-  // pause も、必須の欄が欠けていたら save と同じく理由を出して効かせない。delete は直した中身を捨てて消す
-  const act = (a: RepeatAction) => {
-    if (a !== 'delete' && hasErrors(errors)) return setTried(true)
-    onAction(a)
-  }
-
-  // pause は保存した見出しが hobbies のときだけ(見出しを変えて閉じる前は出さない)
-  const hobbies = repeat.section === 'hobbies' && form.section === 'hobbies'
+  // pause・resume・再開の日も、必須の欄が欠けていたら save と同じく理由を出して効かせない(小さいシートも開かない)
+  const ifValid = (go: () => void) => (hasErrors(errors) ? setTried(true) : go())
 
   return (
     <div className="add detail">
@@ -144,7 +165,7 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onL
         onCancel={() => setDeleting(false)}
         onOk={() => {
           setDeleting(false)
-          act('delete')
+          onAction({ type: 'delete' })
         }}
       />
 
@@ -161,6 +182,12 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onL
         />
       </div>
       <FieldError text={shownErrors.title} />
+      {pause && (
+        <p className="detail-paused">
+          <Icon name="pause" color="sub" />
+          {pausedLine(pause)}
+        </p>
+      )}
 
       <div className="add-rows">
         <RepeatFields form={form} setForm={setForm} errors={shownErrors} />
@@ -169,20 +196,21 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onL
       </div>
 
       <SheetFoot onSave={onSave} onDelete={() => setDeleting(true)}>
-        {hobbies && (
-          <button
-            className={`detail-state${repeat.paused ? ' on' : ''}`}
-            aria-pressed={!!repeat.paused}
-            onClick={() => act(repeat.paused ? 'resume' : 'pause')}
-          >
-            <ChipFace
-              face={(onFill) => (
-                <>
-                  <Icon name="pause" color={onFill ? 'onink' : 'sub'} />
-                  <span>pause</span>
-                </>
-              )}
-            />
+        {pause ? (
+          <div className="detail-resume">
+            <button className="detail-state" onClick={() => ifValid(() => onAction({ type: 'resume' }))}>
+              <Icon name="play" color="sub" />
+              <span>resume</span>
+            </button>
+            <button className="detail-state" aria-label="resume day" data-tip="resume day" onClick={() => ifValid(() => onAsk({ kind: 'resume day', title: form.title }))}>
+              <Icon name="calendar" color="sub" />
+              {pause.to && <span className="detail-resume-day">{md(pause.to)}</span>}
+            </button>
+          </div>
+        ) : (
+          <button className="detail-state" onClick={() => ifValid(() => onAsk({ kind: 'pause', title: form.title }))}>
+            <Icon name="pause" color="sub" />
+            <span>pause</span>
           </button>
         )}
       </SheetFoot>

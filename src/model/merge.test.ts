@@ -38,9 +38,12 @@ describe('タスク: updated が後のほうを残す', () => {
     expect(() => mergeTask(task, { ...task, id: 'x' })).toThrow()
   })
   it('繰り返しの定義も updated が後のほう', () => {
-    const r: Repeat = { id: 'r', title: 'ギター', section: 'hobbies', target_min: 60, tier: 'main', paused: false, created: task.created, updated: task.updated, body: '' }
-    const later = { ...r, paused: true, updated: '2026-12-17T11:00:00+09:00' }
+    const r: Repeat = { id: 'r', title: 'ギター', section: 'hobbies', target_min: 60, tier: 'main', created: task.created, updated: task.updated, body: '' }
+    const later = { ...r, pauses: [{ from: '2026-12-17' }], updated: '2026-12-17T11:00:00+09:00' }
     expect(mergeRepeat(r, later)).toBe(later)
+    // 休止の期間も後から直したほうだけが残り、足し合わせない
+    const early = { ...r, pauses: [{ from: '2026-12-01', to: '2026-12-05' }] }
+    expect(mergeRepeat(early, later).pauses).toEqual([{ from: '2026-12-17' }])
   })
 })
 

@@ -169,6 +169,31 @@
   color: var(--ink);
 }
 
+/* 休止中: 題名の下の1行 */
+.detail-paused {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font: 400 12px/16px var(--font-mono);
+  color: var(--sub);
+}
+/* 休止中の resume と再開の日。2つの枠を1px重ね、間の角は丸めない */
+.detail-resume {
+  display: flex;
+}
+.detail-resume > :first-child {
+  border-radius: 4px 0 0 4px;
+}
+.detail-resume > :last-child {
+  gap: 6px;
+  margin-left: -1px;
+  padding: 0 11px;
+  border-radius: 0 4px 4px 0;
+}
+.detail-resume-day {
+  font: 400 12px/16px var(--font-mono);
+}
 
 /* 繰り返しの記録を開く印。× のすぐ左(押せる大きさは × と同じ) */
 .detail-log {

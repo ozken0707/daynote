@@ -79,7 +79,7 @@ export function formFromRepeat(r: Repeat): TaskForm {
 /**
  * 直した項目だけを入れた繰り返し。保存は必須の欄がそろっているときだけ(repeatErrors)。
  * 念のため、名前が空・見出しの決まりを満たさないときは、その所を前のまま残す(保存では起きない)。
- * 見出しに合わない項目は書かない。休止(paused)は hobbies のときだけ残す
+ * 見出しに合わない項目は書かない。休止(pauses)は見出しを変えても残す
  */
 export function applyRepeatForm(r: Repeat, f: TaskForm): Repeat {
   const next: Repeat = {
@@ -97,7 +97,6 @@ export function applyRepeatForm(r: Repeat, f: TaskForm): Repeat {
     next.target_min = hobbies ? (targetMinutes(f.targetHours) ?? undefined) : undefined
     next.goal = hobbies ? n.goal?.trim() || undefined : undefined
     next.tier = hobbies ? n.tier : undefined
-    next.paused = hobbies ? r.paused : undefined
   }
   for (const k of Object.keys(next) as (keyof Repeat)[]) if (next[k] === undefined) delete next[k]
   return next

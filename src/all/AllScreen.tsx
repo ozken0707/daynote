@@ -8,7 +8,8 @@ import { defaultDo } from '../add/form'
 import { useEngine } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
 import { removeTask } from '../detail/removeTask'
-import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
+import { runRepeatAction } from '../detail/repeatAction'
+import { RepeatSheet } from '../detail/RepeatSheet'
 import { MovingItems, ReorderGrip, Row } from '../list/Rows'
 import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
@@ -23,14 +24,11 @@ import { DaySheet } from '../pick/DaySheet'
 import { useDayPick } from '../pick/useDayPick'
 import {
   closeTask,
-  deleteRepeat,
   reopenTask,
   repeatOrderOf,
   repeatsOf,
   saveRepeatOrder,
   setProgressed,
-  restoreRepeat,
-  setRepeatPaused,
   setTaskStatus,
   taskOrderOf,
   tasksOf,
@@ -40,14 +38,12 @@ import type { TaskRow } from '../today/sections'
 import { glow, motionOK } from '../today/motion'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
-import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { FOLD_DEFAULT_CLOSED, rowsOfGroup, withPicked, type AllGroup, type AllView, type Foldable, type RepeatGroup } from './build'
+import { FOLD_DEFAULT_CLOSED, foldKey, rowsOfGroup, withPicked, type AllGroup, type AllView, type RepeatGroup } from './build'
 import './all.css'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
-const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
 
 /** 行のいる所。完了したとき、その並び(hold)を止めて、光り方を決める */
 type Place = { group: AllGroup; hold: string; keys: string[] }
@@ -184,29 +180,6 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
     )
   }
 
-  // 繰り返しの pause / delete もシートが下りてから。休止した行は残って薄くなり、消した行は 0.2秒で薄くなって下が詰まる
-  const onRepeatAction = (id: string, action: RepeatAction) => {
-    setTimeout(
-      () => {
-        if (action === 'resume') {
-          run(setRepeatPaused(engine, id, false))
-          return
-        }
-        if (action === 'pause') {
-          run(setRepeatPaused(engine, id, true))
-          undo.show(REPEAT_TEXT.pause, () => run(setRepeatPaused(engine, id, false)))
-          return
-        }
-        const el = document.querySelector<HTMLElement>(`[data-key="repeat:${id}"]`)
-        if (el) fadeOutGhost(el)
-        const removed = deleteRepeat(engine, id)
-        run(removed)
-        undo.show(REPEAT_TEXT.delete, () => run(removed.then((text) => restoreRepeat(engine, id, text))))
-      },
-      motionOK() ? SHEET_CLOSE_MS : 0,
-    )
-  }
-
   const { leftRef, rightRef } = useColumns(introSeq)
 
   const rowOf = (r: TaskRow) => (
@@ -272,7 +245,7 @@ export default function AllScreen({ addSeq = 0 }: { addSeq?: number }) {
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show })} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
     </div>
@@ -296,7 +269,6 @@ function PeriodHeading({ name, closed, onToggle }: { name: string; closed?: bool
   )
 }
 
-const foldKey = (name: Foldable) => `daynote.fold.${name}`
 
 /**
  * 時期のまとまり。soon・someday はたためて、たたんだら中のタスク名を1行に収める(はみ出す分は …)。
@@ -316,7 +288,7 @@ function Period({ name, summary, children }: { name: Priority; summary: string; 
   )
 }
 
-/** 一番下の繰り返しの一覧。開いた状態で始まり、たためる。休止中は paused と薄く出す */
+/** 一番下の繰り返しの一覧。開いた状態で始まり、たためる。休止中は小見出しの一番下に、paused と日付を添えて薄く出す */
 type RepeatsProps = {
   groups: RepeatGroup[]
   onOpen: (id: string) => void
@@ -326,7 +298,7 @@ type RepeatsProps = {
 function Repeats({ groups, onOpen, reorderOf }: RepeatsProps) {
   const fold = useFold(foldKey('repeats'), FOLD_DEFAULT_CLOSED.repeats)
   return (
-    <section className={`period${fold.closed ? ' closed' : ''}`}>
+    <section className={`period${fold.closed ? ' closed' : ''}`} data-period="repeats">
       <PeriodHeading name="repeats" closed={fold.closed} onToggle={fold.toggle} />
       <div className="period-body" ref={fold.bodyRef}>
         {fold.closed ? (
@@ -352,7 +324,12 @@ function Repeats({ groups, onOpen, reorderOf }: RepeatsProps) {
                       <p className="repeat-title">{l.title}</p>
                       {l.sub && <p className="repeat-sub">{l.sub}</p>}
                     </div>
-                    {l.paused && <p className="repeat-state">paused</p>}
+                    {l.paused && (
+                      <div className="repeat-state">
+                        <p>paused</p>
+                        <p className="repeat-state-day">{l.paused}</p>
+                      </div>
+                    )}
                   </div>
                   )
                 })}

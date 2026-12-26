@@ -7,12 +7,13 @@ import { useEvents } from '../app/events'
 import { logout, toggleEvents } from '../app/sync'
 import { DetailSheet } from '../detail/DetailSheet'
 import { removeTask } from '../detail/removeTask'
-import { RepeatSheet, type RepeatAction } from '../detail/RepeatSheet'
+import { runRepeatAction } from '../detail/repeatAction'
+import { RepeatSheet } from '../detail/RepeatSheet'
 import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
 import { AREAS } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { closeTask, deleteRepeat, reopenTask, restoreRepeat, setRepeatPaused, setTaskStatus, tasksOf, themesOf } from '../sync/ops'
+import { closeTask, reopenTask, setTaskStatus, tasksOf, themesOf } from '../sync/ops'
 import { MOVE_EASE, MOVE_MS } from '../today/motion'
 import { HalfSheet } from '../ui/HalfSheet'
 import { Icon } from '../ui/Icon'
@@ -37,7 +38,6 @@ type Pane = 'main' | 'themes' | 'markdown' | 'keys' | 'backup' | 'restore'
 const DEPTH: Record<Pane, number> = { main: 0, themes: 1, markdown: 1, keys: 1, backup: 1, restore: 2 }
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
-const REPEAT_TEXT = { pause: '繰り返しを休止しました', delete: '繰り返しを消しました' } as const
 
 export function SettingsSheet({ open, engine, onClose }: Props) {
   const [pane, setPane] = useState<Pane>('main')
@@ -128,19 +128,6 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
     }
   }
 
-  const onRepeatAction = (id: string, action: RepeatAction) => {
-    const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
-    if (action === 'resume') run(setRepeatPaused(engine, id, false))
-    else if (action === 'pause') {
-      run(setRepeatPaused(engine, id, true))
-      showNotice(REPEAT_TEXT.pause, () => run(setRepeatPaused(engine, id, false)))
-    } else {
-      const removed = deleteRepeat(engine, id)
-      run(removed)
-      showNotice(REPEAT_TEXT.delete, () => run(removed.then((text) => restoreRepeat(engine, id, text))))
-    }
-  }
-
   const render = (p: Pane) =>
     p === 'main' ? (
       <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} onBackup={() => go('backup')} />
@@ -172,7 +159,7 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
         </div>
       </HalfSheet>
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} onDelete={(id) => removeTask(engine, id, showNotice)} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={onRepeatAction} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: showNotice })} />
     </>
   )
 }

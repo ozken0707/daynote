@@ -1,7 +1,7 @@
 // 記録に要る月を、開いたときに読みに行く。読み終わると engine が描き直させるので、中身は描くたびに engine から取る。
 import { useEffect } from 'react'
 import type { Month } from '../calendar/build'
-import type { DateStr } from '../model/types'
+import type { DateStr, Repeat } from '../model/types'
 import type { DoneMonth, SyncEngine } from '../sync/engine'
 import { weekMonths, weekTotals, type LogWeek } from './build'
 
@@ -18,8 +18,8 @@ export function useDoneMonths(engine: SyncEngine, repeatId: string, months: Mont
 export const knownDays = (m: DoneMonth) => (m.state === 'read' || m.days.size > 0 ? m.days : null)
 
 /** 過去8週間の合計(hobbies) */
-export function useLogWeeks(engine: SyncEngine, repeatId: string, today: DateStr): LogWeek[] {
+export function useLogWeeks(engine: SyncEngine, repeat: Pick<Repeat, 'id' | 'pauses'>, today: DateStr): LogWeek[] {
   const months = weekMonths(today)
-  const read = useDoneMonths(engine, repeatId, months, true)
-  return weekTotals(today, (m) => knownDays(read[months.indexOf(m)]))
+  const read = useDoneMonths(engine, repeat.id, months, true)
+  return weekTotals(today, (m) => knownDays(read[months.indexOf(m)]), repeat)
 }

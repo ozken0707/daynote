@@ -125,7 +125,7 @@ describe('繰り返し', () => {
     target_min: 180,
     goal: '1曲通して弾く',
     tier: 'main',
-    paused: false,
+    pauses: [{ from: '2026-10-01', to: '2026-10-10' }, { from: '2026-12-15' }],
     area: 'hobby',
     theme: '音楽',
     created: '2026-12-16T22:00:00+09:00',
@@ -147,8 +147,31 @@ describe('繰り返し', () => {
     expect(parseRepeat(serializeRepeat(weekly))).toEqual(weekly)
   })
 
-  it('paused: false も書く(休止していないことを残す)', () => {
-    expect(serializeRepeat(hobby)).toContain('\npaused: false\n')
+  it('pauses は from の順に、to は決まっているときだけ書く。空なら書かない', () => {
+    const text = serializeRepeat({ ...hobby, pauses: [...hobby.pauses!].reverse() })
+    expect(text).toMatch(/\npauses:\n  - from: "?2026-10-01"?\n    to: "?2026-10-10"?\n  - from: "?2026-12-15"?\narea:/)
+    expect(serializeRepeat({ ...hobby, pauses: [] })).not.toContain('pauses')
+    expect(serializeRepeat({ ...hobby, pauses: [{ from: '2026-12-15', to: '2026-12-15' }] })).not.toContain('pauses')
+  })
+
+  it('日付が決まりと違う期間・from の無い期間は ParseError', () => {
+    const text = serializeRepeat(hobby)
+    expect(() => parseRepeat(text.replace(/2026-10-10/, '2026/10/10'))).toThrow(ParseError)
+    expect(() => parseRepeat(text.replace(/2026-12-15/, 'きのう'))).toThrow(/pauses 2件目/)
+    expect(() => parseRepeat(text.replace(/  - from: "?2026-12-15"?/, '  - to: 2026-12-20'))).toThrow(/from/)
+  })
+
+  it('前の paused: true は updated の日(朝4時の決まり)から休んでいるとして読む。false は無いのと同じ', () => {
+    const old = (paused: boolean, updated = '2026-12-16T22:01:00+09:00') =>
+      parseRepeat(serializeRepeat({ ...weekly, updated }).replace('\ncreated:', `\npaused: ${paused}\nmood: 5\ncreated:`))
+    expect(old(true).pauses).toEqual([{ from: '2026-12-16' }])
+    expect(old(true, '2026-12-17T03:59:00+09:00').pauses).toEqual([{ from: '2026-12-16' }])
+    expect('pauses' in old(false)).toBe(false)
+    // 次に書くときは pauses になり、paused は残らない。知らない項目は残る
+    const text = serializeRepeat(old(true))
+    expect(text).not.toContain('paused')
+    expect(text).toContain('mood: 5')
+    expect(parseRepeat(text)).toEqual(old(true))
   })
 
   it('days は並びで書き、mon〜sun 以外は ParseError', () => {

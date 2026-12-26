@@ -1,5 +1,6 @@
 // 今日の画面で、何をどの見出しに出すか(仕様書「画面」「今日画面の…」)。決まりはこのファイルだけにまとめる。
 import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
+import { pauseOn } from '../model/pause'
 import { openProgress } from '../model/progress'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { inlineText, parseInline } from '../memo/mdParse'
@@ -165,6 +166,8 @@ export type TodayView = {
   other: TaskRow[]
   /** week: 今週/目標、day: 過ぎた日にその日足した時間 */
   hobbyMode: 'week' | 'day'
+  /** 今日休んでいる繰り返しの件数(曜日でない weekly も、再開の日があるものも)。今日を見ているときだけ、ほかの日は 0 */
+  pausedCount: number
   /** その日の見出しが全部空(focus は数えない) */
   empty: boolean
 }
@@ -433,6 +436,16 @@ export function allDayKey(t: Task) {
   return `${dueKey(t)}${doKey(t)}`
 }
 
+/** その日に趣味へ足した分の合計 */
+const minutesOn = (dones: RepeatDone[], id: string, from: DateStr, to: DateStr) =>
+  dones.filter((d) => d.repeat === id && d.date >= from && d.date <= to).reduce((sum, d) => sum + (d.log ?? []).reduce((s, l) => s + l.min, 0), 0)
+
+/** その日の一覧から、休止で外れるか。休んでいても、その日のチェック(hobbies はその日の時間)があれば残す */
+export function restsOn(r: Repeat, date: DateStr, dones: RepeatDone[]): boolean {
+  if (!pauseOn(r, date)) return false
+  return r.section === 'hobbies' ? !minutesOn(dones, r.id, date, date) : !dones.some((d) => d.repeat === r.id && d.date === date)
+}
+
 /** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */
 export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const { now } = input
@@ -511,7 +524,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
         checkable,
       }))
 
-  const ofSection = (s: Repeat['section']) => input.repeats.filter((r) => r.section === s)
+  const ofSection = (s: Repeat['section']) => input.repeats.filter((r) => r.section === s && !restsOn(r, date, input.repeatDones))
   const everyday = repeatRows(ofSection('everyday'))
   const weekly = repeatRows(ofSection('weekly').filter((r) => r.days?.includes(wd)))
   const other = repeatRows(ofSection('other'))
@@ -519,12 +532,8 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const hobbyMode = date < today ? 'day' : 'week'
   const thisWeek = weekStart(today)
   const weekEnd = addDays(thisWeek, 6)
-  const minutes = (r: Repeat, from: DateStr, to: DateStr) =>
-    input.repeatDones
-      .filter((d) => d.repeat === r.id && d.date >= from && d.date <= to)
-      .reduce((sum, d) => sum + (d.log ?? []).reduce((s, l) => s + l.min, 0), 0)
+  const minutes = (r: Repeat, from: DateStr, to: DateStr) => minutesOn(input.repeatDones, r.id, from, to)
   const hobbies: HobbyRow[] = ofSection('hobbies')
-    .filter((r) => !r.paused)
     .sort(byOrder)
     .map((r) => ({
       key: `repeat:${r.id}`,
@@ -549,6 +558,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
     hobbies,
     other,
     hobbyMode,
+    pausedCount: isToday ? input.repeats.filter((r) => pauseOn(r, today)).length : 0,
     empty,
   }
 }

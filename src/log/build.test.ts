@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, logicalDate } from '../model/dates'
 import type { Repeat } from '../model/types'
-import { barsOf, dayLabel, hasTime, kindText, monthLog, unreadableText, weekMonths, weekTotals, type DayState, type DoneDays, type LogDay, type MonthInput } from './build'
+import { barsOf, dayLabel, hasTime, kindText, monthLog, unreadableText, weekLabel, weekMonths, weekTotals, type DayState, type DoneDays, type LogDay, type MonthInput } from './build'
 
 const everyday = { section: 'everyday' } as const
 const days = (...list: (string | [string, number])[]): DoneDays => new Map(list.map((d) => (typeof d === 'string' ? [d, 0] : d)))
@@ -61,6 +61,53 @@ describe('月の表の枠', () => {
     expect(shape('2026-02')).toEqual([7, 7, 7, 7])
     expect(shape('2026-08')).toEqual([1, 7, 7, 7, 7, 2])
     expect(shape('2027-01')).toEqual([2, 7, 7, 7, 7, 1])
+  })
+})
+
+describe('休んだ日', () => {
+  const rest = (section: Repeat['section'], ...pauses: { from: string; to?: string }[]) => ({ section, days: section === 'weekly' ? ['mon' as const] : undefined, pauses })
+  const lines = (list: LogDay[]) => list.filter((c) => c.line).map((c) => [c.day, c.line!.left, c.line!.right])
+  it('4種類とも、曜日に関係なく休んだ日全部。先の日には引かず、今日も休み', () => {
+    for (const section of ['everyday', 'weekly', 'hobbies', 'other'] as const) {
+      const c = cells({ repeat: rest(section, { from: '2026-12-22' }), doneBefore: true })
+      expect(on(c, 'rest')).toEqual([22, 23, 24, 25, 26])
+      expect(c[25]).toMatchObject({ state: 'rest', isToday: true })
+      expect(on(c, 'future')).toEqual(range(27, 31))
+      expect(lines(c)).toEqual([[22, false, true], [23, true, true], [24, true, true], [25, true, true], [26, true, false]])
+    }
+  })
+  it('1日だけの休み。再開の日からは今までどおり。チェックがある日はやった日で、線が切れる', () => {
+    const one = cells({ repeat: rest('everyday', { from: '2026-12-10', to: '2026-12-11' }), doneBefore: true })
+    expect(lines(one)).toEqual([[10, false, false]])
+    expect(one[10].state).toBe('missed')
+    const c = cells({ repeat: rest('everyday', { from: '2026-12-08', to: '2026-12-13' }), done: days('2026-12-10'), doneBefore: true })
+    expect(on(c, 'done')).toEqual([10])
+    expect(lines(c)).toEqual([[8, false, true], [9, true, false], [11, false, true], [12, true, false]])
+    expect(dayLabel(c[7], false)).toBe('12/8 休止')
+  })
+  it('月の始まりと終わりをまたぐ休みは、マスの端まで。隣の月の日にやっていれば切る', () => {
+    const repeat = rest('everyday', { from: '2026-10-30', to: '2026-12-02' })
+    const nov = cells({ repeat, month: '2026-11' })
+    expect(on(nov, 'rest')).toEqual(range(1, 30))
+    expect([nov[0].line, nov[29].line]).toEqual([{ left: true, right: true }, { left: true, right: true }])
+    expect(cells({ repeat, month: '2026-11', doneOutside: (d) => d === '2026-12-01' })[29].line).toEqual({ left: true, right: false })
+  })
+  it('枠を出し始める日は変わらない。まだ読めていない月は日付だけ', () => {
+    const repeat = rest('everyday', { from: '2026-12-05', to: '2026-12-08' })
+    const c = cells({ repeat, done: days('2026-12-20') })
+    expect(on(c, 'rest')).toEqual([5, 6, 7])
+    expect(on(c, 'none')).toEqual([...range(1, 4), ...range(8, 19)])
+    expect(on(cells({ repeat, done: null }), 'rest')).toEqual([])
+  })
+  it('8週間: 7日とも休みで0時間の週だけ rest', () => {
+    const w = (pauses: { from: string; to?: string }[], done = days()) => weekTotals('2026-12-26', (m) => new Map([...done].filter(([d]) => d.startsWith(m))), { pauses }).filter((x) => x.rest).map((x) => x.start)
+    expect(w([{ from: '2026-12-07', to: '2026-12-14' }])).toEqual(['2026-12-07'])
+    expect(w([{ from: '2026-12-08', to: '2026-12-14' }])).toEqual([])
+    expect(w([{ from: '2026-12-07', to: '2026-12-13' }])).toEqual([])
+    expect(w([{ from: '2026-12-07', to: '2026-12-14' }], days(['2026-12-09', 10]))).toEqual([])
+    // 決めずに休んでいれば今週も。2つの期間でつながっていてもよい
+    expect(w([{ from: '2026-12-14', to: '2026-12-17' }, { from: '2026-12-17' }])).toEqual(['2026-12-14', '2026-12-21'])
+    expect(weekLabel({ start: '2026-12-07', min: 0, rest: true })).toBe('12/7 の週 休止')
   })
 })
 

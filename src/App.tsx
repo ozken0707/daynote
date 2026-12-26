@@ -3,6 +3,7 @@
 import { matches, SIDE } from './ui/media'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import AllScreen from './all/AllScreen'
+import { foldKey } from './all/build'
 import MemoScreen from './memo/MemoScreen'
 import SyncTest from './dev/SyncTest'
 import { Tabs } from './list/Tabs'
@@ -18,6 +19,8 @@ import { useOpening } from './app/useOpening'
 import { StatusBand } from './app/StatusBand'
 import { SettingsSheet } from './settings/SettingsSheet'
 import type { DateStr } from './model/types'
+import { openScroll } from './list/openScroll'
+import { setFoldOpen } from './list/useFold'
 import { TABS, type Tab } from './list/tabOrder'
 import './list/list.css'
 import { attachFxCanvas, motionOK } from './today/motion'
@@ -46,6 +49,15 @@ function fixBackup(reason: BackupFailure['reason']) {
     })
 }
 
+/** すべて画面の repeats が見える位置(一番上から測る)。中身まで収まっていれば動かさず、収まらなければ見出しを画面の上から3分の1に */
+function repeatsTop() {
+  const section = document.querySelector('.all [data-period="repeats"]')
+  if (!section) return 0
+  const head = section.querySelector('.period-head')!.getBoundingClientRect()
+  const limit = document.querySelector('.all .add-button')?.getBoundingClientRect().top ?? innerHeight
+  return openScroll({ headTop: head.top, bodyBottom: section.getBoundingClientRect().bottom, limit, height: innerHeight })
+}
+
 export default function App() {
   return location.hash === '#sync' ? <SyncTest /> : <Shell />
 }
@@ -67,6 +79,8 @@ function Shell() {
   // 切り替える直前の中身の写し(すべって抜けさせる)
   const ghostRef = useRef<Ghost | null>(null)
   const prevTab = useRef<Tab>(tab)
+  // 次に出すすべて画面を、repeats の見える所から始める(今日画面の「休止中 N件」)
+  const toRepeats = useRef(false)
   // 追加シートを開く合図(Control+N・アイコンの add)。今出ている画面が受け取って開く
   const [addSeq, setAddSeq] = useState(0)
   const [launchAdd, setLaunchAdd] = useState(LAUNCH_ADD)
@@ -93,6 +107,8 @@ function Shell() {
     ghostRef.current = null
     // 新しい画面は一番上から。方眼は見えていた位置のまま動かさない
     scrollTo({ top: 0 })
+    if (toRepeats.current) scrollTo({ top: repeatsTop() })
+    toRepeats.current = false
     settleGrid()
     const page = pageRef.current
     if (!page || !motionOK()) return
@@ -114,6 +130,12 @@ function Shell() {
       keepGrid()
       setTab(t)
     }
+  }
+
+  const showPaused = () => {
+    setFoldOpen(foldKey('repeats'))
+    toRepeats.current = true
+    pick('all')
   }
 
   // パソコンのキー: Control+N で追加、Control+T・W・A・M でタブ(押したときと同じ)。
@@ -156,7 +178,7 @@ function Shell() {
       <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
       <div className="page" ref={pageRef}>
         {tab === 'today' ? (
-          <TodayScreen picked={picked} onPick={setPicked} onAll={() => pick('all')} addSeq={addSeq} />
+          <TodayScreen picked={picked} onPick={setPicked} onAll={() => pick('all')} onPaused={showPaused} addSeq={addSeq} />
         ) : tab === 'week' ? (
           <WeekScreen addSeq={addSeq} place={place} onPlace={setPlace} />
         ) : tab === 'all' ? (

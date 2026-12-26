@@ -97,7 +97,9 @@ function MonthTable({ repeat, engine, month, today, hobby }: TableProps) {
         {unreadableText(month, !!now.offline || !navigator.onLine)}
       </p>
     )
-  const weeks = monthLog({ repeat, month, today, done, doneBefore: !!before?.days.size })
+  // 月をまたぐ休みの線のため、隣の日にやったかを手元で分かる分だけ見る(このために読みには行かない)
+  const doneOutside = (d: DateStr) => engine.doneMonth(repeat.id, monthOf(d), hobby).days.has(d)
+  const weeks = monthLog({ repeat, month, today, done, doneBefore: !!before?.days.size, doneOutside })
   return (
     <div>
       <div className="rl-names" aria-hidden>
@@ -126,10 +128,11 @@ function Day({ cell, hobby }: { cell: LogDay; hobby: boolean }) {
       ) : (
         (cell.state === 'done' || cell.state === 'missed') && <i className="rl-box" />
       )}
+      {cell.line && <i className={`rl-line${cell.line.left ? ' left' : ''}${cell.line.right ? ' right' : ''}`} />}
     </span>
   )
 }
 
 function HobbyWeeks({ repeat, engine, today }: { repeat: Repeat; engine: SyncEngine; today: DateStr }) {
-  return <WeekBars weeks={useLogWeeks(engine, repeat.id, today)} target={repeat.target_min ?? 0} />
+  return <WeekBars weeks={useLogWeeks(engine, repeat, today)} target={repeat.target_min ?? 0} />
 }

@@ -112,7 +112,7 @@ describe('趣味の時間を足す・取り消す', () => {
   it('休止中の趣味は今日の一覧に出ない(時間のシートも開かない)', async () => {
     const e = await device(new FakeDrive())
     await addRepeat(e, { title: 'ギター', section: 'hobbies', target_min: 120, tier: 'main' }, NOW, 'r1')
-    const r: Repeat = { ...repeatsOf(e)[0], paused: true }
+    const r: Repeat = { ...repeatsOf(e)[0], pauses: [{ from: '2026-12-17' }] }
     const v = buildDay({ now: NOW, tasks: [], repeats: [r], repeatDones: [], focus: [] }, '2026-12-17')
     expect(v.hobbies).toEqual([])
   })

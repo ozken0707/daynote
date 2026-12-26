@@ -6,7 +6,7 @@ import { useLogWeeks } from '../log/useDoneMonths'
 import { WeekBars } from '../log/WeekBars'
 import type { DateStr } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { hobbyLogsOn, MAX_HOBBY_MIN, removeHobbyTime } from '../sync/ops'
+import { hobbyLogsOn, MAX_HOBBY_MIN, removeHobbyTime, repeatsOf } from '../sync/ops'
 import { hours, md, type HobbyRow } from '../today/sections'
 import { HalfSheet } from '../ui/HalfSheet'
 import { Icon } from '../ui/Icon'
@@ -49,7 +49,7 @@ function Body({ row, engine, date, today, onClose, onAdd, onEdit }: Omit<Props, 
   const min = parseMinutes(text, MAX_HOBBY_MIN)
   const logs = hobbyLogsOn(engine, id, date)
   // 過ぎた日を開いたときも、今週までの8週
-  const weeks = useLogWeeks(engine, id, today)
+  const weeks = useLogWeeks(engine, repeatsOf(engine).find((r) => r.id === id) ?? { id }, today)
   const sub = [row.tier, row.goal].filter(Boolean).join(' · ')
   const fill = row.targetMin ? Math.min(100, (row.weekMin / row.targetMin) * 100) : 0
 

@@ -146,6 +146,23 @@
   inset: -4px -16px -10px 0;
 }
 
+/* 繰り返しの一番下の「休止中 N件」。字は小さいまま、押せる範囲は縦44(上の行には重ねない) */
+.paused-count {
+  display: block;
+  position: relative;
+  margin-top: -2px;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.paused-count:first-child {
+  margin-top: 16px;
+}
+.paused-count::after {
+  content: '';
+  position: absolute;
+  inset: -8px -16px -21px 0;
+}
+
 /* focus */
 .heading-row {
   display: flex;

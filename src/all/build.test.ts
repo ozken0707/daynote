@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, Task } from '../model/types'
+import { reorderSection } from '../model/repeatOrder'
 import { allSortKey, dueText } from '../today/sections'
 import { allRowDate, buildAll, repeatGroups, repeatSub, rowsOfGroup, type AllView } from './build'
 
+const TODAY = '2026-12-15'
 const titles = (gs: ReturnType<typeof repeatGroups>) => Object.fromEntries(gs.map((g) => [g.name, g.lines.map((l) => l.title)]))
 
 const at = (s: string) => new Date(s)
@@ -148,7 +150,7 @@ describe('repeats', () => {
       repeat({ title: 'h', section: 'hobbies', target_min: 120 }),
       repeat({ title: 'e2' }),
       repeat({ title: 'e3' }),
-    ])
+    ], undefined, TODAY)
     expect(titles(gs)).toEqual({ everyday: ['e2', 'e3'], hobbies: ['h'], other: ['o'] })
     expect(gs.map((g) => g.name)).toEqual(['everyday', 'hobbies', 'other'])
   })
@@ -164,12 +166,28 @@ describe('repeats', () => {
     expect(repeatSub(repeat({ section: 'other', theme: '余裕があれば' }))).toBe('余裕があれば')
     expect(repeatSub(repeat({ section: 'other' }))).toBeUndefined()
   })
-  it('休止中の趣味は paused として同じ位置に出す', () => {
-    const gs = repeatGroups([repeat({ title: 'a', section: 'hobbies', paused: true, target_min: 60 }), repeat({ title: 'b', section: 'hobbies', target_min: 60 })])
-    expect(gs[0].lines.map((l) => [l.title, l.paused])).toEqual([
-      ['a', true],
-      ['b', false],
-    ])
+  it('休止中は小見出しの一番下。hobbies は区分をまたぐ。休止中どうしは repeat-order.yaml の順で、動かせない', () => {
+    const main = repeat({ title: 'main', section: 'hobbies', tier: 'main', pauses: [{ from: '2026-12-15' }] })
+    const main2 = repeat({ title: 'main2', section: 'hobbies', tier: 'main' })
+    const sub = repeat({ title: 'sub', section: 'hobbies', tier: 'sub', pauses: [{ from: '2026-12-10', to: '2027-02-08' }] })
+    const tr = repeat({ title: 'tr', section: 'hobbies', tier: 'training' })
+    const e1 = repeat({ title: 'e1', pauses: [{ from: '2026-12-01' }] })
+    const e2 = repeat({ title: 'e2', pauses: [{ from: '2026-12-01' }] })
+    const e3 = repeat({ title: 'e3' })
+    const e4 = repeat({ title: 'e4' })
+    const list = [main, main2, sub, tr, e1, e2, e3, e4]
+    const order = { everyday: [e2.id, e4.id, e1.id, e3.id], weekly: [], hobbies: [], other: [] }
+    const gs = repeatGroups(list, order, TODAY)
+    expect(titles(gs)).toEqual({ everyday: ['e4', 'e3', 'e2', 'e1'], hobbies: ['main2', 'tr', 'main', 'sub'] })
+    expect(gs[1].lines.map((l) => l.paused)).toEqual([undefined, undefined, 'since 12/15', 'resume 2/8'])
+    // 動かせる相手は休止していないものだけ
+    expect(gs[0].lines.map((l) => l.range)).toEqual(['everyday', 'everyday', undefined, undefined])
+    expect(gs[1].lines.map((l) => l.range)).toEqual([undefined, undefined, undefined, undefined])
+    // 再開した(再開の日になった)ら元の順
+    expect(titles(repeatGroups([e1, e2, e3, e4].map((r) => ({ ...r, pauses: undefined })), order, TODAY))).toEqual({ everyday: ['e2', 'e4', 'e1', 'e3'] })
+    expect(titles(repeatGroups([main2, sub, tr], order, '2027-02-08'))).toEqual({ hobbies: ['main2', 'sub', 'tr'] })
+    // ほかの行を入れ替えても、休止中の位置はそのまま
+    expect(reorderSection(order, list, 'everyday', [e3.id, e4.id]).everyday).toEqual([e2.id, e3.id, e1.id, e4.id])
   })
 })
 
@@ -181,7 +199,7 @@ describe('repeats の並び', () => {
       repeat({ title: 'sub', section: 'hobbies', tier: 'sub' }),
       repeat({ title: 'main', section: 'hobbies' }),
       repeat({ title: 'e', section: 'everyday' }),
-    ])
+    ], undefined, TODAY)
     expect(titles(gs)).toEqual({ everyday: ['e'], hobbies: ['main', 'sub', 'tr'], other: ['o'] })
   })
   it('repeat-order.yaml の順。ファイルに無いものは後ろに作った順', () => {
@@ -189,7 +207,7 @@ describe('repeats の並び', () => {
     const b = repeat({ title: 'b' })
     const c = repeat({ title: 'c' })
     const d = repeat({ title: 'd' })
-    const gs = repeatGroups([a, b, c, d], { everyday: [c.id, a.id], weekly: [], hobbies: [], other: [] })
+    const gs = repeatGroups([a, b, c, d], { everyday: [c.id, a.id], weekly: [], hobbies: [], other: [] }, TODAY)
     expect(titles(gs)).toEqual({ everyday: ['c', 'a', 'b', 'd'] })
   })
 })

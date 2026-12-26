@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Repeat, RepeatDone, Task } from '../model/types'
-import { buildDay, buildToday, focusSummary, hours, md, selectedDay, withLinger } from './sections'
+import { buildDay, buildToday, focusSummary, hours, md, selectedDay, withLinger, restsOn } from './sections'
 
 const at = (s: string) => new Date(s)
 const NOW = at('2026-12-15T12:00:00+09:00') // tue
@@ -155,7 +155,7 @@ describe('繰り返し', () => {
   it('hobbies は休止を除き、今週(月曜4時から)の合計を出す', () => {
     const h = repeat({ title: 'ギター', section: 'hobbies', target_min: 120, tier: 'sub', goal: '1曲' })
     const v = view({
-      repeats: [h, repeat({ title: '休止', section: 'hobbies', target_min: 60, tier: 'main', paused: true }), repeat({ title: 'main', section: 'hobbies', target_min: 60, tier: 'main' })],
+      repeats: [h, repeat({ title: '休止', section: 'hobbies', target_min: 60, tier: 'main', pauses: [{ from: '2026-12-01' }] }), repeat({ title: 'main', section: 'hobbies', target_min: 60, tier: 'main' })],
       repeatDones: [
         { repeat: h.id, title: 'ギター', date: '2026-12-13', log: [{ at: '2026-12-14T01:00:00+09:00', min: 60 }], body: '' },
         { repeat: h.id, title: 'ギター', date: '2026-12-14', log: [{ at: '2026-12-14T10:00:00+09:00', min: 20 }, { at: '2026-12-14T20:00:00+09:00', min: 10 }], body: '' },
@@ -496,5 +496,44 @@ describe('夜中0時ちょうどの締切', () => {
   it('00:01 と日付だけは時計どおり', () => {
     expect(dateOf(task({ due: '2026-12-16', due_time: '00:01' }))).toEqual({ main: 'today 00:01', color: 'warn' })
     expect(dateOf(task({ due: '2026-12-16', priority: 'essential' }))).toEqual({ main: 'tomorrow', color: 'accent' })
+  })
+})
+
+describe('休止(4種類とも)', () => {
+  const rest = [{ from: '2026-12-15', to: '2026-12-20' }]
+  const e = repeat({ title: 'e', pauses: rest })
+  const w = repeat({ title: 'w', section: 'weekly', days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], pauses: rest })
+  const h = repeat({ title: 'h', section: 'hobbies', target_min: 60, pauses: rest })
+  const o = repeat({ title: 'o', section: 'other', pauses: rest })
+  const repeats = [e, w, h, o]
+  const NOW = at('2026-12-16T12:00:00+09:00')
+  const shown = (date: string, repeatDones: RepeatDone[] = []) => {
+    const v = buildDay({ now: NOW, tasks: [], repeats, repeatDones, focus: [] }, date)
+    return [...v.everyday, ...v.weekly, ...v.hobbies, ...v.other].map((r) => r.title)
+  }
+  const done = (r: Repeat, date: string, min?: number): RepeatDone => ({ repeat: r.id, title: r.title, date, log: min === undefined ? undefined : [{ at: `${date}T10:00:00+09:00`, min }], body: '' })
+
+  it('休んでいる日は出ない。休む前の日と、再開の日からは出る', () => {
+    expect(shown('2026-12-16')).toEqual([])
+    expect(shown('2026-12-15')).toEqual([])
+    expect(shown('2026-12-14')).toEqual(['e', 'w', 'h', 'o'])
+    expect(shown('2026-12-19')).toEqual([])
+    expect(shown('2026-12-20')).toEqual(['e', 'w', 'h', 'o'])
+  })
+  it('休んだ日でも、その日のチェック(hobbies はその日の時間)があれば出す', () => {
+    expect(shown('2026-12-15', [done(e, '2026-12-15'), done(o, '2026-12-14'), done(h, '2026-12-15', 30)])).toEqual(['e', 'h'])
+    expect(shown('2026-12-15', [done(h, '2026-12-14', 30)])).toEqual([])
+    expect(restsOn(e, '2026-12-15', [])).toBe(true)
+    expect(restsOn(e, '2026-12-15', [done(e, '2026-12-15')])).toBe(false)
+    expect(restsOn(e, '2026-12-14', [])).toBe(false)
+  })
+  it('件数は今日休んでいるもの全部(曜日でない weekly も、再開の日があるものも)。ほかの日は 0', () => {
+    const mon = repeat({ title: 'mon', section: 'weekly', days: ['mon'], pauses: [{ from: '2026-12-01' }] })
+    const input = { now: NOW, tasks: [], repeats: [...repeats, mon, repeat({ title: 'x' })], repeatDones: [], focus: [] }
+    expect(buildDay(input, '2026-12-16').pausedCount).toBe(5)
+    expect(buildDay(input, '2026-12-15').pausedCount).toBe(0)
+    expect(buildDay({ ...input, repeats: [repeat({ title: 'x' })] }, '2026-12-16').pausedCount).toBe(0)
+    // 「今日のタスクはありません」の日も数える
+    expect(buildDay({ ...input, repeats }, '2026-12-16')).toMatchObject({ empty: true, pausedCount: 4 })
   })
 })

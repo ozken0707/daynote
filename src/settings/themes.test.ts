@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parseRepeat, parseTask, parseThemes, serializeTask } from '../model/files'
 import { SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
-import { activeRepeatsOfTheme, addRepeat, deleteRepeat, addTask, addTheme, closeTask, deleteTheme, openTasksOfTheme, renameTheme, restoreTheme, setRepeatPaused, themesOf } from '../sync/ops'
+import { activeRepeatsOfTheme, addRepeat, deleteRepeat, addTask, addTheme, closeTask, deleteTheme, openTasksOfTheme, renameTheme, restoreTheme, pauseRepeat, setResumeDay, themesOf } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
 import { replaceThemeLine } from '../sync/themeLine'
 import { schemeOf } from './appearance'
@@ -273,15 +273,29 @@ describe('止めていない繰り返しが残っているテーマも消せな�
     await addRepeat(e, { title: '練習', section: 'hobbies', target_min: 120, area: 'hobby', theme: 'ギター' }, NOW, 'h1')
     expect(activeRepeatsOfTheme(e, 'hobby', 'ギター').map((r) => r.id)).toEqual(['h1'])
     expect(await deleteTheme(e, 'hobby', 'ギター')).toBeNull()
-    await setRepeatPaused(e, 'h1', true, NOW)
-    expect(activeRepeatsOfTheme(e, 'hobby', 'ギター')).toEqual([])
-    expect(await deleteTheme(e, 'hobby', 'ギター')).toBe(0)
+    await pauseRepeat(e, 'h1', undefined, NOW)
+    expect(activeRepeatsOfTheme(e, 'hobby', 'ギター', NOW)).toEqual([])
+    expect(await deleteTheme(e, 'hobby', 'ギター', NOW)).toBe(0)
+  })
+  it('再開の日があれば残りに数え、消せない。日を外すと消せる', async () => {
+    const { e } = await device(new FakeDrive())
+    await addTheme(e, 'hobby', 'ギター')
+    await addRepeat(e, { title: '練習', section: 'hobbies', target_min: 120, area: 'hobby', theme: 'ギター' }, NOW, 'h1')
+    await pauseRepeat(e, 'h1', '2027-02-08', NOW)
+    expect(activeRepeatsOfTheme(e, 'hobby', 'ギター', NOW).map((r) => r.id)).toEqual(['h1'])
+    expect(await deleteTheme(e, 'hobby', 'ギター', NOW)).toBeNull()
+    await setResumeDay(e, 'h1', undefined, NOW)
+    expect(await deleteTheme(e, 'hobby', 'ギター', NOW)).toBe(0)
   })
   it('毎日・毎週の繰り返しも数える', async () => {
     const { e } = await setup()
     await closeTask(e, 'open1', 'done', NOW)
     expect(activeRepeatsOfTheme(e, 'university', '線形代数').map((r) => r.id)).toEqual(['rep1'])
     expect(await deleteTheme(e, 'university', '線形代数')).toBeNull()
+  })
+  it('再開の日が決まっているものだけが残っているときの文', () => {
+    expect(cannotDeleteText(0, 1, 1)).toBe('再開の日が決まっている繰り返しが1件あるので消せません。再開の日を外すか、別のテーマに移すと消せます。')
+    expect(cannotDeleteText(0, 2, 1)).toBe('止めていない繰り返しが2件あるので消せません。止めるか、別のテーマに移すと消せます。')
   })
   it('説明の文: タスクだけ・繰り返しだけ・両方', () => {
     expect(cannotDeleteText(2, 0)).toBe('未完了が2件あるので消せません。完了か、やめたか、別のテーマに移すと消せます。')
