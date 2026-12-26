@@ -22,7 +22,7 @@ import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
 import { DaySheet } from '../pick/DaySheet'
 import { useDayPick, type Held } from '../pick/useDayPick'
-import { closeTask, reopenTask, setTaskStatus, taskOrderOf, tasksOf } from '../sync/ops'
+import { closeTask, reopenTask, restoreTask, switchClosed, taskOrderOf, tasksOf } from '../sync/ops'
 import { RollText } from '../today/RollText'
 import { movedSpots, type TaskRow } from '../today/sections'
 import { SHEET_CLOSE_MS } from '../ui/durations'
@@ -109,8 +109,9 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
       if (before === status) {
         run(reopenTask(engine, id))
       } else {
-        run(setTaskStatus(engine, id, status))
-        undo.show(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+        const files = switchClosed(engine, id, status)
+        run(files)
+        undo.show(STATUS_TEXT[status], () => run(files.then((f) => restoreTask(engine, f))))
       }
       return
     }

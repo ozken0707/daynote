@@ -23,10 +23,11 @@ import {
   taskOrderOf,
   removeHobbyTime,
   reopenTask,
+  restoreTask,
   repeatDonesOf,
   repeatsOf,
   setProgressed,
-  setTaskStatus,
+  switchClosed,
   tasksOf,
   uncheckRepeat,
 } from '../sync/ops'
@@ -195,8 +196,9 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
         if (f) releaseAll(viewRef.current, f.row)
         run(reopenTask(engine, id))
       } else {
-        run(setTaskStatus(engine, id, status))
-        undo.show(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+        const files = switchClosed(engine, id, status)
+        run(files)
+        undo.show(STATUS_TEXT[status], () => run(files.then((f) => restoreTask(engine, f))))
       }
       return
     }

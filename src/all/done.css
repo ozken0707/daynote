@@ -1,0 +1,89 @@
+/* 終えたタスクの一覧。値は Figma「絞り込み・終えたタスクの一覧 実装前」から。月の段は log.css の .rl-month */
+.dn .rl-month {
+  margin-top: 0;
+}
+.dn-day {
+  display: flex;
+  padding-top: 8px;
+}
+.dn-date {
+  flex: 0 0 56px;
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding-top: 9px;
+  font: 400 11px/14px var(--font-mono);
+  letter-spacing: 0.33px;
+  color: var(--sub);
+}
+.dn-number {
+  color: var(--ink);
+}
+.dn-rows {
+  flex: 1 0 0;
+  min-width: 0;
+}
+.dn-row {
+  display: flex;
+  gap: 10px;
+  padding: 4px 0;
+}
+.dn-kids {
+  padding-left: 16px;
+}
+.dn-row.dropped .row-title {
+  color: var(--sub);
+}
+.dn-dropped {
+  flex-shrink: 0;
+  padding-top: 4px;
+  font: 400 10px/13px var(--font-mono);
+  letter-spacing: 0.2px;
+  color: var(--sub);
+}
+/* 2行目がある行では、下の段にそろえる */
+.dn-row.two .dn-dropped {
+  padding-top: 16px;
+}
+
+/* 読んでいる間・読めないとき・無いとき */
+.dn-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 0;
+  font: 400 12px/20px var(--font-ja);
+  color: var(--sub);
+}
+.dn-spin {
+  animation: dn-spin 1s linear infinite;
+}
+@keyframes dn-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dn-spin {
+    animation: none;
+  }
+}
+.dn-again {
+  position: relative;
+  margin-left: 5px;
+  font: inherit;
+  color: var(--accent);
+}
+/* 押せる高さは44px */
+.dn-again::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+
+/* 2列のとき、右の列は左の月の段の分だけ下げる。値は src/ui/media.ts の COLS と同じ */
+@media (min-width: 900px) {
+  .dn .col-right {
+    padding-top: 44px;
+  }
+}

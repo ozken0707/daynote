@@ -1,6 +1,6 @@
 // 手元での操作。端末に残してから送る(送れなければ送れていない変更として持つ)。
 import { emptyRepeatOrder, parseRepeatOrder, reorderSection, serializeRepeatOrder, type RepeatOrder } from '../model/repeatOrder'
-import { formatDateTime, logicalDate, makeId } from '../model/dates'
+import { doneMonthForClosed, doneMonthsToLoad, formatDateTime, logicalDate, makeId } from '../model/dates'
 import { sortDates, tidyProgress } from '../model/progress'
 import { parseTaskOrder, reorderTasks, serializeTaskOrder, type TaskOrder } from '../model/taskOrder'
 import {
@@ -265,20 +265,43 @@ export async function closeTask(engine: SyncEngine, id: string, status: 'done' |
   await engine.edit([parent, ...kids].map((t) => taskChange({ ...t, status, closed: at, updated: at }, now)))
 }
 
-/** 取り消して tasks/ へ戻す。親と同時に閉じた子だけ戻す(子の時期は親にそろえる) */
-export async function reopenTask(engine: SyncEngine, id: string, now = new Date()) {
+/** 直す前のタスクのファイル。元に戻すときに、この中身をそのまま書き直す(restoreTask) */
+export type TaskFile = { id: string; text: string }
+
+const filesOf = (engine: SyncEngine, ids: string[]): TaskFile[] => ids.map((id) => ({ id, text: engine.getDoc(`task:${id}`)!.text! }))
+
+/** 閉じたタスクと、それと同時に閉じた子 */
+export function closedTogether(engine: SyncEngine, parent: Task): Task[] {
+  return [parent, ...tasksOf(engine).filter((t) => t.parent === parent.id && t.status !== 'todo' && t.closed === parent.closed)]
+}
+
+/** 取り消して tasks/ へ戻す。親と同時に閉じた子だけ戻す(子の時期は親にそろえる)。戻す前の中身を返す */
+export async function reopenTask(engine: SyncEngine, id: string, now = new Date()): Promise<TaskFile[]> {
   const at = formatDateTime(now)
   const parent = getTask(engine, id)
-  if (parent.status === 'todo') return
-  const kids = tasksOf(engine).filter((t) => t.parent === id && t.status !== 'todo' && t.closed === parent.closed)
+  if (parent.status === 'todo') return []
+  const all = closedTogether(engine, parent)
+  const before = filesOf(engine, all.map((t) => t.id))
   await engine.edit(
-    [parent, ...kids].map((t) => {
+    all.map((t) => {
       const reopened: Task = { ...t, status: 'todo', updated: at }
       if (t !== parent && !parent.parent) reopened.priority = parent.priority
       delete reopened.closed
       return taskChange(reopened, now)
     }),
   )
+  return before
+}
+
+/**
+ * 終えたものの done と dropped を入れ替える。終えた日時は変えない(前に終えたものが今日へ移らないように)。
+ * 親と同時に閉じた子もいっしょに入れ替える。入れ替える前の中身を返す
+ */
+export async function switchClosed(engine: SyncEngine, id: string, status: 'done' | 'dropped', now = new Date()): Promise<TaskFile[]> {
+  const all = closedTogether(engine, getTask(engine, id))
+  const before = filesOf(engine, all.map((t) => t.id))
+  await engine.edit(all.map((t) => taskChange({ ...t, status, updated: formatDateTime(now) }, now)))
+  return before
 }
 
 /** 左スライド・カーソルのボタンから、やる日だけを決める(undefined で外す)。進める日だった日は進める日から外れる。書いたら true */
@@ -304,15 +327,13 @@ export async function setProgressed(engine: SyncEngine, id: string, date: DateSt
   return true
 }
 
-/**
- * 状態を変える。閉じたものを別の状態にするときは、一度戻してから閉じ直す
- * (親と同時に閉じた子もいっしょに動く)
- */
+/** 状態を変える(親と同時に閉じた子もいっしょに動く) */
 export async function setTaskStatus(engine: SyncEngine, id: string, status: Status, now = new Date()) {
   const t = getTask(engine, id)
   if (t.status === status) return
-  if (t.status !== 'todo') await reopenTask(engine, id, now)
-  if (status !== 'todo') await closeTask(engine, id, status, now)
+  if (status === 'todo') await reopenTask(engine, id, now)
+  else if (t.status === 'todo') await closeTask(engine, id, status, now)
+  else await switchClosed(engine, id, status, now)
 }
 
 /**
@@ -352,23 +373,20 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
   return true
 }
 
-/** 消したタスクのファイル。元に戻すときに、消す前の中身をそのまま書き直す */
-export type DeletedTask = { id: string; text: string }
-
 /**
  * タスクを消す: ドライブのゴミ箱へ送る。親なら、読んでいる子も全部(done・dropped も)まとめて消す。
  * task-order.yaml に残る id はそのまま(次に並べ替えたときに外れる)。元に戻すための中身を返す
  */
-export async function deleteTask(engine: SyncEngine, id: string): Promise<DeletedTask[]> {
+export async function deleteTask(engine: SyncEngine, id: string): Promise<TaskFile[]> {
   getTask(engine, id)
   const ids = [id, ...tasksOf(engine).filter((t) => t.parent === id).map((t) => t.id)]
-  const files = ids.map((i) => ({ id: i, text: engine.getDoc(`task:${i}`)!.text! }))
+  const files = filesOf(engine, ids)
   await engine.edit(files.map((f): Change => ({ key: `task:${f.id}`, kind: 'task', text: null })))
   return files
 }
 
-/** 消したタスク(と子)をまとめて元に戻す。置き場所(tasks/ か done/YYYY-MM/)は中身から決まる */
-export async function restoreTask(engine: SyncEngine, files: DeletedTask[]) {
+/** タスク(と子)を、消す前・状態を変える前の中身にまとめて戻す。置き場所(tasks/ か done/YYYY-MM/)は中身から決まる */
+export async function restoreTask(engine: SyncEngine, files: TaskFile[]) {
   await engine.edit(files.map((f): Change => ({ key: `task:${f.id}`, kind: 'task', text: f.text })))
 }
 
@@ -387,13 +405,16 @@ function withParentPlace(kid: Task, parent: Task): Task {
 }
 
 /**
- * 親とエリア・テーマが違う子を、親に合わせて直す(前に作った子や、別の端末で親を直したときのため)。直したら true
+ * 親とエリア・テーマが違う子を、親に合わせて直す(前に作った子や、別の端末で親を直したときのため)。直したら true。
+ * 先月より前に終えた子は、終えたタスクの一覧で開いて見ただけで書き換えないよう、ここでは直さない(親を直したときは saveTask が直す)
  */
 export async function alignKids(engine: SyncEngine, now = new Date()): Promise<boolean> {
   const all = tasksOf(engine)
   const byId = new Map(all.map((t) => [t.id, t]))
   const at = formatDateTime(now)
+  const months = doneMonthsToLoad(now)
   const changes = all.flatMap((kid) => {
+    if (kid.closed && !months.includes(doneMonthForClosed(kid.closed))) return []
     const p = kid.parent ? byId.get(kid.parent) : undefined
     if (!p || samePlace(kid, p)) return []
     return [taskChange({ ...withParentPlace(kid, p), updated: at }, now)]

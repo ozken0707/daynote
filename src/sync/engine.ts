@@ -3,10 +3,10 @@
 // - 端末の目次と比べ、増えた・変わったファイルだけ中身を読む。done/ は今月と先月だけ
 // - 送れていない変更は端末に持ち、つながったら送る
 import { TokenExpiredError } from '../auth'
-import { doneMonthsToLoad } from '../model/dates'
-import { parseRepeatDone } from '../model/files'
+import { doneMonthForClosed, doneMonthsToLoad } from '../model/dates'
+import { parseRepeatDone, parseTask } from '../model/files'
 import { mergeLogs } from '../model/merge'
-import type { Area, DateStr, LogEntry } from '../model/types'
+import type { Area, DateStr, LogEntry, Task } from '../model/types'
 import { ParseError } from '../model/frontmatter'
 import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind, type RemoteRef } from './docs'
 import type { Remote, RemoteFile } from './remote'
@@ -108,6 +108,28 @@ export type ThemeRename = {
 export type DoneMonth = { state: 'read' | 'unread' | 'reading' | 'failed'; days: Map<DateStr, number>; offline?: boolean }
 type OldMonth = { state: 'read' | 'reading' | 'failed'; days: Map<DateStr, number>; offline?: boolean; job: Promise<void> }
 
+/**
+ * done/ の1か月分のタスク(終えたタスクの一覧に使う)。tasks は state が read のときだけ入る。
+ * read・total は、読んでいる間の途中経過(読み終えた件数と全部の件数。一覧を取り終えるまで total は無い)
+ */
+export type DoneTasks = { state: 'read' | 'unread' | 'reading' | 'failed'; tasks: Task[]; read: number; total?: number; offline?: boolean }
+type OldTask = { task: Task; text: string; remote: RemoteRef }
+type OldTaskMonth = {
+  state: 'read' | 'reading' | 'failed'
+  /** key → 中身。docs にあるものは docs のほうを使う */
+  tasks: Map<string, OldTask>
+  /** 読み始めたあとに手元か同期で変わったもの。読み終えても、読んだ中身は使わない */
+  touched: Set<string>
+  read: number
+  total?: number
+  offline?: boolean
+  job: Promise<void>
+}
+/** 読んでいる間の描き直しは、多くてもこの間隔(ms) */
+const PROGRESS_MS = 100
+/** 読んでいる間にログアウトした */
+class StaleRead extends Error {}
+
 const oldMonthKey = (repeatId: string, month: string, minutes: boolean) => `${repeatId} ${month} ${minutes}`
 const totalOf = (log: LogEntry[] = []) => log.reduce((sum, l) => sum + l.min, 0)
 
@@ -129,6 +151,8 @@ export class SyncEngine {
   private queue: Promise<unknown> = Promise.resolve()
   /** 画面で開いたので読んだ、先月より前の月。アプリを開いている間だけ覚え、docs にも端末にも足さない */
   private oldMonths = new Map<string, OldMonth>()
+  /** 終えたタスクの一覧で開いた、先月より前の月のタスク。覚え方は oldMonths と同じ */
+  private oldTasks = new Map<string, OldTaskMonth>()
   /** 古い月の中身を読む順番待ち(いくつかの月を続けて開いても、同時に読むのは READ_AT_ONCE まで) */
   private oldReads: Promise<unknown> = Promise.resolve()
   private now: () => Date
@@ -282,6 +306,146 @@ export class SyncEngine {
     for (const minutes of [true, false]) this.oldMonths.delete(oldMonthKey(id, date.slice(0, 7), minutes))
   }
 
+  // ---- 先月より前の月のタスク(終えたタスクの一覧で開いたときだけ読む) ----
+
+  /** その月に終えたタスク(done・dropped)。読みに行くのは readDoneTasks */
+  doneTasks(month: string): DoneTasks {
+    const old = this.oldTasks.get(month)
+    const state = this.oldFolder(month) ? (old?.state ?? 'unread') : 'read'
+    if (state !== 'read') return { state, tasks: [], read: old?.read ?? 0, total: old?.total, offline: old?.offline }
+    const tasks = this.knownTasks().filter((t) => t.status !== 'todo' && t.closed && doneMonthForClosed(t.closed) === month)
+    return { state, tasks, read: tasks.length }
+  }
+
+  /** 手元の写しと、読み終えた古い月のタスク。同じものは手元の写しのほう */
+  knownTasks(): Task[] {
+    const out = this.liveDocs('task').map((d) => parseTask(d.text!))
+    for (const m of this.oldTasks.values()) for (const [key, o] of m.tasks) if (!this.docs.has(key)) out.push(o.task)
+    return out
+  }
+
+  /**
+   * 先月より前の1か月分のタスクを全部読む。順番待ち・覚え方・失敗の扱いは readDoneMonth と同じ。
+   * 繰り返しの完了のファイルは名前で見分けて読まない
+   */
+  readDoneTasks(month: string): Promise<void> {
+    const folder = this.oldFolder(month)
+    if (!folder) return Promise.resolve()
+    const months = this.oldTasks
+    const before = months.get(month)
+    if (before && before.state !== 'failed') return before.job
+    // 送っていない直しは、読んでいる間に送り終えて一覧とずれることがあるので、手元のほうを使う
+    const touched = new Set([...this.docs.values()].filter((d) => d.dirty).map((d) => d.key))
+    const entry: OldTaskMonth = { state: 'reading', tasks: new Map(), touched, read: 0, job: Promise.resolve() }
+    const live = () => this.oldTasks === months && months.get(month) === entry
+    months.set(month, entry)
+    entry.job = this.readOldTasks(folder, month, entry, live).then(
+      () => {
+        if (live()) this.emit()
+      },
+      (e) => {
+        if (!live()) return
+        this.log(`${month} の終えたタスクを読めませんでした: ${(e as Error).message}`)
+        Object.assign(entry, { state: 'failed', offline: classifyError(e).kind === 'network' })
+        this.emit()
+      },
+    )
+    this.emit()
+    return entry.job
+  }
+
+  private async readOldTasks(folder: string, month: string, entry: OldTaskMonth, live: () => boolean) {
+    const renamesBefore = this.themeRenames.length
+    const files = (await this.remote.list(folder)).flatMap((f) => {
+      const path = `done/${month}/${f.name}`
+      const k = f.folder ? null : keyFromPath(path)
+      return k?.kind === 'task' ? [{ key: k.key, remote: refOf({ path, file: f, parentId: folder }) }] : []
+    })
+    if (!live()) return
+    entry.total = files.length
+    this.emit()
+    let drawnAt = 0
+    let failed = false
+    const readFile = async (f: (typeof files)[number]) => {
+      // 1件でも読めなければその月は読めなかったことになるので、残りは読みに行かない
+      if (failed || !live()) throw new StaleRead()
+      try {
+        const r = await this.readOne(f.remote.fileId, 'task')
+        entry.read++
+        if (live() && Date.now() - drawnAt >= PROGRESS_MS) {
+          drawnAt = Date.now()
+          this.emit()
+        }
+        return r
+      } catch (e) {
+        failed = true
+        throw e
+      }
+    }
+    const reads = this.oldReads.then(() => mapPool(files, READ_AT_ONCE, readFile))
+    this.oldReads = reads.catch(() => {})
+    const texts = await reads
+    if (!live()) return
+
+    // ここから終わりまで、手元を書き換え終えるまで待ちを挟まない
+    const found = new Map<string, OldTask>()
+    // まだドライブに届いていない名前の変更を、読んだ中身にも当てる
+    const renames = [...(this.rename ? [this.rename] : []), ...this.themeRenames.slice(renamesBefore)]
+    files.forEach((f, i) => {
+      const r = texts[i]
+      if ('error' in r) return this.log(`読めないファイルを飛ばしました: ${f.remote.path}(${r.error})`)
+      const text = renames.reduce((t, x) => replaceThemeLine(t, x.area, x.from, x.to) ?? t, r.text)
+      const task = parseTask(text)
+      if (task.status === 'todo' || !task.closed) return this.log(`終えた日時の無いファイルを飛ばしました: ${f.remote.path}`)
+      const other = found.get(f.key)
+      if (!other || other.task.updated < task.updated) found.set(f.key, { task, text, remote: f.remote })
+    })
+    const changed: Doc[] = []
+    for (const [key, o] of found) {
+      if (entry.touched.has(key)) continue
+      const d = this.docs.get(key)
+      if (!d) entry.tasks.set(key, o)
+      else if (!d.dirty && this.isNewer(o, d)) {
+        Object.assign(d, { text: o.text, base: o.text, remote: o.remote })
+        changed.push(d)
+      }
+    }
+    // 前に目次へ加えたもののうち、別の端末で消されたか、ほかの月へ動いたもの
+    const listed = new Set(files.map((f) => f.key))
+    const removed = [...this.docs.values()]
+      .filter((d) => d.kind === 'task' && !d.dirty && d.remote?.parentId === folder && !listed.has(d.key) && !entry.touched.has(d.key))
+      .map((d) => d.key)
+    for (const key of removed) this.docs.delete(key)
+    entry.state = 'read'
+    await this.store.put(changed)
+    await this.store.remove(removed)
+  }
+
+  /** ドライブから読んだもののほうが、手元の写しより新しいか */
+  private isNewer(o: OldTask, d: Doc): boolean {
+    if (d.remote?.fileId === o.remote.fileId) return d.remote.modifiedTime < o.remote.modifiedTime
+    return d.text !== null && parseTask(d.text).updated < o.task.updated
+  }
+
+  /**
+   * 古い月のタスクを直せるように、親と子もいっしょに目次へ加える(読み終えた月にある分)。
+   * 加えないまま edit() すると、ドライブに同じタスクが2つできる。手元には待たずにすぐ入る
+   */
+  async adoptDoneTask(id: string) {
+    const all = [...this.oldTasks.values()].flatMap((m) => [...m.tasks])
+    const top = this.knownTasks().find((t) => t.id === id)?.parent ?? id
+    const family = all.filter(([, o]) => o.task.id === top || o.task.parent === top || o.task.id === id)
+    await this.adoptDocs(family.map(([key, o]) => ({ key, kind: 'task', text: o.text, base: o.text, remote: o.remote, dirty: false })))
+  }
+
+  /** 手元か同期で変わったタスクは、覚えている古い中身を捨てる(送り終えて docs から消えたあとに、また出てこないように) */
+  private forgetOldTask(key: string) {
+    for (const m of this.oldTasks.values()) {
+      m.tasks.delete(key)
+      m.touched.add(key)
+    }
+  }
+
   // ---- 手元で直す ----
 
   /** 手元を直して端末に残す。送るのは push() / sync() */
@@ -292,6 +456,7 @@ export class SyncEngine {
       if (c.text !== null) check(c.kind, c.text)
       const d: Doc = this.docs.get(c.key) ?? { key: c.key, kind: c.kind, text: null, base: null, remote: null, dirty: false }
       if (c.kind === 'repeatDone') this.forgetOldMonth(c.key)
+      if (c.kind === 'task') this.forgetOldTask(c.key)
       d.text = c.text
       d.dirty = true
       d.editedAt = at
@@ -310,6 +475,7 @@ export class SyncEngine {
     const run = this.queue.then(async () => {
       this.docs.clear()
       this.oldMonths = new Map()
+      this.oldTasks = new Map()
       this.folders = {}
       this.rename = null
       this.state = { syncing: false, unreadable: [] }
@@ -338,6 +504,13 @@ export class SyncEngine {
     this.rename.keys = changes.map((c) => c.key)
     for (const c of changes) this.rename.produced[c.key] = c.text!
     await this.store.setMeta('themeRename', this.rename)
+    // 読んである古い月も新しい名前にする(ドライブのほうは finishRename が書き換える)
+    for (const m of this.oldTasks.values()) {
+      for (const o of m.tasks.values()) {
+        const text = this.renamed('task', o.text)
+        if (text !== null) Object.assign(o, { text, task: parseTask(text) })
+      }
+    }
     // 手元の themes.yaml が新しくなるのと同じ時に知らせる(edit は待つ前に手元を書き換える)
     this.themeRenames = [...this.themeRenames, { area, from, to }]
     await this.edit([...changes, { key: 'themes', kind: 'themes', text: themesText }])
@@ -456,10 +629,15 @@ export class SyncEngine {
       const parentId = this.folders[dirname(f.path)]
       if (this.docs.has(f.key) || !f.mark || !f.modifiedTime || !parentId) continue
       const fileId = f.mark.slice(0, f.mark.indexOf(' '))
-      const d: Doc = { key: f.key, kind: f.kind, text: f.text, base: f.text, remote: { fileId, path: f.path, parentId, modifiedTime: f.modifiedTime }, dirty: false }
-      this.docs.set(d.key, d)
-      added.push(d)
+      added.push({ key: f.key, kind: f.kind, text: f.text, base: f.text, remote: { fileId, path: f.path, parentId, modifiedTime: f.modifiedTime }, dirty: false })
     }
+    await this.adoptDocs(added)
+  }
+
+  /** 目次に無いものだけを加える */
+  private async adoptDocs(docs: Doc[]) {
+    const added = docs.filter((d) => !this.docs.has(d.key))
+    for (const d of added) this.docs.set(d.key, d)
     if (added.length) await this.store.put(added)
   }
 
@@ -702,6 +880,7 @@ export class SyncEngine {
         toTrash.push({ id: x.file.id, path: x.path })
       }
       this.docs.set(key, doc)
+      this.forgetOldTask(key)
       changed.push(doc)
     }
 
@@ -720,7 +899,10 @@ export class SyncEngine {
         removed.push(doc.key)
       }
     }
-    for (const k of removed) this.docs.delete(k)
+    for (const k of removed) {
+      this.docs.delete(k)
+      this.forgetOldTask(k)
+    }
     this.state = { ...this.state, unreadable }
     this.emit()
     for (const r of replaced) for (const fn of this.replacedListeners) fn(r.kind, r.mine)

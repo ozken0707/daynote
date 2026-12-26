@@ -18,18 +18,20 @@ import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
-import { logicalDate } from '../model/dates'
+import { logicalDate, monthOf } from '../model/dates'
 import type { Priority, Section as RepeatSection } from '../model/types'
 import { DaySheet } from '../pick/DaySheet'
 import { useDayPick } from '../pick/useDayPick'
 import {
+  closedTogether,
   closeTask,
   reopenTask,
+  restoreTask,
   repeatOrderOf,
   repeatsOf,
   saveRepeatOrder,
   setProgressed,
-  setTaskStatus,
+  switchClosed,
   taskOrderOf,
   tasksOf,
   themesOf,
@@ -38,9 +40,12 @@ import type { TaskRow } from '../today/sections'
 import { glow, motionOK } from '../today/motion'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
+import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { FilterSheet } from './FilterSheet'
+import { DoneList } from './DoneList'
+import { doneCount, firstMonth } from './done'
+import { FilterSheet, type ListMode } from './FilterSheet'
 import { FilterButton, FilterTags } from './FilterTags'
 import { countTodo, isFiltered, matchedBy, NOTHING_LEFT, prefillOf, tagsOf, type Filter } from './filter'
 import { filterAll, FOLD_DEFAULT_CLOSED, foldKey, glowOf, withPicked, type AllGroup, type AllView, type RepeatGroup } from './build'
@@ -98,6 +103,20 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     onFilter(f)
     // 選ぶたびに一覧が変わるので、いつも一番上から見せる
     scrollTo({ top: 0 })
+  }
+  // 終えたタスクの一覧で開いている月。null はいつもの一覧。ここで持つので、ほかのタブへ移って戻るといつもの一覧に戻る
+  const [doneMonth, setDoneMonth] = useState<string | null>(null)
+  const done = doneMonth ? { month: doneMonth, tasks: engine.doneTasks(doneMonth) } : null
+  const changeMode = (m: ListMode) => {
+    if ((m === 'done') === !!done) return
+    const thisMonth = monthOf(today)
+    setDoneMonth(m === 'done' ? firstMonth(thisMonth, engine.doneTasks(thisMonth).tasks.length, engine.oldestDoneMonth()) : null)
+    scrollTo({ top: 0 })
+  }
+  const openDone = (id: string) => {
+    // 目次に無いまま直すと、ドライブに同じタスクが2つできる。手元にはすぐ入るので、待たずに開いてよい
+    engine.adoptDoneTask(id).catch((e) => console.error(e))
+    setDetailId(id)
   }
   const reorder = useReorder()
   useEffect(() => watchSlide(), [])
@@ -169,6 +188,25 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     const before = tasksOf(engine).find((t) => t.id === id)?.status
     if (!before) return
     const key = `task:${id}`
+    if (done && before === status) {
+      // 終えたタスクの一覧では戻すと行が消えるので、シートが下りてから薄くして消し、undo を出す(ほかの画面は帯を出さない)
+      setTimeout(
+        () => {
+          const t = tasksOf(engine).find((x) => x.id === id)
+          // 閉じる間に別の端末で戻っていたら何もしない
+          if (!t || t.status === 'todo') return
+          for (const x of closedTogether(engine, t)) {
+            const el = document.querySelector<HTMLElement>(`.dn [data-key="task:${x.id}"]`)
+            if (el) fadeOutGhost(el)
+          }
+          const files = reopenTask(engine, id)
+          run(files)
+          undo.show('未完了に戻しました', () => run(files.then((f) => restoreTask(engine, f))))
+        },
+        motionOK() ? SHEET_CLOSE_MS : 0,
+      )
+      return
+    }
     if (before !== 'todo') {
       // 閉じたものをもう一度押したら戻す。閉じたものを別の状態にするときは書き換えるだけ
       if (before === status) {
@@ -176,8 +214,9 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
         if (f) release(f.hold)
         run(reopenTask(engine, id))
       } else {
-        run(setTaskStatus(engine, id, status))
-        undo.show(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+        const files = switchClosed(engine, id, status)
+        run(files)
+        undo.show(STATUS_TEXT[status], () => run(files.then((f) => restoreTask(engine, f))))
       }
       return
     }
@@ -197,7 +236,7 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     )
   }
 
-  const { leftRef, rightRef } = useColumns(`${introSeq}:${tags.length}`)
+  const { leftRef, rightRef } = useColumns(`${introSeq}:${tags.length}:${!!done}`)
 
   const rowOf = (r: TaskRow) => (
     <Row
@@ -244,11 +283,14 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     <div className="all">
       <main className="screen-main">
         <header className="small-header">
-          <p className="small-title">all</p>
-          <FilterButton on={isFiltered(filter)} onOpen={openFilter} />
+          <p className="small-title">{done ? 'done' : 'all'}</p>
+          <FilterButton on={!!done || isFiltered(filter)} onOpen={openFilter} />
         </header>
         <FilterTags tags={tags} onChange={changeFilter} onOpen={openFilter} />
-        {introSeq > 0 && (
+        {introSeq > 0 && done && (
+          <DoneList engine={engine} month={done.month} onMonth={setDoneMonth} tasks={done.tasks} today={today} filter={filter} tags={tags} onOpen={openDone} />
+        )}
+        {introSeq > 0 && !done && (
           <div className="cols all-list">
             <div className="col col-left" ref={leftRef}>
               {tags.length > 0 && !shown.periods.length && <p className="flt-none">{matchedBy(tags) + NOTHING_LEFT}</p>}
@@ -266,8 +308,18 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
         <Icon name="plus" color="onink" />
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
-      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} prefill={prefillOf(filter, today)} />
-      <FilterSheet open={filtering} onClose={closeFilter} filter={filter} onChange={changeFilter} themes={themes} today={today} count={`${countTodo(input.tasks, filter)}件`} />
+      <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} prefill={done ? undefined : prefillOf(filter, today)} />
+      <FilterSheet
+        open={filtering}
+        onClose={closeFilter}
+        filter={filter}
+        onChange={changeFilter}
+        themes={themes}
+        today={today}
+        mode={done ? 'done' : 'todo'}
+        onMode={changeMode}
+        count={!done ? `${countTodo(input.tasks, filter)}件` : done.tasks.state === 'read' ? doneCount(done.month, done.tasks.tasks, filter) : undefined}
+      />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show })} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />

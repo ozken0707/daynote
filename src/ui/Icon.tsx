@@ -98,6 +98,8 @@ const ICONS = {
   'circle-check': { src: circleCheck, size: 18 },
   'triangle-alert': { src: triangleAlert, size: 14 },
   'refresh-cw': { src: refreshCw, size: 16 },
+  // 終えたタスクの一覧で、古い月を読んでいる間
+  'refresh-cw-small': { src: refreshCw, size: 14 },
 } as const
 
 export type IconName = keyof typeof ICONS

@@ -13,7 +13,7 @@ import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
 import { AREAS } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { closeTask, reopenTask, setTaskStatus, tasksOf, themesOf } from '../sync/ops'
+import { closeTask, reopenTask, restoreTask, switchClosed, tasksOf, themesOf } from '../sync/ops'
 import { MOVE_EASE, MOVE_MS } from '../today/motion'
 import { HalfSheet } from '../ui/HalfSheet'
 import { Icon } from '../ui/Icon'
@@ -123,8 +123,9 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
       showNotice(STATUS_TEXT[status], () => run(reopenTask(engine, id)))
     } else if (before === status) run(reopenTask(engine, id))
     else {
-      run(setTaskStatus(engine, id, status))
-      showNotice(STATUS_TEXT[status], () => run(setTaskStatus(engine, id, before)))
+      const files = switchClosed(engine, id, status)
+      run(files)
+      showNotice(STATUS_TEXT[status], () => run(files.then((f) => restoreTask(engine, f))))
     }
   }
 

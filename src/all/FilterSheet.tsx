@@ -12,6 +12,9 @@ import '../add/add.css'
 import '../settings/settings.css'
 import './filter.css'
 
+const MODES = ['todo', 'done'] as const
+export type ListMode = (typeof MODES)[number]
+
 type Props = {
   open: boolean
   onClose: () => void
@@ -19,7 +22,10 @@ type Props = {
   onChange: (f: Filter) => void
   themes: Themes
   today: DateStr
-  /** 下の段の右(12件)。数がまだ分からなければ無し */
+  /** 後ろに出している一覧。done は終えたタスクの一覧 */
+  mode: ListMode
+  onMode: (m: ListMode) => void
+  /** 下の段の右(12件・12月に25件)。数がまだ分からなければ無し */
   count?: string
 }
 
@@ -37,7 +43,7 @@ const DATE_LINES = [
   { field: 'due', icon: 'flag', name: 'deadline' },
 ] as const
 
-function Body({ onClose, filter, onChange, themes, today, count }: Omit<Props, 'open'>) {
+function Body({ onClose, filter, onChange, themes, today, mode, onMode, count }: Omit<Props, 'open'>) {
   // カレンダーは1つずつ開く(追加・詳細シートと同じ)
   const [calendar, setCalendar] = useState<DateField | null>(null)
   const areas: Group[] = [...themes.order, 'no area']
@@ -51,6 +57,13 @@ function Body({ onClose, filter, onChange, themes, today, count }: Omit<Props, '
         </button>
       </div>
       <div className="add-rows flt-rows">
+        <div className="st-seg flt-mode" role="radiogroup" aria-label="list">
+          {MODES.map((m) => (
+            <button key={m} role="radio" aria-checked={m === mode} className={`st-seg-item${m === mode ? ' on' : ''}`} onClick={() => onMode(m)}>
+              {m}
+            </button>
+          ))}
+        </div>
         {DATE_LINES.map(({ field, icon, name }) => (
           <Line key={field} icon={icon} name={name}>
             <DateChips
