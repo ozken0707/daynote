@@ -56,7 +56,8 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
   const plans = useEvents()
   const now = useNow()
   const today = logicalDate(now)
-  const picking = useDayPick(engine)
+  const undo = useUndo()
+  const picking = useDayPick(engine, undo.show)
   const input = { now, tasks: tasksOf(engine), taskOrder: taskOrderOf(engine) }
   const { view } = place
   // 朝4時に日が変わったら、選んでいる今日も移す。覚えている方も直しておく(次の朝も続けて移れるように)
@@ -85,7 +86,6 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
   useOpenOnSeq(addSeq, () => setAdding(true))
   const [detailId, setDetailId] = useState<string | null>(null)
   const closeDetail = useCallback(() => setDetailId(null), [])
-  const undo = useUndo()
   const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
 
   /** 日を決めたあとの並び直し: 外れる行は0.2秒で薄くなり、新しく出る行は少し上から落ちて止まる。画面は動かさない */
@@ -187,7 +187,7 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo(view, at.day, today)} eventDate={view === 'calendar' ? at.day : undefined} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>
   )
 }

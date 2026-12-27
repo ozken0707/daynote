@@ -3,7 +3,8 @@
 import { useCallback, useRef, useState } from 'react'
 import type { Task } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { setTaskDo, setTaskProgress, tasksOf } from '../sync/ops'
+import { setTaskDo, setTaskProgress, tasksOf, type UndoSave } from '../sync/ops'
+import { CHANGED, type Show } from '../ui/changed'
 import { PICK_SETTLE_MS, SHEET_CLOSE_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
 import type { DayKind, DayPick } from './days'
@@ -11,7 +12,7 @@ import type { DayKind, DayPick } from './days'
 /** 並びを止めているタスクの、決める前の日 */
 export type Held = ReadonlyMap<string, Pick<Task, 'do' | 'progress'>>
 
-export function useDayPick(engine: SyncEngine) {
+export function useDayPick(engine: SyncEngine, show: Show) {
   const [open, setOpen] = useState<{ id: string; kind: DayKind } | null>(null)
   const [held, setHeld] = useState<Held>(new Map())
   const heldRef = useRef<Held>(held)
@@ -58,13 +59,26 @@ export function useDayPick(engine: SyncEngine) {
     const days = { do: before.do, progress: before.progress }
     setPicked((m) => (m.has(p.id) ? m : new Map(m).set(p.id, days)))
     if (motionOK() && !heldRef.current.has(p.id)) put(new Map(heldRef.current).set(p.id, days))
-    let wrote = false
+    let undo: UndoSave | null = null
     try {
-      wrote = await (p.kind === 'do' ? setTaskDo(engine, p.id, p.date) : setTaskProgress(engine, p.id, p.dates))
+      undo = await (p.kind === 'do' ? setTaskDo(engine, p.id, p.date) : setTaskProgress(engine, p.id, p.dates))
     } finally {
-      timers.current.set(p.id, window.setTimeout(() => settle(p.id, onSettle), wrote ? PICK_SETTLE_MS : 0))
+      timers.current.set(p.id, window.setTimeout(() => settle(p.id, onSettle), undo ? PICK_SETTLE_MS : 0))
     }
-    if (wrote) await engine.push()
+    if (!undo) return
+    const back = undo
+    show(CHANGED, () => cancel(p.id, back).catch((e) => console.error(e)))
+    await engine.push()
+  }
+  /** 帯の undo: 書き戻してから、並べ替えの待ちもすぐにやめる(先にやめると、決めた日の並びが一瞬見える) */
+  const cancel = async (id: string, undo: UndoSave) => {
+    clearTimeout(timers.current.get(id))
+    try {
+      await undo()
+    } finally {
+      settle(id)
+    }
+    await engine.push()
   }
   /** onSettle: 並び直す直前。next は止めるのをやめたあとの held(外れる行を薄くし、移る行を落とすため) */
   const decide = (p: DayPick, onSettle?: (next: Held) => void) => {

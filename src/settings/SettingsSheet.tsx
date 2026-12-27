@@ -159,8 +159,8 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
           )}
         </div>
       </HalfSheet>
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} onDelete={(id) => removeTask(engine, id, showNotice)} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: showNotice })} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onStatus} onDelete={(id) => removeTask(engine, id, showNotice)} show={showNotice} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: showNotice })} show={showNotice} />
     </>
   )
 }

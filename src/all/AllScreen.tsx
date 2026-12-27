@@ -82,7 +82,8 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
   const { engine, introSeq } = useEngine()
   const now = useNow()
   const today = logicalDate(now)
-  const picking = useDayPick(engine)
+  const undo = useUndo()
+  const picking = useDayPick(engine, undo.show)
   const themes = themesOf(engine)
   const input = {
     now,
@@ -141,7 +142,6 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
   const closeDetail = useCallback(() => setDetailId(null), [])
   const [repeatId, setRepeatId] = useState<string | null>(null)
   const closeRepeat = useCallback(() => setRepeatId(null), [])
-  const undo = useUndo()
   const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
 
   /**
@@ -320,9 +320,9 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
         onMode={changeMode}
         count={!done ? `${countTodo(input.tasks, filter)}件` : done.tasks.state === 'read' ? doneCount(done.month, done.tasks.tasks, filter) : undefined}
       />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show })} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show })} show={undo.show} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>
   )
 }

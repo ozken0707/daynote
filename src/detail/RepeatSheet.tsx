@@ -13,7 +13,8 @@ import { logicalDate } from '../model/dates'
 import { pauseOn } from '../model/pause'
 import type { Pause, Repeat } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { repeatDonesOf, repeatsOf, saveRepeat } from '../sync/ops'
+import { repeatDonesOf, repeatsOf, saveRepeat, type UndoSave } from '../sync/ops'
+import { showSaved, type Show } from '../ui/changed'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { applyRepeatForm, formFromRepeat, hasErrors, repeatErrors, sameForm } from './form'
@@ -37,13 +38,15 @@ type Props = {
    * delete のほかは直した中身を一緒に残してから呼ぶ(必須の欄が欠けていれば理由を出して効かせない)。delete は直した中身を捨てる
    */
   onAction: (id: string, action: RepeatAction) => void
+  /** save で中身が変わったときの帯(pause・resume などと一緒に残したときは出さない) */
+  show: Show
 }
 
-export function RepeatSheet({ repeatId, engine, onClose, onAction }: Props) {
+export function RepeatSheet({ repeatId, engine, onClose, onAction, show }: Props) {
   // 閉じる動きの間も中身を出しておく
   const [shown, setShown] = useState(repeatId)
   if (repeatId && repeatId !== shown) setShown(repeatId)
-  const save = useRef<() => Promise<void>>(async () => {})
+  const save = useRef<() => Promise<UndoSave | null>>(async () => null)
   const guard = useRef<(go: () => void) => void>((go) => go())
   const repeat = shown ? repeatsOf(engine).find((r) => r.id === shown) : undefined
 
@@ -80,7 +83,10 @@ export function RepeatSheet({ repeatId, engine, onClose, onAction }: Props) {
             saveRef={save}
             guardRef={guard}
             onClose={close}
-            onSaved={onClose}
+            onSaved={(saved) => {
+              onClose()
+              showSaved(engine, saved, show)
+            }}
             onLog={() => setLogId(repeatId)}
             pause={pause}
             onAsk={setAsking}
@@ -103,10 +109,10 @@ export function RepeatSheet({ repeatId, engine, onClose, onAction }: Props) {
 type DetailProps = {
   repeat: Repeat
   engine: SyncEngine
-  saveRef: React.RefObject<() => Promise<void>>
+  saveRef: React.RefObject<() => Promise<UndoSave | null>>
   guardRef: React.RefObject<(go: () => void) => void>
   onClose: () => void
-  onSaved: () => void
+  onSaved: (saved: Promise<UndoSave | null>) => void
   onLog: () => void
   /** 今日の休止(休んでいなければ無し) */
   pause: Pause | undefined
@@ -128,20 +134,23 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onL
   useLayoutEffect(() => {
     saveRef.current = () =>
       hasErrors(errors) || !dirty
-        ? Promise.resolve()
+        ? Promise.resolve(null)
         : saveRepeat(engine, applyRepeatForm(repeat, form)).then(
-            (wrote) => {
-              if (wrote) engine.push().catch((e) => console.error(e))
+            (undo) => {
+              if (undo) engine.push().catch((e) => console.error(e))
+              return undo
             },
-            (e) => console.error(e),
+            (e) => {
+              console.error(e)
+              return null
+            },
           )
     guardRef.current = discard.request
   })
 
   const onSave = () => {
     if (hasErrors(errors)) return setTried(true)
-    saveRef.current()
-    onSaved()
+    onSaved(saveRef.current())
   }
   const shownErrors = tried ? errors : {}
   // pause・resume・再開の日も、必須の欄が欠けていたら save と同じく理由を出して効かせない(小さいシートも開かない)

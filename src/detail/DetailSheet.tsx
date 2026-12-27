@@ -10,12 +10,13 @@ import { makeId } from '../model/dates'
 import type { DateStr, Status, Task } from '../model/types'
 import { PRIORITIES } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
-import { addSubtask, saveTask, setTaskStatus, taskOrderOf, tasksOf } from '../sync/ops'
+import { addSubtask, saveTask, setTaskStatus, taskOrderOf, tasksOf, type UndoSave } from '../sync/ops'
 import { MovingItems, ReorderGrip } from '../list/Rows'
 import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { ChipFace } from '../ui/ChipFace'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
+import { showSaved, type Show } from '../ui/changed'
 import { dropIn } from '../ui/motion'
 import { applyForm, childrenOf, formFromTask, hasErrors, kidBase, sameForm, subtaskFields, taskErrors } from './form'
 import { SubtaskSheet } from './SubtaskSheet'
@@ -39,9 +40,11 @@ type Props = {
   onStatus: (id: string, status: 'done' | 'dropped') => void
   /** delete を押して窓でも delete を選んだとき。シートは閉じ(子を消しても親へは戻らない)、直した中身は捨てる。動きと書き込みは一覧の側でする */
   onDelete: (id: string) => void
+  /** save で中身が変わったときの帯(done・dropped と一緒に残したときは出さない) */
+  show: Show
 }
 
-export function DetailSheet({ taskId, engine, today, onClose, onStatus, onDelete }: Props) {
+export function DetailSheet({ taskId, engine, today, onClose, onStatus, onDelete, show }: Props) {
   // 親・子へ移ったときは、シートを閉じずに中身だけ入れ替える
   const [shown, setShown] = useState(taskId)
   const [opened, setOpened] = useState(taskId)
@@ -49,7 +52,7 @@ export function DetailSheet({ taskId, engine, today, onClose, onStatus, onDelete
     setOpened(taskId)
     if (taskId) setShown(taskId)
   }
-  const save = useRef<() => Promise<void>>(async () => {})
+  const save = useRef<() => Promise<UndoSave | null>>(async () => null)
   // 変更を捨ててよいか確かめてから進む(中のシートが、変更があるかを知っている)
   const guard = useRef<(go: () => void) => void>((go) => go())
 
@@ -70,7 +73,10 @@ export function DetailSheet({ taskId, engine, today, onClose, onStatus, onDelete
           saveRef={save}
           guardRef={guard}
           onClose={close}
-          onSaved={onClose}
+          onSaved={(saved) => {
+            onClose()
+            showSaved(engine, saved, show)
+          }}
           onGo={go}
           onStatus={(s) => {
             const id = task.id
@@ -91,12 +97,12 @@ type DetailProps = {
   task: Task
   engine: SyncEngine
   today: DateStr
-  saveRef: React.RefObject<() => Promise<void>>
+  saveRef: React.RefObject<() => Promise<UndoSave | null>>
   guardRef: React.RefObject<(go: () => void) => void>
   /** × を押したとき(変更があれば聞いてから閉じる) */
   onClose: () => void
-  /** 保存し終えて閉じる */
-  onSaved: () => void
+  /** 保存して閉じる */
+  onSaved: (saved: Promise<UndoSave | null>) => void
   onGo: (id: string) => void
   onStatus: (s: 'done' | 'dropped') => void
   onDelete: () => void
@@ -124,20 +130,23 @@ function TaskDetail({ task, engine, today, saveRef, guardRef, onClose, onSaved, 
   useLayoutEffect(() => {
     saveRef.current = () =>
       hasErrors(errors) || !(dirty || strayKind)
-        ? Promise.resolve()
+        ? Promise.resolve(null)
         : saveTask(engine, applyForm(task, form)).then(
-            (wrote) => {
-              if (wrote) engine.push().catch((e) => console.error(e))
+            (undo) => {
+              if (undo) engine.push().catch((e) => console.error(e))
+              return undo
             },
-            (e) => console.error(e),
+            (e) => {
+              console.error(e)
+              return null
+            },
           )
     guardRef.current = discard.request
   })
 
   const onSave = () => {
     if (hasErrors(errors)) return setTried(true)
-    saveRef.current()
-    onSaved()
+    onSaved(saveRef.current())
   }
   // done / dropped も、必須の欄が欠けていたら save と同じく理由を出して効かせない(直した中身を黙って捨てない)
   const onState = (s: 'done' | 'dropped') => {

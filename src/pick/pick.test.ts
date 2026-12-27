@@ -87,10 +87,10 @@ it('do の save: 進める日を選べばそこから外れ、変えていなけ
   await e.sync()
   const a = await addTask(e, { title: 'a', do: '2026-12-16', progress: ['2026-12-18', '2026-12-19'] }, NOW)
   const get = () => tasksOf(e).find((t) => t.id === a.id)!
-  expect(await setTaskDo(e, a.id, '2026-12-16', NOW)).toBe(false)
-  expect(await setTaskDo(e, a.id, '2026-12-18', NOW)).toBe(true)
+  expect(await setTaskDo(e, a.id, '2026-12-16', NOW)).toBeNull()
+  expect(await setTaskDo(e, a.id, '2026-12-18', NOW)).toBeTypeOf('function')
   expect(get()).toMatchObject({ do: '2026-12-18', progress: ['2026-12-19'] })
-  expect(await setTaskDo(e, a.id, undefined, NOW)).toBe(true)
+  expect(await setTaskDo(e, a.id, undefined, NOW)).toBeTypeOf('function')
   expect(get().do).toBeUndefined()
   expect(get().progress).toEqual(['2026-12-19'])
 })

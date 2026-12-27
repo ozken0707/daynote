@@ -304,12 +304,12 @@ export async function switchClosed(engine: SyncEngine, id: string, status: 'done
   return before
 }
 
-/** 左スライド・カーソルのボタンから、やる日だけを決める(undefined で外す)。進める日だった日は進める日から外れる。書いたら true */
+/** 左スライド・カーソルのボタンから、やる日だけを決める(undefined で外す)。進める日だった日は進める日から外れる。返すものは saveTask と同じ */
 export function setTaskDo(engine: SyncEngine, id: string, date: DateStr | undefined, now = new Date()) {
   return saveTask(engine, { ...getTask(engine, id), do: date }, now)
 }
 
-/** 進める日だけを決める(選んだ日の全部)。書いたら true */
+/** 進める日だけを決める(選んだ日の全部)。返すものは saveTask と同じ */
 export function setTaskProgress(engine: SyncEngine, id: string, dates: DateStr[], now = new Date()) {
   return saveTask(engine, { ...getTask(engine, id), progress: sortDates(dates) }, now)
 }
@@ -336,11 +336,53 @@ export async function setTaskStatus(engine: SyncEngine, id: string, status: Stat
   else await switchClosed(engine, id, status, now)
 }
 
+/** 直したものを元に戻す: その save で変えた項目だけを前の値にする(帯が出ている間に変わったほかの項目は残す) */
+export type UndoSave = (now?: Date) => Promise<void>
+
+/** a と b で値が違う項目 */
+function changedKeys<T extends object, K extends keyof T>(keys: readonly K[], a: T, b: T): K[] {
+  return keys.filter((k) => JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null))
+}
+
+/** current のうち、keys だけを before の値にしたもの */
+function putBack<T extends object, K extends keyof T>(current: T, before: T, keys: readonly K[]): T {
+  const next = { ...current }
+  for (const k of keys) {
+    if (before[k] === undefined) delete next[k]
+    else next[k] = before[k]
+  }
+  return next
+}
+
 /**
- * 詳細シートで直したものを残す。直した項目が無ければ何も書かない(updated も変えない)。
- * 親の時期を変えたら、残りの子も同じ時期に変える。親のエリア・テーマを変えたら、子も全部(閉じた子も)同じにする。書いたら true
+ * タスクをまとめて書き(engine.edit は1回)、元に戻す関数を返す。戻すときは今の中身を読み直し、変えた項目だけを前の値にして、
+ * これも1回で書く。もう消えているタスクは飛ばす。過ぎた進める日は、書くときに外れるだけなので比べない
  */
-export async function saveTask(engine: SyncEngine, edited: Task, now = new Date()): Promise<boolean> {
+async function writeTasks(engine: SyncEngine, pairs: { before: Task; after: Task }[], now: Date): Promise<UndoSave> {
+  const today = logicalDate(now)
+  const edits = pairs.map(({ before, after }) => ({ before, keys: changedKeys(EDITABLE, tidyProgress(before, today), tidyProgress(after, today)) }))
+  await engine.edit(pairs.map((p) => taskChange(p.after, now)))
+  return async (at = new Date()) => {
+    const changes = edits.flatMap(({ before, keys }) => {
+      const text = engine.getDoc(`task:${before.id}`)?.text
+      if (!text) return []
+      const current = parseTask(text)
+      let next = putBack(current, before, keys)
+      // その間に別の端末でエリアや締切が変わっていたら、合わなくなった種類・時刻は戻さない
+      if (next.area !== before.area) next = withoutStrayKind(next)
+      if (!next.due) delete next.due_time
+      return changedKeys(EDITABLE, current, next).length ? [taskChange({ ...next, updated: formatDateTime(at) }, at)] : []
+    })
+    if (changes.length) await engine.edit(changes)
+  }
+}
+
+/**
+ * 詳細シートで直したものを残す。直した項目が無ければ何も書かず(updated も変えない)、null を返す。
+ * 親の時期を変えたら、残りの子も同じ時期に変える。親のエリア・テーマを変えたら、子も全部(閉じた子も)同じにする。
+ * 書いたら、一緒に変わった子も含めて元に戻す関数を返す
+ */
+export async function saveTask(engine: SyncEngine, edited: Task, now = new Date()): Promise<UndoSave | null> {
   const before = getTask(engine, edited.id)
   // エリアが university・study でなければ kind は消す(今あるファイルの合わない kind も、save したときに消す)
   const next = withoutStrayKind(edited)
@@ -348,7 +390,7 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
   const today = logicalDate(now)
   const [was, will] = [tidyProgress(before, today), tidyProgress(next, today)]
   const changed = EDITABLE.some((k) => String(was[k] ?? '') !== String(will[k] ?? ''))
-  if (!changed) return false
+  if (!changed) return null
   const at = formatDateTime(now)
   const saved: Task = { ...before, ...pickEditable(next), updated: at }
   for (const k of EDITABLE) if (next[k] === undefined) delete saved[k]
@@ -359,18 +401,17 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
     if (p?.text) Object.assign(saved, withParentPlace(saved, parseTask(p.text)))
     if (!kindAllowed(saved.area)) delete saved.kind
   }
-  const changes = [taskChange(saved, now)]
+  const pairs = [{ before, after: saved }]
   if (!saved.parent) {
     for (const kid of tasksOf(engine)) {
       if (kid.parent !== saved.id) continue
       let next = withParentPlace(kid, saved)
       if (kid.status === 'todo' && saved.priority !== before.priority && kid.priority !== saved.priority) next = { ...next, priority: saved.priority }
       if (next === kid) continue
-      changes.push(taskChange({ ...next, updated: at }, now))
+      pairs.push({ before: kid, after: { ...next, updated: at } })
     }
   }
-  await engine.edit(changes)
-  return true
+  return writeTasks(engine, pairs, now)
 }
 
 /**
@@ -533,18 +574,20 @@ function getRepeat(engine: SyncEngine, id: string): Repeat {
 
 const REPEAT_EDITABLE = ['title', 'section', 'days', 'target_min', 'goal', 'tier', 'area', 'theme', 'body'] as const
 
-/** 詳細シートで直した繰り返しを残す。休止(pauses)はここでは変えず、ファイルの今の値を残す。何も変えていなければ書かない(updated も変えない)。書いたら true */
-export async function saveRepeat(engine: SyncEngine, next: Repeat, now = new Date()): Promise<boolean> {
+/** 詳細シートで直した繰り返しを残す。休止(pauses)はここでは変えず、ファイルの今の値を残す。何も変えていなければ書かず(updated も変えない)、null。書いたら元に戻す関数を返す */
+export async function saveRepeat(engine: SyncEngine, next: Repeat, now = new Date()): Promise<UndoSave | null> {
   const before = getRepeat(engine, next.id)
-  const same = (k: (typeof REPEAT_EDITABLE)[number]) => JSON.stringify(before[k] ?? null) === JSON.stringify(next[k] ?? null)
-  if (REPEAT_EDITABLE.every(same)) return false
-  const saved: Repeat = { ...before, updated: formatDateTime(now) }
-  for (const k of REPEAT_EDITABLE) {
-    if (next[k] === undefined) delete saved[k]
-    else (saved as Record<string, unknown>)[k] = next[k]
+  const keys = changedKeys(REPEAT_EDITABLE, before, next)
+  if (!keys.length) return null
+  await engine.edit([repeatChange({ ...putBack(before, next, keys), updated: formatDateTime(now) })])
+  return async (at = new Date()) => {
+    // もう消えていたら何もしない
+    const text = engine.getDoc(`repeat:${next.id}`)?.text
+    if (!text) return
+    const current = parseRepeat(text)
+    const back = putBack(current, before, keys)
+    if (changedKeys(REPEAT_EDITABLE, current, back).length) await engine.edit([repeatChange({ ...back, updated: formatDateTime(at) })])
   }
-  await engine.edit([repeatChange(saved)])
-  return true
 }
 
 /** 休止の書き込みを元に戻す: pauses だけを押す前に戻す(同時に保存したほかの直しはそのまま) */

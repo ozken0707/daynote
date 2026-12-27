@@ -104,7 +104,8 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   const selected = selectedDay(today, picked)
   // やめたにした行は一覧から消えるので、ペンの線と輪を見せる間だけ完了の形で残す(ファイルはすぐ書く)
   const [lingering, setLingering] = useState<{ date: DateStr; item: Linger }[]>([])
-  const picking = useDayPick(engine)
+  const undo = useUndo()
+  const picking = useDayPick(engine, undo.show)
   const build = (held: Held) =>
     withLinger(
       withPicked(
@@ -151,7 +152,6 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   // 趣味の時間のシート。行が一覧から消えたら(休止など)閉じる
   const [hobbyKey, setHobbyKey] = useState<string | null>(null)
   const closeHobby = useCallback(() => setHobbyKey(null), [])
-  const undo = useUndo()
   const unlinger = (id: string) => setLingering((list) => list.filter((l) => l.item.row.kind !== 'task' || l.item.row.id !== id))
   /** その行(写しも)の見出しの並びを止めるのをやめる */
   const releaseAll = (v: TodayView, row: TaskRow) => placesOf(v, row).forEach((p) => release(`${v.date}:${p.section}`))
@@ -448,9 +448,9 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine)) })} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine)) })} show={undo.show} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
-      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} />
+      <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>
   )
 }

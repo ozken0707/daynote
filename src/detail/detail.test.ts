@@ -92,7 +92,7 @@ describe('閉じると保存する', () => {
     const t = await addTask(e, { title: '読む', do: '2026-12-17' }, NOW, 'a')
     await e.push()
     const before = e.getDoc('task:a')!.text
-    expect(await saveTask(e, applyForm(t, formFromTask(t)), LATER)).toBe(false)
+    expect(await saveTask(e, applyForm(t, formFromTask(t)), LATER)).toBeNull()
     expect(e.getDoc('task:a')!.text).toBe(before)
     expect(e.getDoc('task:a')!.dirty).toBe(false)
   })
@@ -100,7 +100,7 @@ describe('閉じると保存する', () => {
   it('変えたら書き、updated だけ新しくする', async () => {
     const { e } = await setup()
     const t = await addTask(e, { title: '読む' }, NOW, 'a')
-    expect(await saveTask(e, applyForm(t, { ...formFromTask(t), title: '読み直す', body: 'p.3' }), LATER)).toBe(true)
+    expect(await saveTask(e, applyForm(t, { ...formFromTask(t), title: '読み直す', body: 'p.3' }), LATER)).toBeTypeOf('function')
     const saved = parseTask(e.getDoc('task:a')!.text!)
     expect(saved).toMatchObject({ title: '読み直す', body: 'p.3', created: '2026-12-17T12:00:00+09:00', updated: '2026-12-17T13:00:00+09:00' })
   })
@@ -363,9 +363,9 @@ describe('繰り返しを保存・休止・消す', () => {
     const { e } = await setup()
     const r = await addRepeat(e, { title: 'ギター', section: 'hobbies', target_min: 180, area: 'hobby' }, NOW, 'r1')
     await e.push()
-    expect(await saveRepeat(e, applyRepeatForm(r, formFromRepeat(r)), LATER)).toBe(false)
+    expect(await saveRepeat(e, applyRepeatForm(r, formFromRepeat(r)), LATER)).toBeNull()
     expect(e.getDoc('repeat:r1')!.dirty).toBe(false)
-    expect(await saveRepeat(e, applyRepeatForm(r, { ...formFromRepeat(r), targetHours: '4' }), LATER)).toBe(true)
+    expect(await saveRepeat(e, applyRepeatForm(r, { ...formFromRepeat(r), targetHours: '4' }), LATER)).toBeTypeOf('function')
     expect(parseRepeat(e.getDoc('repeat:r1')!.text!)).toMatchObject({ target_min: 240, created: '2026-12-17T12:00:00+09:00', updated: '2026-12-17T13:00:00+09:00' })
   })
 
@@ -424,7 +424,7 @@ describe('種類(kind)はエリアが university・study のときだけ', () =>
     expect(f.kind).toBe('assignment')
     expect(applyForm(t, f).kind).toBeUndefined()
     expect(applyForm(t, { ...f, area: 'university' }).kind).toBe('assignment')
-    expect(await saveTask(e, applyForm(t, { ...f, area: 'university' }), LATER)).toBe(false)
+    expect(await saveTask(e, applyForm(t, { ...f, area: 'university' }), LATER)).toBeNull()
   })
 
   it('今あるファイルの合わない kind は、読むときはそのまま、そのタスクを save したときに消す(ほかのタスクは書き換えない)', async () => {
@@ -435,7 +435,7 @@ describe('種類(kind)はエリアが university・study のときだけ', () =>
     expect(get(e, 'x').kind).toBe('exam')
     // 何も直さずに save しても消える(詳細シートは合わない kind があれば save で書く)
     const t = get(e, 'x')
-    expect(await saveTask(e, applyForm(t, formFromTask(t)), LATER)).toBe(true)
+    expect(await saveTask(e, applyForm(t, formFromTask(t)), LATER)).toBeTypeOf('function')
     await e.push()
     expect(parseTask(drive.find('tasks/x.md')!.text).kind).toBeUndefined()
     expect(parseTask(drive.find('tasks/y.md')!.text).kind).toBe('assignment')

@@ -69,7 +69,7 @@ describe('書くとき', () => {
     const t = { ...base, progress: ['2026-12-20', '2026-12-26'], progressed: ['2026-12-20'] }
     await e.edit([{ key: 'task:t', kind: 'task', text: serializeTask(t) }])
     const before = text(e, 't')
-    expect(await saveTask(e, { ...t, progress: ['2026-12-26'] }, NOW)).toBe(false)
+    expect(await saveTask(e, { ...t, progress: ['2026-12-26'] }, NOW)).toBeNull()
     expect(text(e, 't')).toBe(before)
     await saveTask(e, { ...t, title: '直した' }, NOW)
     expect(get(e, 't')).toMatchObject({ progress: ['2026-12-26'], progressed: ['2026-12-20'] })
@@ -79,7 +79,7 @@ describe('書くとき', () => {
     const a = await addTask(e, { title: 'a', due: '2027-01-08' }, NOW)
     await setTaskProgress(e, a.id, ['2026-12-30', '2026-12-26'], NOW)
     expect(get(e, a.id)).toMatchObject({ title: 'a', due: '2027-01-08', progress: ['2026-12-26', '2026-12-30'] })
-    expect(await setTaskProgress(e, a.id, ['2026-12-26', '2026-12-30'], LATER)).toBe(false)
+    expect(await setTaskProgress(e, a.id, ['2026-12-26', '2026-12-30'], LATER)).toBeNull()
     await setTaskProgress(e, a.id, [], NOW)
     expect(text(e, a.id)).not.toContain('progress')
   })
