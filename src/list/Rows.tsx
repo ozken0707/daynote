@@ -6,7 +6,9 @@ import { Icon } from '../ui/Icon'
 import { dropIn, takeDrop } from '../ui/motion'
 import { FitSub } from './FitSub'
 import type { DayKind } from '../pick/days'
-import { pressable } from './pressable'
+import { HeadDot, PickDot } from '../pick/SelectParts'
+import type { HeadSelect, RowSelect } from '../pick/useSelect'
+import { checkable, pressable } from './pressable'
 import { baseKey } from './rowKey'
 import { closeSlide } from './slide'
 import { takeSettle, type ReorderBind } from './reorder'
@@ -51,11 +53,14 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
   )
 }
 
-/** 見出し(細く大きく、区切り線と件数なし)と行の並び。foot は行の下に置く、タスクではない行 */
-export function Section({ title, rowsKey, children, foot }: { title: string; rowsKey: string; children: ReactNode; foot?: ReactNode }) {
+/** 見出し(細く大きく、区切り線と件数なし)と行の並び。foot は行の下に置く、タスクではない行。select はまとめて選んでいる間の見出しの丸 */
+export function Section({ title, rowsKey, children, foot, select }: { title: string; rowsKey: string; children: ReactNode; foot?: ReactNode; select?: HeadSelect }) {
   return (
     <section className="section" data-section={title}>
-      <h2 className="heading">{title}</h2>
+      <h2 className="heading">
+        <HeadDot title={title} select={select} />
+        {title}
+      </h2>
       {/* rowsKey が変わったら作り直す(すべらせない) */}
       <MovingItems key={rowsKey} className="items">
         {children}
@@ -65,7 +70,7 @@ export function Section({ title, rowsKey, children, foot }: { title: string; row
   )
 }
 
-type RowProps = { row: TaskRow; everyday?: boolean; onToggle?: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void }
+type RowProps = { row: TaskRow; everyday?: boolean; onToggle?: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void; select?: RowSelect }
 
 /** やる日・進める日の前の、小さく薄い do・progress */
 function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
@@ -86,20 +91,28 @@ function CheckMark({ everyday }: { everyday?: boolean }) {
   )
 }
 
-/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。onToggle が無ければ四角なし(week 画面)。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる */
-export function Row({ row, everyday, onToggle, onOpen, reorder, onPickDay }: RowProps) {
+/** 選んでいる間: 完了・詳細・長押し・grip・スライド・行に出るボタンは全部止める(並びのまとまりの名前だけ残す) */
+const stillOf = ({ row, everyday, reorder }: Omit<RowProps, 'select'>): Omit<RowProps, 'select'> => ({ row, everyday, reorder: reorder && { row: { 'data-group': reorder.row['data-group'] } } })
+
+/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。onToggle が無ければ四角なし(week 画面)。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる。select はまとめて選んでいる間だけ */
+export function Row({ select, ...props }: RowProps) {
+  const { row, everyday, onToggle, onOpen, reorder, onPickDay } = select ? { ...stillOf(props), onToggle: props.onToggle } : props
+  const picking = select && select !== 'off' ? select : undefined
   // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
   const progressed = !row.done && row.progress === 'done'
   return (
     <div
-      className={`row${row.done ? ' done' : ''}${progressed ? ' progressed' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}${row.pickable && onPickDay ? ' slidable' : ''}`}
+      className={`row${picking ? ' selectable' : select ? ' off' : ''}${row.done ? ' done' : ''}${progressed ? ' progressed' : ''}${row.child ? ' child' : ''}${reorder?.grip ? ' reorderable' : ''}${row.pickable && onPickDay ? ' slidable' : ''}`}
       data-key={row.key}
       data-child={row.child ? '' : undefined}
+      inert={select === 'off'}
       {...reorder?.row}
+      {...(picking && checkable(row.title, picking))}
     >
       {reorder?.grip && <ReorderGrip {...reorder.grip} />}
       <div className="row-slide">
-        {onToggle && (
+        {picking && <PickDot on={picking.on} />}
+        {onToggle && !picking && (
           <button
             className="check"
             aria-pressed={row.done || progressed}

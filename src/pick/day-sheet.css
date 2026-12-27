@@ -21,6 +21,10 @@
   letter-spacing: 0.33px;
   color: var(--sub);
 }
+.ds-count {
+  font-family: var(--font-ja);
+  color: var(--ink);
+}
 .ds-title {
   overflow: hidden;
   white-space: nowrap;
@@ -33,6 +37,17 @@
   width: 44px;
   height: 44px;
   margin-right: -13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* まとめて選び始める印。押せる幅は44で、× の方へ10重ねて見た目の間を詰める(Figma「シート/選ぶ印」) */
+.ds-select {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -50,4 +65,15 @@
 .ds-note {
   font: 400 11px/15px var(--font-ja);
   color: var(--sub);
+}
+.ds-note.warn {
+  color: var(--warn);
+}
+/* 値は src/ui/media.ts の MOUSE と同じ。シートの上の端で切れないよう、印の下に出す */
+@media (hover: hover) and (pointer: fine) {
+  .ds-select[data-tip]::before {
+    left: 50%;
+    top: calc(100% - 6px);
+    translate: -50% 0;
+  }
 }

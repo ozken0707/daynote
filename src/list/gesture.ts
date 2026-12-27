@@ -1,4 +1,4 @@
-// 行に触れた指が、長押しの並べ替え・左スライド・スクロールのどれになるかの決まり(仕様書「進める日」の「日を選ぶ」)。
+// 行に触れた指が、長押しの並べ替え・左スライド・右スライド・スクロールのどれになるかの決まり(仕様書「進める日」の「日を選ぶ」と「まとめて日を変える」)。
 // 決めるのはここだけ。reorder.ts が pointerdown から追い、ここに聞く。
 // スライドの手ざわりの値も、全部この下の定数にまとめる(動かすのは slide.ts)。
 
@@ -24,16 +24,26 @@ const SETTLE_SLOPE_MAX = 5
 const OVER_RATIO = 0.25
 /** 引きすぎの一番遠い所(px) */
 const OVER_MAX_PX = 24
+/** 右へこれだけ引いて離すと、その行を選んで、まとめて日を変える状態が始まる */
+export const PULL_PX = 44
+/** 右へは、ここより先は重くなる(OVER_RATIO と同じ割合で、最大 PULL_OVER_MAX_PX) */
+const PULL_FREE_PX = 56
+const PULL_OVER_MAX_PX = 20
+/** 離したあと、行が元の場所へ戻る時間 */
+export const PULL_BACK_MS = 200
 
-/** hold: まだ長押しになれる / wait: 長押しはもう無い、スライドはまだ決まらない / slide / none: スクロールなどに譲る */
-export type Gesture = 'hold' | 'wait' | 'slide' | 'none'
+/** hold: まだ長押しになれる / wait: 長押しはもう無い、スライドはまだ決まらない / slide / pull: 右へ引いて選び始める / none: スクロールなどに譲る */
+export type Gesture = 'hold' | 'wait' | 'slide' | 'pull' | 'none'
 
-/** slide: スライドできる行・指か。opened: もう開いているか(閉じているときは左へだけ動く) */
-export function gestureOf(dx: number, dy: number, { slide, opened }: { slide: boolean; opened: boolean }): Gesture {
+/**
+ * slide: スライドできる行・指か。opened: もう開いているか(開いていれば右へは閉じるだけ)。
+ * pull: 閉じている行を右へ引いて選び始められるか(カレンダーの一覧などでは付けず、右へは何も起きない)
+ */
+export function gestureOf(dx: number, dy: number, { slide, opened, pull = false }: { slide: boolean; opened: boolean; pull?: boolean }): Gesture {
   if (Math.hypot(dx, dy) <= HOLD_SLOP_PX) return 'hold'
   if (!slide) return 'none'
   const sideways = Math.abs(dx) > Math.abs(dy) * SLIDE_RATIO
-  if (Math.abs(dx) >= SLIDE_START_PX && sideways) return dx < 0 || opened ? 'slide' : 'none'
+  if (Math.abs(dx) >= SLIDE_START_PX && sideways) return dx < 0 || opened ? 'slide' : pull ? 'pull' : 'none'
   return Math.abs(dy) >= SLIDE_START_PX ? 'none' : 'wait'
 }
 
@@ -52,6 +62,18 @@ export function staysOpen({ pulled, width, speed, opened }: { pulled: number; wi
 export function pullTo(wanted: number, width: number, over: boolean) {
   if (wanted <= width) return Math.max(0, wanted)
   return width + (over ? Math.min((wanted - width) * OVER_RATIO, OVER_MAX_PX) : 0)
+}
+
+/** 右へ引いた行の位置。wanted: 指のとおりなら右へ出る幅。over が false なら、重くなる所で止める */
+export function pullRight(wanted: number, over: boolean) {
+  if (wanted <= PULL_FREE_PX) return Math.max(0, wanted)
+  return PULL_FREE_PX + (over ? Math.min((wanted - PULL_FREE_PX) * OVER_RATIO, PULL_OVER_MAX_PX) : 0)
+}
+
+/** 右へ by 引いたときの、丸の濃さ(四角はその分薄れる)と大きさ、黒くなったか */
+export function pullDot(by: number) {
+  const share = Math.min(1, by / PULL_PX)
+  return { share, scale: 0.6 + 0.4 * share, on: by >= PULL_PX }
 }
 
 /**

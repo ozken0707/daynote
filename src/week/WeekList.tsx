@@ -5,7 +5,9 @@ import { DayName, EventRows } from '../events/EventRows'
 import { MovingItems } from '../list/Rows'
 import { glideTo, openScroll } from '../list/openScroll'
 import { useColumns } from '../list/useColumns'
-import { useFold } from '../list/useFold'
+import { useFold, useReportFold } from '../list/useFold'
+import { HeadDot } from '../pick/SelectParts'
+import type { HeadSelect } from '../pick/useSelect'
 import type { DateStr } from '../model/types'
 import { weekdayWord, type TaskRow } from '../today/sections'
 import { toneClass } from '../today/tone'
@@ -14,10 +16,23 @@ import { COLS, matches } from '../ui/media'
 import { sectionName, type WeekDay, type WeekView } from './build'
 
 const NO_DAY_FOLD_KEY = 'daynote.fold.no-day'
+/** たたんだことを知らせるときの、no day の名前 */
+export const NO_DAY = 'no day'
 
-type Props = { view: WeekView; book: EventBook; rowOf: (r: TaskRow) => ReactNode; introSeq: number; addRef: RefObject<HTMLButtonElement | null> }
+type Props = {
+  view: WeekView
+  book: EventBook
+  rowOf: (r: TaskRow) => ReactNode
+  introSeq: number
+  addRef: RefObject<HTMLButtonElement | null>
+  /** まとめて選んでいる間の、日付の左の丸 */
+  headOf: (rows: TaskRow[]) => HeadSelect | undefined
+  onFold: (name: string, closed: boolean) => void
+  /** まとめて選んでいる間(予定を押せなくする) */
+  off: boolean
+}
 
-export function WeekList({ view, book, rowOf, introSeq, addRef }: Props) {
+export function WeekList({ view, book, rowOf, introSeq, addRef, headOf, onFold, off }: Props) {
   const { leftRef, rightRef, placeNow } = useColumns(introSeq)
   /** no day を押して開いたとき: 中身が + やタブの下に隠れるなら、見出しが画面の上から3分の1に来るまで送る */
   const showNoDay = (section: HTMLElement) => {
@@ -32,11 +47,11 @@ export function WeekList({ view, book, rowOf, introSeq, addRef }: Props) {
     <div className="cols week-list">
       <div className="col col-left" ref={leftRef}>
         {view.days.map((d) => (
-          <Day key={d.date} day={d} today={view.today} book={book} rowOf={rowOf} />
+          <Day key={d.date} day={d} today={view.today} book={book} rowOf={rowOf} select={headOf(d.groups.flatMap((g) => g.rows))} off={off} />
         ))}
       </div>
       <div className="col col-right" ref={rightRef}>
-        <NoDay count={view.noDay.length} onOpened={showNoDay}>
+        <NoDay count={view.noDay.length} onOpened={showNoDay} onFold={onFold}>
           {view.noDay.map(rowOf)}
         </NoDay>
       </div>
@@ -48,9 +63,10 @@ export function WeekList({ view, book, rowOf, introSeq, addRef }: Props) {
  * 日の決まっていないタスク。件数の1行にたためる。閉じたかは端末ごとに覚え、初めての端末では2列(900px 以上)なら開き、狭ければ閉じている。
  * 0件なら見出しごと出さない。2列のときだけは右の列が空になるので、見出しを残して1行出す(出し分けは week.css)
  */
-function NoDay({ count, children, onOpened }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => void }) {
+function NoDay({ count, children, onOpened, onFold }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => void; onFold: Props['onFold'] }) {
   const ref = useRef<HTMLElement>(null)
   const fold = useFold(NO_DAY_FOLD_KEY, !matches(COLS), () => ref.current && onOpened(ref.current))
+  useReportFold(NO_DAY, fold.closed, onFold)
   if (!count) {
     return (
       <section className="period no-day none">
@@ -76,18 +92,18 @@ function NoDay({ count, children, onOpened }: { count: number; children: ReactNo
 }
 
 /** 1日。大きい日付と曜日の下に、小さい見出し(deadline・do・progress)を左の列に置いて行を並べ、いちばん下に予定。何も無い日は日付だけを灰色で残す */
-function Day({ day, today, book, rowOf }: { day: WeekDay; today: DateStr; book: EventBook; rowOf: (r: TaskRow) => ReactNode }) {
+function Day({ day, today, book, rowOf, select, off }: { day: WeekDay; today: DateStr; book: EventBook; rowOf: (r: TaskRow) => ReactNode; select?: HeadSelect; off: boolean }) {
+  const date = `${day.date.slice(5, 7)}.${day.date.slice(8)}`
   return (
     <section className={`week-day${day.groups.length || book.busy(day.date) ? '' : ' none'}`}>
       <div className="week-date">
-        <h2 className="period-title">
-          {day.date.slice(5, 7)}.{day.date.slice(8)}
-        </h2>
+        <HeadDot title={date} select={select} />
+        <h2 className="period-title">{date}</h2>
         <p className={`week-weekday ${toneClass(day.date, book.isHoliday(day.date))}`}>{weekdayWord(day.date)}</p>
         <DayName name={book.dayName(day.date)} />
       </div>
       <DayGroups day={day} rowOf={rowOf} />
-      <EventRows rows={book.weekRows(day.date, today)} />
+      <EventRows rows={book.weekRows(day.date, today)} off={off} />
     </section>
   )
 }

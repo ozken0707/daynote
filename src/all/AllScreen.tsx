@@ -15,13 +15,16 @@ import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
 import { watchSlide } from '../list/slide'
 import { useColumns } from '../list/useColumns'
-import { useFold } from '../list/useFold'
+import { useFold, useFoldedNames, useReportFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { logicalDate, monthOf } from '../model/dates'
 import type { Priority, Section as RepeatSection } from '../model/types'
 import { DaySheet } from '../pick/DaySheet'
+import { visibleOf } from '../pick/select'
+import { HeadDot, SelectBar } from '../pick/SelectParts'
 import { useDayPick } from '../pick/useDayPick'
+import { useSelect } from '../pick/useSelect'
 import {
   closedTogether,
   closeTask,
@@ -48,7 +51,7 @@ import { doneCount, firstMonth } from './done'
 import { FilterSheet, type ListMode } from './FilterSheet'
 import { FilterButton, FilterTags } from './FilterTags'
 import { countTodo, isFiltered, matchedBy, NOTHING_LEFT, prefillOf, tagsOf, type Filter } from './filter'
-import { filterAll, FOLD_DEFAULT_CLOSED, foldKey, glowOf, withPicked, type AllGroup, type AllView, type RepeatGroup } from './build'
+import { filterAll, FOLD_DEFAULT_CLOSED, foldKey, glowOf, rowsOfGroup, withPicked, type AllGroup, type AllView, type RepeatGroup } from './build'
 import './all.css'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
@@ -114,6 +117,10 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     setDoneMonth(m === 'done' ? firstMonth(thisMonth, engine.doneTasks(thisMonth).tasks.length, engine.oldestDoneMonth()) : null)
     scrollTo({ top: 0 })
   }
+  // まとめて日を変えるために選んでいるもの。たたんだ時期の中と、絞って出ていない行は、見えていない
+  const { folded, report } = useFoldedNames()
+  const seen = done ? [] : shown.periods.filter((p) => !folded.has(p.name)).flatMap((p) => p.groups.flatMap(rowsOfGroup))
+  const selecting = useSelect(visibleOf(seen, input.tasks))
   const openDone = (id: string) => {
     // 目次に無いまま直すと、ドライブに同じタスクが2つできる。手元にはすぐ入るので、待たずに開いてよい
     engine.adoptDoneTask(id).catch((e) => console.error(e))
@@ -242,7 +249,8 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     <Row
       key={r.key}
       row={r}
-      reorder={taskReorder(r.range, r.key, { slide: r.pickable })}
+      reorder={taskReorder(r.range, r.key, { slide: r.pickable, onSelect: () => selecting.start(r.id) })}
+      select={selecting.row(r)}
       onPickDay={(kind) => picking.start(r.id, kind)}
       onToggle={(el) => toggle(r, el)}
       onOpen={() => setDetailId(r.id)}
@@ -255,12 +263,15 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
     // someday を選んでいる間だけ、たたんであっても開いて出す(端末の覚えは変えない)
     const forced = name === 'someday' && filter.priority.includes('someday')
     return (
-      <Period key={forced ? `${name}:open` : name} name={name} summary={p.summary} forced={forced}>
+      <Period key={forced ? `${name}:open` : name} name={name} summary={p.summary} forced={forced} onFold={report}>
         {p.groups.map((g) => {
           const hold = `${name}:${g.name}`
           return (
             <section key={g.name} className="section">
-              <h2 className="heading">{g.name}</h2>
+              <h2 className="heading">
+                <HeadDot title={g.name} select={selecting.head(rowsOfGroup(g))} />
+                {g.name}
+              </h2>
               <MovingItems className="items">
                 {order(hold, g.items, (i) => i.row.key).map((item) => (
                   <div key={item.row.key} data-move={item.row.key}>
@@ -280,13 +291,13 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
   }
 
   return (
-    <div className="all">
+    <div className={`all${selecting.active ? ' selecting' : ''}`}>
       <main className="screen-main">
         <header className="small-header">
           <p className="small-title">{done ? 'done' : 'all'}</p>
-          <FilterButton on={!!done || isFiltered(filter)} onOpen={openFilter} />
+          <FilterButton on={!!done || isFiltered(filter)} onOpen={openFilter} off={selecting.active} />
         </header>
-        <FilterTags tags={tags} onChange={changeFilter} onOpen={openFilter} />
+        <FilterTags tags={tags} onChange={changeFilter} onOpen={openFilter} off={selecting.active} />
         {introSeq > 0 && done && (
           <DoneList engine={engine} month={done.month} onMonth={setDoneMonth} tasks={done.tasks} today={today} filter={filter} tags={tags} onOpen={openDone} />
         )}
@@ -299,7 +310,7 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
             </div>
             <div className="col col-right" ref={rightRef}>
               {period('someday')}
-              {shown.repeats.length > 0 && <Repeats groups={shown.repeats} onOpen={setRepeatId} reorderOf={repeatReorder} />}
+              {shown.repeats.length > 0 && <Repeats groups={shown.repeats} onOpen={setRepeatId} reorderOf={repeatReorder} off={selecting.active} />}
             </div>
           </div>
         )}
@@ -307,6 +318,7 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
       <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
+      {selecting.active && <SelectBar count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />}
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('all')} prefill={done ? undefined : prefillOf(filter, today)} />
       <FilterSheet
@@ -321,7 +333,7 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
         count={!done ? `${countTodo(input.tasks, filter)}件` : done.tasks.state === 'read' ? doneCount(done.month, done.tasks.tasks, filter) : undefined}
       />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show })} show={undo.show} />
-      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} />
+      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p)} onSelect={(id) => picking.leave(() => selecting.start(id))} onDecideMany={(p) => picking.decideMany(p, selecting.end)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>
   )
@@ -349,10 +361,11 @@ function PeriodHeading({ name, closed, onToggle }: { name: string; closed?: bool
  * 時期のまとまり。soon・someday はたためて、たたんだら中のタスク名を1行に収める(はみ出す分は …)。
  * 閉じたかは端末ごとに覚える。forced: 覚えにかかわらず開いて始め、覚えも変えない
  */
-function Period({ name, summary, forced = false, children }: { name: Priority; summary: string; forced?: boolean; children: ReactNode }) {
+function Period({ name, summary, forced = false, onFold, children }: { name: Priority; summary: string; forced?: boolean; onFold: (name: string, closed: boolean) => void; children: ReactNode }) {
   const foldable = name !== 'essential'
   const fold = useFold(foldKey(name === 'essential' ? 'soon' : name), name === 'essential' ? false : FOLD_DEFAULT_CLOSED[name], undefined, forced)
   const closed = foldable && fold.closed
+  useReportFold(name, closed, onFold)
   return (
     <section className={`period${closed ? ' closed' : ''}`}>
       <PeriodHeading name={name} closed={closed} onToggle={foldable ? fold.toggle : undefined} />
@@ -368,9 +381,11 @@ type RepeatsProps = {
   groups: RepeatGroup[]
   onOpen: (id: string) => void
   reorderOf: (section: RepeatSection, range: string, key: string) => ReorderBind
+  /** まとめて選んでいる間は、たたむだけ */
+  off: boolean
 }
 
-function Repeats({ groups, onOpen, reorderOf }: RepeatsProps) {
+function Repeats({ groups, onOpen, reorderOf, off }: RepeatsProps) {
   const fold = useFold(foldKey('repeats'), FOLD_DEFAULT_CLOSED.repeats)
   return (
     <section className={`period${fold.closed ? ' closed' : ''}`} data-period="repeats">
@@ -390,6 +405,7 @@ function Repeats({ groups, onOpen, reorderOf }: RepeatsProps) {
                     key={l.key}
                     className={`repeat-line press${l.paused ? ' paused' : ''}${r ? ' reorderable' : ''}`}
                     data-key={l.key}
+                    inert={off}
                     {...pressable(() => onOpen(l.id))}
                     {...r?.row}
                   >

@@ -33,6 +33,7 @@ import { finishCalendarMotion } from './calendar/motion'
 import TodayScreen from './today/TodayScreen'
 import WeekScreen from './week/WeekScreen'
 import { isTypingTarget, listKey } from './app/keys'
+import { endSelecting, isSelecting } from './pick/selecting'
 import { launchAddReady, takeAddParam } from './app/launch'
 // 安全域はほかの決まりより後に読む
 import './app/safe-area.css'
@@ -84,6 +85,10 @@ function Shell() {
   const followed = followThemes(filter, themesOf(engine), renames.slice(renamesSeen))
   if (followed !== filter) setFilter(followed)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const openSettings = () => {
+    endSelecting()
+    setSettingsOpen(true)
+  }
   const closeSettings = useCallback(() => setSettingsOpen(false), [])
   const pageRef = useRef<HTMLDivElement>(null)
   // 切り替える直前の中身の写し(すべって抜けさせる)
@@ -127,6 +132,8 @@ function Shell() {
   }, [tab])
 
   const pick = (t: Tab) => {
+    // まとめて日を変えるために選んでいたら、終えてから移る
+    endSelecting()
     setPlace((p) => placeAfterTab(p, t === tab))
     // 同じタブをもう一度押すと、一番上までなめらかに戻る。印は動かない。メモは入力欄にカーソル
     if (t === tab) {
@@ -166,6 +173,8 @@ function Shell() {
       const k = listKey(e, { typing: isTypingTarget(document.activeElement), sheetOpen })
       if (!k) return
       e.preventDefault()
+      // まとめて日を変えるために選んでいる間は、追加しない
+      if (k === 'add' && isSelecting()) return
       if (k === 'add') setAddSeq((n) => n + 1)
       else keyState.current.pick(k)
     }
@@ -190,7 +199,7 @@ function Shell() {
       <StatusBand band={frontBand(band, backupState)} fixing={band ? fixing : backupState.saving} onFixBackup={fixBackup} />
       <BusySpinner busy={busy} />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />
-      <Tabs current={tab} onPick={pick} onSettings={() => setSettingsOpen(true)} />
+      <Tabs current={tab} onPick={pick} onSettings={openSettings} />
       <div className="page" ref={pageRef}>
         {tab === 'today' ? (
           <TodayScreen picked={picked} onPick={setPicked} onAll={showAll} onPaused={showPaused} addSeq={addSeq} />

@@ -16,6 +16,10 @@ html .tabs {
   padding-left: calc(40px + var(--safe-l));
   padding-right: calc(40px + var(--safe-r));
 }
+html .select-bar {
+  padding-left: calc(8px + var(--safe-l));
+  padding-right: calc(20px + var(--safe-r));
+}
 html .add-button {
   right: calc(16px + var(--safe-r));
 }
@@ -42,6 +46,11 @@ html .band {
   html .band {
     left: calc(72px + var(--safe-l));
     padding-left: 16px;
+  }
+  html .select-bar {
+    left: calc(72px + var(--safe-l));
+    padding-left: 26px;
+    padding-right: calc(40px + var(--safe-r));
   }
   html .add-button {
     right: calc(40px + var(--safe-r));

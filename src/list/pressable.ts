@@ -1,4 +1,4 @@
-// 押せる所の決まり(role=button、Enter・空白でも押せる)。
+// 押せる所の決まり(role=button・checkbox、Enter・空白でも押せる)。
 
 /** Enter・空白でも押せるようにする */
 export function pressable(onPress?: () => void) {
@@ -15,3 +15,6 @@ export function pressable(onPress?: () => void) {
     },
   }
 }
+
+/** 選んでいる間の行。全体が1つのチェックボックスになる */
+export const checkable = (label: string, { on, press }: { on: boolean; press: () => void }) => ({ ...pressable(press), role: 'checkbox', 'aria-checked': on, 'aria-label': label })

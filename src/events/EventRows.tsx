@@ -3,12 +3,13 @@
 import type { EventRow } from './build'
 import './events.css'
 
-export function EventRows({ rows }: { rows: EventRow[] }) {
+/** off: week でまとめて選んでいる間は押せない */
+export function EventRows({ rows, off }: { rows: EventRow[]; off?: boolean }) {
   if (!rows.length) return null
   return (
     <div className="week-group ev-group">
       <h3 className="week-label">event</h3>
-      <div className="ev-rows">
+      <div className="ev-rows" inert={off}>
         {rows.map((r) => {
           const inside = (
             <>

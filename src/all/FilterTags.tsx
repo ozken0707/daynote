@@ -3,19 +3,20 @@ import { Icon } from '../ui/Icon'
 import { NO_FILTER, type Filter, type Tag } from './filter'
 import './filter.css'
 
-export function FilterButton({ on, onOpen }: { on: boolean; onOpen: () => void }) {
+/** off: まとめて選んでいる間は押せない(薄くするのは select.css) */
+export function FilterButton({ on, onOpen, off }: { on: boolean; onOpen: () => void; off?: boolean }) {
   return (
-    <button className="flt-button" aria-label="filter" data-tip="filter" onClick={onOpen}>
+    <button className="flt-button" aria-label="filter" data-tip="filter" onClick={onOpen} inert={off}>
       <Icon name="list-filter" color={on ? 'ink' : 'sub'} />
     </button>
   )
 }
 
 /** 札の字を押すとシートが開き、× でその1つだけ外れる。2つ以上なら最後に clear */
-export function FilterTags({ tags, onChange, onOpen }: { tags: Tag[]; onChange: (f: Filter) => void; onOpen: () => void }) {
+export function FilterTags({ tags, onChange, onOpen, off }: { tags: Tag[]; onChange: (f: Filter) => void; onOpen: () => void; off?: boolean }) {
   if (!tags.length) return null
   return (
-    <div className="flt-tags">
+    <div className="flt-tags" inert={off}>
       {tags.map((t) => (
         <span key={t.key} className="flt-tag">
           <button className="flt-tag-name" onClick={onOpen}>

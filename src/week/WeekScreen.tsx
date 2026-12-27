@@ -18,10 +18,14 @@ import { Row } from '../list/Rows'
 import { taskReorderOf, useReorder } from '../list/reorder'
 import { placeKey } from '../list/rowKey'
 import { watchSlide } from '../list/slide'
+import { useFoldedNames } from '../list/useFold'
 import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
 import { DaySheet } from '../pick/DaySheet'
+import { visibleOf } from '../pick/select'
+import { SelectBar } from '../pick/SelectParts'
 import { useDayPick, type Held } from '../pick/useDayPick'
+import { useSelect } from '../pick/useSelect'
 import { closeTask, reopenTask, restoreTask, switchClosed, taskOrderOf, tasksOf } from '../sync/ops'
 import { RollText } from '../today/RollText'
 import { movedSpots, type TaskRow } from '../today/sections'
@@ -33,7 +37,7 @@ import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
 import { dayMaker, weekSpots, withPicked } from './build'
 import { ViewSwitch } from './ViewSwitch'
-import { WeekList } from './WeekList'
+import { NO_DAY, WeekList } from './WeekList'
 // 時期の見出し(26px)とたたむ形は、すべて画面と同じ
 import '../all/all.css'
 import './week.css'
@@ -77,6 +81,11 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
     const c = calendarOf(held)
     return calendarSpots(c.dayOf(at.day), c.monthOf(at.month))
   }
+  const weekView = view === 'week' ? withPicked(input, picking.held, picking.picked) : null
+  // まとめて日を変えるために選んでいるもの(week だけ。カレンダーからは選ばない)。たたんだ no day の中は見えていない
+  const { folded, report } = useFoldedNames()
+  const seen = weekView ? [...weekView.days.flatMap((d) => d.groups.flatMap((g) => g.rows)), ...(folded.has(NO_DAY) ? [] : weekView.noDay)] : []
+  const selecting = useSelect(visibleOf(seen, input.tasks))
   // 長押しの並べ替えはしない(範囲を渡さない)。左スライドだけを受ける
   const slideOf = taskReorderOf(engine, useReorder())
   useEffect(() => watchSlide(), [])
@@ -151,32 +160,43 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
     if (motionOK() && boxRef.current && bodyRef.current) slideBody(boxRef.current, bodyRef.current, ghost, view === 'calendar' ? 1 : -1, matches(SIDE))
   }, [view])
 
-  const rowOf = (r: TaskRow) => (
+  /** week とカレンダーの行。カレンダーでは右へ引いても何も起きない */
+  const rowOf = (r: TaskRow, onSelect?: () => void) => (
     <Row
       key={r.key}
       row={r}
-      reorder={slideOf(undefined, r.key, { slide: r.pickable })}
+      reorder={slideOf(undefined, r.key, { slide: r.pickable, onSelect })}
+      select={selecting.row(r)}
       onPickDay={(kind) => picking.start(r.id, kind)}
       onOpen={() => setDetailId(r.id)}
     />
   )
 
   return (
-    <div className="week">
+    <div className={`week${selecting.active ? ' selecting' : ''}`}>
       <main className="screen-main">
         <header className="small-header">
           <RollText className={`small-title ${view}`} text={view} order={view === 'calendar' ? '1' : '0'} by="word" />
           {/* カレンダーでは、見ている月の分 */}
           <EventsMissing show={plans.missing(view === 'calendar' ? at.month : undefined)} />
-          <ViewSwitch view={view} onSwitch={switchTo} />
+          <ViewSwitch view={view} onSwitch={switchTo} off={selecting.active} />
         </header>
         <div className="wk-box" ref={boxRef}>
           <div className="wk-body" ref={bodyRef}>
             {introSeq > 0 &&
-              (view === 'week' ? (
-                <WeekList view={withPicked(input, picking.held, picking.picked)} book={plans.book} rowOf={rowOf} introSeq={introSeq} addRef={addRef} />
+              (weekView ? (
+                <WeekList
+                  view={weekView}
+                  book={plans.book}
+                  rowOf={(r) => rowOf(r, () => selecting.start(r.id))}
+                  introSeq={introSeq}
+                  addRef={addRef}
+                  headOf={selecting.head}
+                  onFold={report}
+                  off={selecting.active}
+                />
               ) : (
-                <CalendarView at={at} today={today} onAt={setAt} {...calendarOf(picking.held)} book={plans.book} rowOf={rowOf} onOpen={setDetailId} />
+                <CalendarView at={at} today={today} onAt={setAt} {...calendarOf(picking.held)} book={plans.book} rowOf={(r) => rowOf(r)} onOpen={setDetailId} />
               ))}
           </div>
         </div>
@@ -184,9 +204,10 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
       <button ref={addRef} className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
+      {selecting.active && <SelectBar count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />}
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo(view, at.day, today)} eventDate={view === 'calendar' ? at.day : undefined} />
-      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
+      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} onSelect={weekView ? (id) => picking.leave(() => selecting.start(id)) : undefined} onDecideMany={(p) => picking.decideMany(p, selecting.end, settleRows)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>
   )

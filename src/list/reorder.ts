@@ -1,7 +1,7 @@
 // 行を並べ替える部品(今日画面・すべて画面の繰り返しとタスク、詳細シートの子、focus 編集シート)。
 // つまんだ行が少し浮き、ほかの行がよけ、離すとその場に収まる。
 // - 長押し(0.45秒)で持ち上がる。その前に 8px 動いたらやめる。その前に離したら、ふだんのタップ(詳細を開く)
-// - 指を左へ動かしたら、長押しではなくスライド(slide を付けた行だけ)。同じ指の行き先(長押し・スライド・スクロール)は gesture.ts に聞いて、ここの1か所で決める
+// - 指を左へ動かしたら、長押しではなくスライド(slide を付けた行だけ)。右へ引いたら選び始める(onSelect を付けた行だけ)。同じ指の行き先(長押し・スライド・スクロール)は gesture.ts に聞いて、ここの1か所で決める
 // - 四角(完了)は長押しの対象にしない
 // - 持ち上がったら、震わせられる端末(Android)は短く震わせる
 // - 動かせるのは同じまとまり(data-group が同じ行: 繰り返しは未完了どうし・完了どうし、hobbies は同じ区分。
@@ -15,12 +15,12 @@ import type { SyncEngine } from '../sync/engine'
 import { saveTaskOrder } from '../sync/ops'
 import { taskIdOfKey } from './rowKey'
 import { clearOfEdge, gestureOf, SLIDE_START_PX } from './gesture'
-import { beginSlide, endSlide, isClosingTap, isOpenRow, moveSlide } from './slide'
+import { buzz } from './buzz'
+import { beginPull, beginSlide, endSlide, isClosingTap, isOpenRow, moveSlide } from './slide'
 import { matches, MOUSE } from '../ui/media'
 import { beginLift, clearLift, edgeStep, move, placeLift, returnLift, settleLift, type Lift } from './lift'
 
 export const HOLD_MS = 450
-const BUZZ_MS = 10
 
 /** 行の入れ物をスクロールさせているもの(シートの中ならシート)。無ければ画面(null) */
 function scrollerOf(el: HTMLElement): HTMLElement | null {
@@ -134,6 +134,7 @@ type Press = {
   /** 置いた時刻 */
   t0: number
   slide: boolean
+  onSelect?: () => void
   /** 長押しになるまで(長押しできない行・四角では 0) */
   timer: number
 }
@@ -160,8 +161,8 @@ export type ReorderGrip = {
 /** grip が無いのは、まとまりには入るが自分は持ち上がらない行(詳細シートの閉じた子) */
 export type ReorderBind = { row: ReorderRow; grip?: ReorderGrip }
 
-/** fixed: まとまりには入るが、自分は持ち上がらない(ほかの行はその上下へ動かせる)。slide: 左へスライドできる */
-type BindOptions = { fixed?: boolean; slide?: boolean }
+/** fixed: まとまりには入るが、自分は持ち上がらない(ほかの行はその上下へ動かせる)。slide: 左へスライドできる。onSelect: 右へ引いて選び始める(slide の行だけ) */
+type BindOptions = { fixed?: boolean; slide?: boolean; onSelect?: () => void }
 
 /**
  * 並べ替えの部品。bind(group, key, onDrop) を行に付ける。onDrop にはまとまりの新しい並び(key)を渡す。
@@ -229,14 +230,15 @@ export function useReorder() {
       }
       const p = press.current
       if (p && p.pointerId === e.pointerId) {
-        const g = gestureOf(e.clientX - p.x0, e.clientY - p.y0, { slide: p.slide, opened: isOpenRow(p.row) })
+        const g = gestureOf(e.clientX - p.x0, e.clientY - p.y0, { slide: p.slide, opened: isOpenRow(p.row), pull: !!p.onSelect })
         if (g === 'hold') return
         // もう長押しにはならない
         clearTimeout(p.timer)
         if (g === 'wait') return
         press.current = null
         // 始まりは10px動いた所(速い指でも、拾った場所によって動く量が変わらないように)
-        if (g === 'slide' && beginSlide(p.row, p.x0 + Math.sign(e.clientX - p.x0) * SLIDE_START_PX, { x: p.x0, t: p.t0 })) {
+        const from = p.x0 + Math.sign(e.clientX - p.x0) * SLIDE_START_PX
+        if (g === 'slide' ? beginSlide(p.row, from, { x: p.x0, t: p.t0 }) : g === 'pull' && beginPull(p.row, from, p.onSelect!)) {
           sliding.current = e.pointerId
           moveSlide(e.clientX)
         }
@@ -256,7 +258,7 @@ export function useReorder() {
       }
       if (sliding.current === e.pointerId) {
         sliding.current = null
-        endSlide(cancelled)
+        endSlide(cancelled, e.clientX)
       }
     }
     const onUp = (e: PointerEvent) => {
@@ -288,8 +290,7 @@ export function useReorder() {
       d.lift = beginLift(d.els, d.from, d.blocks)
       d.undim = dim(d.box, d.blocks)
       d.scroll0 = scrollTopOf(d.scroller)
-      // 震わせられる端末だけ(iPhone は何もしない)。一度も画面に触れていないページでは Chrome が止めるので呼ばない
-      if (navigator.userActivation?.hasBeenActive ?? true) navigator.vibrate?.(BUZZ_MS)
+      buzz()
       d.raf = requestAnimationFrame(edge)
     }
     return () => {
@@ -318,9 +319,9 @@ export function useReorder() {
     !!press.current || !!drag.current || sliding.current !== null || (e.pointerType === 'mouse' && e.button !== 0)
 
   /** 行に指を置いた。長押し・スライド・スクロールのどれになるかは、動きを見て決める(onMove) */
-  const down = (e: RPointerEvent<HTMLElement>, slide: boolean, onHold?: () => void) => {
+  const down = (e: RPointerEvent<HTMLElement>, slide: boolean, onHold?: () => void, onSelect?: () => void) => {
     if (busy(e)) return
-    const p: Press = { row: e.currentTarget, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), slide, timer: 0 }
+    const p: Press = { row: e.currentTarget, pointerId: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), slide, onSelect, timer: 0 }
     press.current = p
     if (onHold) {
       p.timer = window.setTimeout(() => {
@@ -359,7 +360,7 @@ export function useReorder() {
     lift.current(d)
   }
 
-  return (group: string | undefined, key: string, onDrop: (keys: string[]) => void, { fixed = false, slide = false }: BindOptions = {}): ReorderBind => {
+  return (group: string | undefined, key: string, onDrop: (keys: string[]) => void, { fixed = false, slide = false, onSelect }: BindOptions = {}): ReorderBind => {
     const liftable = !!group && !fixed
     if (!liftable && !slide) return { row: { 'data-group': group } }
     return {
@@ -375,7 +376,7 @@ export function useReorder() {
           const holds = liftable && !t.closest('.check, .detail-kid-check, .row-acts') && !isClosingTap(e.pointerId)
           if (!slides && !holds) return
           const { currentTarget: row, pointerId, clientX, clientY } = e
-          down(e, slides, holds ? () => start({ pointerId, clientX, clientY }, row, key, onDrop) : undefined)
+          down(e, slides, holds ? () => start({ pointerId, clientX, clientY }, row, key, onDrop) : undefined, onSelect)
         },
         // Android の長押しのメニューを出さない
         onContextMenu: (e) => {

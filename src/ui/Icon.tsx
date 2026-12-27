@@ -41,6 +41,7 @@ import circleCheck from '../assets/icons/circle-check.svg'
 import refreshCw from '../assets/icons/refresh-cw.svg'
 import listFilter from '../assets/icons/list-filter.svg'
 import history from '../assets/icons/history.svg'
+import listChecks from '../assets/icons/list-checks.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
 const ICONS = {
@@ -76,6 +77,8 @@ const ICONS = {
   square: { src: square, size: 14 },
   // 繰り返しの記録を開く印
   history: { src: history, size: 18 },
+  // 日を選ぶシートの、まとめて選び始める印
+  'list-checks': { src: listChecks, size: 18 },
   'chevron-right-small': { src: chevronRightSmall, size: 14 },
   pause: { src: pause, size: 15 },
   'pause-small': { src: pause, size: 12 },

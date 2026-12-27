@@ -225,14 +225,14 @@ export function TimeChip({ value, onChange }: { value?: string; onChange: (t: st
   )
 }
 
-type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: { date: DateStr; color?: DueColor }; only?: readonly DateStr[]; start?: DateStr; past?: boolean }
+type CalendarProps = { today: DateStr; values: DateStr[]; onPick: (d: DateStr) => void; ring?: DateStr[]; locked?: DateStr[]; due?: readonly { date: DateStr; color?: DueColor }[]; only?: readonly DateStr[]; start?: DateStr; past?: boolean }
 
 const WEEK_HEAD = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
 
 /**
  * 月のカレンダー。日曜始まり。日を押しても閉じない。
  * 今日より前の日は選べない。ただし今入っている日だけは、外せるように押せる。
- * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字に色を付ける締切の日(dueColor)
+ * values: 選んである日(進める日は何日でも)/ ring: 枠で示すもう片方の日 / locked: 選べない日 / due: 数字に色を付ける締切の日(dueColor、何日でも)
  * past: 過ぎた日と過ぎた月も選べる(絞り込み)
  * only: この日だけを枠付きで選べるようにし、ほかは薄くする(過ぎた日も選べる。バックアップの日)/ start: 最初に出す月の日
  */
@@ -241,6 +241,10 @@ export function Calendar({ today, values, onPick, ring, locked, due, only, start
   const [y, m] = ym
   const canPick = (d: DateStr) => (only ? only.includes(d) : !locked?.includes(d) && (past || isSelectableDay(d, today) || values.includes(d)))
   const month = `${y}-${String(m).padStart(2, '0')}`
+  const dueClass = (d: DateStr) => {
+    const color = due?.find((x) => x.date === d)?.color
+    return color ? ` due-${color}` : ''
+  }
   const canPrev = only ? only.some((d) => d.slice(0, 7) < month) : past || canGoPrevMonth(y, m, today)
   const canNext = !only || month < today.slice(0, 7) || only.some((d) => d.slice(0, 7) > month)
   return (
@@ -274,7 +278,7 @@ export function Calendar({ today, values, onPick, ring, locked, due, only, start
             d ? (
               <button
                 key={d}
-                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${only?.includes(d) ? ' has' : ''}${d === due?.date && due.color ? ` due-${due.color}` : ''}`}
+                className={`cal-cell cal-day${values.includes(d) ? ' on' : ''}${ring?.includes(d) ? ' ring' : ''}${only?.includes(d) ? ' has' : ''}${dueClass(d)}`}
                 aria-pressed={values.includes(d)}
                 aria-label={d}
                 disabled={!canPick(d)}

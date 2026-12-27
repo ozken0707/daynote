@@ -9,9 +9,10 @@ const VIEWS = [
   { view: 'calendar', icon: 'calendar-days' },
 ] as const
 
-export function ViewSwitch({ view, onSwitch }: { view: WeekPlace['view']; onSwitch: (v: WeekPlace['view']) => void }) {
+/** off: まとめて選んでいる間は押せない(見た目は変えない) */
+export function ViewSwitch({ view, onSwitch, off }: { view: WeekPlace['view']; onSwitch: (v: WeekPlace['view']) => void; off?: boolean }) {
   return (
-    <div className="view-switch" role="group" aria-label="week と calendar の切り替え">
+    <div className="view-switch" role="group" aria-label="week と calendar の切り替え" inert={off}>
       {VIEWS.map((v) => (
         <button key={v.view} aria-label={v.view} aria-pressed={v.view === view} data-tip={v.view} onClick={() => onSwitch(v.view)}>
           <Icon name={v.icon} color={v.view === view ? 'ink' : 'sub'} />

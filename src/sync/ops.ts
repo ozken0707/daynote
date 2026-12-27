@@ -415,6 +415,29 @@ export async function saveTask(engine: SyncEngine, edited: Task, now = new Date(
 }
 
 /**
+ * 何件かの、やる日と進める日を一度に決める。全部を1回の engine.edit で書く(途中で切れて一部だけが変わらないように)。
+ * 今の中身から daysOf で決め、変わらないもの・もう終わった・消えたものには書かない。1件も変わらなければ null。
+ * 書いたら、本当に変わった件数と、全部を1回で元に戻す関数を返す
+ */
+export async function saveDays(
+  engine: SyncEngine,
+  ids: readonly string[],
+  daysOf: (t: Task) => Pick<Task, 'do' | 'progress'>,
+  now = new Date(),
+): Promise<{ count: number; undo: UndoSave } | null> {
+  const today = logicalDate(now)
+  const pairs = ids.flatMap((id) => {
+    const text = engine.getDoc(`task:${id}`)?.text
+    const before = text ? parseTask(text) : undefined
+    if (before?.status !== 'todo') return []
+    const after = putBack(before, { ...before, ...daysOf(before) }, ['do', 'progress'])
+    if (!changedKeys(['do', 'progress'], tidyProgress(before, today), tidyProgress(after, today)).length) return []
+    return [{ before, after: withoutStrayKind({ ...after, updated: formatDateTime(now) }) }]
+  })
+  return pairs.length ? { count: pairs.length, undo: await writeTasks(engine, pairs, now) } : null
+}
+
+/**
  * タスクを消す: ドライブのゴミ箱へ送る。親なら、読んでいる子も全部(done・dropped も)まとめて消す。
  * task-order.yaml に残る id はそのまま(次に並べ替えたときに外れる)。元に戻すための中身を返す
  */

@@ -43,8 +43,12 @@ import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
 import { MovingItems, ReorderGrip, Row, Section } from '../list/Rows'
 import { DaySheet } from '../pick/DaySheet'
+import { visibleOf } from '../pick/select'
+import { SelectBar } from '../pick/SelectParts'
 import { useDayPick, type Held } from '../pick/useDayPick'
+import { useSelect } from '../pick/useSelect'
 import { useReorder, taskReorderOf, type ReorderBind } from '../list/reorder'
+import { taskIdOfKey } from '../list/rowKey'
 import { pressable } from '../list/pressable'
 import { watchSlide } from '../list/slide'
 import { useColumns } from '../list/useColumns'
@@ -124,6 +128,8 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       lingering.filter((l) => l.date === selected).map((l) => l.item),
     )
   const view = build(picking.held)
+  // まとめて日を変えるために選んでいるもの(今日画面では、たたんで隠れるタスクは無い)
+  const selecting = useSelect(visibleOf(view.tasks.flatMap((s) => s.rows), tasksOf(engine)))
   const { hold, release, order } = useHold()
   const reorder = useReorder()
   useEffect(() => watchSlide(), [])
@@ -183,7 +189,9 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       const el = document.querySelector<HTMLElement>(`[data-section="${g.section}"] [data-key="${g.key}"]`)
       if (el) fadeOutGhost(el)
     }
-    if (added.length) expectDrop(added[0].key)
+    // 2か所に出るタスクは、上の1つだけを落とす
+    const first = added.filter((a, i) => added.findIndex((b) => taskIdOfKey(b.key) === taskIdOfKey(a.key)) === i)
+    if (first.length) expectDrop(first.map((a) => a.key))
   }
   const onDetailStatus = (id: string, status: 'done' | 'dropped') => {
     const before = tasksOf(engine).find((t) => t.id === id)?.status
@@ -289,12 +297,12 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   /** essential の一番下: 今日画面のどこにも出ない essential の数。押すとすべて画面へ */
   const more = view.moreEssential > 0 && (
-    <button className="more-essential" onClick={onAll}>
+    <button className="more-essential" onClick={onAll} inert={selecting.active}>
       あと{view.moreEssential}件
     </button>
   )
   const sectionOfRows = (name: string, rows: TaskRow[], everyday = false) => (
-    <Section key={name} title={name} rowsKey={view.date} foot={name === 'essential' && more}>
+    <Section key={name} title={name} rowsKey={view.date} foot={name === 'essential' && more} select={name === 'carried over' ? undefined : selecting.head(rows)}>
       {rowsOf(name, rows).map((r) => (
         <Row
           key={r.key}
@@ -306,9 +314,10 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
               ? isSection(name)
                 ? reorderOf(name, r.done ? 'done' : 'todo', r.key)
                 : undefined
-              : taskReorder(r.range, r.key, { slide: r.pickable })
+              : taskReorder(r.range, r.key, { slide: r.pickable, onSelect: () => selecting.start(r.id) })
           }
           onPickDay={(kind) => picking.start(r.id, kind)}
+          select={selecting.row(r)}
           onToggle={(el) => toggle(r, el)}
           onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
         />
@@ -318,7 +327,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   const left = (
     <>
-      {view.focus && <FocusSection lines={view.focus} onOpen={() => setFocusOpen(true)} />}
+      {view.focus && <FocusSection lines={view.focus} onOpen={() => setFocusOpen(true)} off={selecting.active} />}
       {view.empty && (
         <div className="section" data-section="empty">
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
@@ -338,11 +347,12 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
           mode={view.hobbyMode}
           date={view.date}
           onOpen={setHobbyKey}
+          off={selecting.active}
           reorderOf={(h) => reorderOf('hobbies', h.tier ?? 'main', h.key)}
         />}
       {view.other.length > 0 && sectionOfRows('other', view.other)}
       {view.pausedCount > 0 && (
-        <button className="paused-count" onClick={onPaused}>
+        <button className="paused-count" onClick={onPaused} inert={selecting.active}>
           休止中 {view.pausedCount}件
         </button>
       )}
@@ -412,7 +422,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   useSectionSlide(rootRef, view.date)
 
   return (
-    <div className="today" ref={rootRef}>
+    <div className={`today${selecting.active ? ' selecting' : ''}`} ref={rootRef}>
       <div className="mini" ref={miniRef} aria-hidden>
         <div>
           {/* 細い帯の日付も、選んだ日に合わせる(入れ替えの動きは付けない) */}
@@ -429,7 +439,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
             ログイン(仮)
           </button>
         )}
-        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} />
+        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} off={selecting.active} />
         {introSeq > 0 && (
           <div className="today-list cols">
             <div className="col col-left" ref={leftRef}>
@@ -444,12 +454,13 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
+      {selecting.active && <SelectBar count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />}
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine)) })} show={undo.show} />
-      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} />
+      <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} onSelect={(id) => picking.leave(() => selecting.start(id))} onDecideMany={(p) => picking.decideMany(p, selecting.end, settleRows)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>
   )
@@ -494,9 +505,11 @@ type HeaderProps = {
   onPick: (d: DateStr) => void
   dateRef: React.RefObject<HTMLDivElement | null>
   weekRef: React.RefObject<HTMLDivElement | null>
+  /** まとめて選んでいる間は、日を選べない */
+  off: boolean
 }
 
-function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
+function Header({ today, selected, onPick, dateRef, weekRef, off }: HeaderProps) {
   // 祝日の色だけ。名前も予定も、今日画面には出さない
   const { isHoliday } = useEvents().book
   const [, m, d] = selected.split('-')
@@ -527,7 +540,7 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
         <RollText className="big-date" text={`${m}.${d}`} order={selected} />
         <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" tone={toneClass(selected, isHoliday(selected))} />
       </div>
-      <div className="week-strip" ref={weekRef}>
+      <div className="week-strip" ref={weekRef} inert={off}>
         <span className="wsel" ref={selRef} aria-hidden />
         {weekDates(today).map((date) => {
           const wd = weekdayOf(date)
@@ -552,8 +565,8 @@ function Header({ today, selected, onPick, dateRef, weekRef }: HeaderProps) {
   )
 }
 
-/** focus 欄。見出しの ▾ でたたみ、中身(0件の「focusを書く」も)を押すと編集シート。押せる印は付けない */
-function FocusSection({ lines, onOpen }: { lines: FocusLine[]; onOpen: () => void }) {
+/** focus 欄。見出しの ▾ でたたみ、中身(0件の「focusを書く」も)を押すと編集シート。押せる印は付けない。off: まとめて選んでいる間は、たたむだけ */
+function FocusSection({ lines, onOpen, off }: { lines: FocusLine[]; onOpen: () => void; off: boolean }) {
   const { closed, toggle, bodyRef } = useFold(FOCUS_CLOSED_KEY)
 
   return (
@@ -562,7 +575,7 @@ function FocusSection({ lines, onOpen }: { lines: FocusLine[]; onOpen: () => voi
         <h2 className="heading">focus</h2>
         <Icon name="chevron-down" color="faint" className="chevron" />
       </button>
-      <div className="focus-body" ref={bodyRef} {...pressable(onOpen)}>
+      <div className="focus-body" ref={bodyRef} inert={off} {...pressable(onOpen)}>
         {closed ? (
           <p className="focus-summary">{lines.length ? focusSummary(lines) : 'focusを書く'}</p>
         ) : (
@@ -596,12 +609,14 @@ function Hobbies({
   mode,
   date,
   onOpen,
+  off,
   reorderOf,
 }: {
   rows: HobbyRow[]
   mode: 'week' | 'day'
   date: string
   onOpen: (key: string) => void
+  off: boolean
   /** 同じ区分(main・sub・training)の中だけで動かす */
   reorderOf: (h: HobbyRow) => ReorderBind
 }) {
@@ -621,6 +636,7 @@ function Hobbies({
             key={h.key}
             className="hobby press reorderable"
             data-key={h.key}
+            inert={off}
             {...pressable(() => onOpen(h.key))}
             {...r.row}
           >

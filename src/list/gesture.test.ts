@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clearOfEdge, gestureOf, pullTo, settleOf, staysOpen } from './gesture'
+import { clearOfEdge, gestureOf, pullDot, pullRight, pullTo, settleOf, staysOpen } from './gesture'
 
 const closed = { slide: true, opened: false }
 
@@ -17,9 +17,20 @@ describe('長押し・スライド・スクロールのどれになるか', () =
     // 斜めに動き出しても、まだ10px動いていなければ待つ
     expect(gestureOf(-7, 7, closed)).toBe('wait')
   })
-  it('右へは何も起きない。開いているときだけ右へ戻せる', () => {
+  it('右へは、選び始められる行だけ引ける。始まる所は左スライドと同じ(10px、縦の1.3倍)', () => {
+    const pull = { ...closed, pull: true }
+    expect([8, 9, 10].map((x) => gestureOf(x, 0, pull))).toEqual(['hold', 'wait', 'pull'])
+    expect([gestureOf(13, 9, pull), gestureOf(13, 10, pull), gestureOf(2, 12, pull)]).toEqual(['pull', 'none', 'none'])
+    // 左は今までどおり
+    expect(gestureOf(-10, 0, pull)).toBe('slide')
+  })
+  it('カレンダーの一覧などは、右へは何も起きない。マウスも引けない', () => {
     expect(gestureOf(20, 0, closed)).toBe('none')
+    expect(gestureOf(20, 0, { slide: false, opened: false, pull: true })).toBe('none')
+  })
+  it('開いている行を右へ戻すのは、閉じるだけ', () => {
     expect(gestureOf(20, 0, { slide: true, opened: true })).toBe('slide')
+    expect(gestureOf(20, 0, { slide: true, opened: true, pull: true })).toBe('slide')
   })
   it('画面の左右28pxから始めた指には反応しない', () => {
     expect([27, 28, 347, 348].map((x) => clearOfEdge(x, 375))).toEqual([false, true, true, false])
@@ -65,5 +76,19 @@ describe('離したあとの動き', () => {
     expect(ease(80, 160, 0)).toBe('cubic-bezier(.2,0.4,.3,1)')
     expect(ease(80, 160, 1.6)).toBe('cubic-bezier(.2,0.4,.3,1)')
     expect(ease(80, 160, -9)).toBe('cubic-bezier(.2,1,.3,1)')
+  })
+})
+
+describe('右へ引く', () => {
+  it('56px までは指のとおり。その先は4分の1、最大20px', () => {
+    expect([-5, 0, 44, 56].map((x) => pullRight(x, true))).toEqual([0, 0, 44, 56])
+    expect([76, 136, 300].map((x) => pullRight(x, true))).toEqual([61, 76, 76])
+    expect(pullRight(300, false)).toBe(56)
+  })
+  it('丸は60%から100%へ育ち、44px で黒くなる', () => {
+    expect(pullDot(0)).toEqual({ share: 0, scale: 0.6, on: false })
+    expect(pullDot(22)).toMatchObject({ share: 0.5, scale: 0.8, on: false })
+    expect([pullDot(43.9).on, pullDot(44).on]).toEqual([false, true])
+    expect(pullDot(76)).toEqual({ share: 1, scale: 1, on: true })
   })
 })

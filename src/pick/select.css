@@ -1,0 +1,183 @@
+/* まとめて日を変えるために選んでいる間の、丸・行・見出し・下の段。値は Figma「まとめて日を変える 実装前」から */
+
+/* ---- 選ぶ丸(18px)。四角と同じ14pxの場所に、上下左右へ2pxずつはみ出して置く ---- */
+.pick-dot {
+  position: relative;
+  flex-shrink: 0;
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+.pick-dot::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border: 1.25px solid var(--sub);
+  border-radius: 50%;
+}
+.pick-dot.on::before {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+.pick-dot svg {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  stroke: var(--onink);
+  stroke-width: 1.6;
+  opacity: 0;
+}
+.pick-dot.on svg {
+  opacity: 1;
+}
+/* 行を右へ引いている間の丸。位置と濃さ・大きさは list/slide.ts */
+.pick-dot.pulling {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* ---- 選んでいる間の行: 行全体が1つのチェックボックス ---- */
+.row.selectable {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* 選べないもの(完了した行・繰り返し・hobbies・予定)は薄くして押せない */
+.selecting :is(.row.off, .repeat-line, .hobby, .ev-row) {
+  opacity: 0.3;
+  transition: opacity 0.15s;
+}
+.selecting .flt-button {
+  opacity: 0.3;
+}
+.selecting .flt-tags {
+  opacity: 0.35;
+}
+/* + は隠すだけ(week は、no day を開いたときに隠れない高さを + の場所で測る) */
+.selecting .add-button {
+  visibility: hidden;
+}
+
+/* ---- 見出しの丸: 字との間は10px、押せる範囲は44×36px ---- */
+.heading:has(> .head-dot) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.head-dot {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+}
+.head-dot::after {
+  content: '';
+  position: absolute;
+  inset: -11px -15px;
+}
+.week-date > .head-dot {
+  align-self: center;
+}
+
+/* ---- week: 行には四角が無いので、丸の分(14px+10px)だけ題名が右へ寄る。行数は選び始める前のまま(useSelect.ts の keepLines) ---- */
+.week.selecting :is(.row-title, .row-sub:not(.fit)) {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--lines, none);
+  overflow: hidden;
+}
+
+/* ---- 下の段: タブと同じ高さで、タブの上に重ねる ---- */
+.select-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 12;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 20px var(--tabs-bottom) 8px;
+  border-top: 1px solid var(--ink);
+  background: var(--bg);
+}
+.select-close {
+  position: relative;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+}
+.select-count {
+  flex: 1 0 0;
+  font: 400 13px/20px var(--font-ja);
+  color: var(--ink);
+}
+.select-act {
+  flex-shrink: 0;
+  width: 64px;
+  height: 36px;
+  border-radius: 4px;
+  font: 400 12px/16px var(--font-mono);
+}
+.select-act.do {
+  background: var(--ink);
+  color: var(--onink);
+}
+.select-act.progress {
+  width: 86px;
+  box-shadow: inset 0 0 0 1px var(--ink);
+  color: var(--ink);
+}
+.select-act:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
+  /* 左のタブ(72px)は残し、その右から画面の右端まで。高さ61px(上の線を入れて) */
+  .select-bar {
+    left: 72px;
+    padding: 8px 40px 8px 26px;
+  }
+  .select-count {
+    flex: 0 0 auto;
+    margin-right: 8px;
+  }
+  /* 選んでいる間にほかの知らせが出ても、段に重ねない */
+  .selecting .undo {
+    bottom: calc(61px + 16px + 20px);
+  }
+}
+/* 値は src/ui/media.ts の COLS と同じ */
+@media (min-width: 900px) {
+  /* 一番下まで送ったとき、最後の行の字が段に隠れないだけあける(今日・すべては、今の余白で字が段の上に出る) */
+  .week.selecting .cols {
+    padding-bottom: 64px;
+  }
+}
+/* 値は src/ui/media.ts の MOUSE と同じ */
+@media (hover: hover) and (pointer: fine) {
+  .select-close[data-tip]::before {
+    left: 50%;
+    bottom: calc(100% + 2px);
+    translate: -50% 0;
+  }
+}
+
+/* ---- 右へ引いている間の行: 左は四角の無い week の丸(28px 左)まで見せ、右は左スライドと同じ所で切る ---- */
+.row[data-pull] {
+  clip-path: inset(0 -20px 0 -30px);
+}
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
+  .row[data-pull] {
+    clip-path: inset(0 0 0 -30px);
+  }
+}
