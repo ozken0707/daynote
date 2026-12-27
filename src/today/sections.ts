@@ -158,7 +158,7 @@ export type TodayView = {
   /** 今日以外では出さない */
   focus: FocusLine[] | null
   tasks: { name: TaskSection | DaySection; rows: TaskRow[] }[]
-  /** 今日画面のどこにも出ない essential の数(親子は1件)。essential の一番下に「あとN件」と出す。行ではないので、光り方や並べ替えには数えない */
+  /** 今日の essential の見出しに出ていない、未完了の essential の数(do today や carried over にだけ出ているものも数える。親子は1件)。essential の一番下に「あとN件」と出す。行ではないので、光り方や並べ替えには数えない */
   moreEssential: number
   everyday: TaskRow[]
   weekly: TaskRow[]
@@ -484,7 +484,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       entries.push({ t, done, section: sectionOf(t, c, !far.has(familyOf(t))), ctx: c, mark: urgentAt(t, c) ? undefined : progressMark(t, today, today) })
     }
     tasks = placeTasks(TASK_SECTIONS, entries, input.tasks, () => undefined, taskRow, rank, copyToDoToday)
-    const placed = new Set(tasks.flatMap((s) => s.rows.map((r) => familyOf(byId.get(r.id)!))))
+    const placed = new Set(tasks.filter((s) => s.name === 'essential').flatMap((s) => s.rows.map((r) => familyOf(byId.get(r.id)!))))
     moreEssential = new Set(shown.filter((t) => t.status === 'todo' && t.priority === 'essential' && !placed.has(familyOf(t))).map(familyOf)).size
   } else {
     // その日が期限・やる日・進める日のもの。完了したものは線を引いて出す(やめたものは出さない)

@@ -67,27 +67,27 @@ describe('親と子は1つのまとまりで決める', () => {
 describe('範囲の外の essential は、残りの見出しの決まりに当てはめる', () => {
   it('やる日が今日・進める日が今日なら do today に1回だけ。進める行の四角は今日の分', () => {
     const v = today([task({ title: 'do', due: FAR, do: TODAY }), task({ title: 'pr', due: FAR, progress: [TODAY] })])
-    expect([names(v), v.moreEssential]).toEqual([{ 'do today': ['do', 'pr'] }, 0])
+    expect([names(v), v.moreEssential]).toEqual([{ 'do today': ['do', 'pr'] }, 2])
     expect(v.tasks[0].rows.map((r) => r.progress)).toEqual([undefined, 'todo'])
     expect(v.tasks[0].rows.map((r) => r.key.includes('copy'))).toEqual([false, false])
   })
   it('やる日を過ぎていれば carried over に1回だけ。進める日が今日なら do today', () => {
     expect(seen([task({ title: 'late', due: FAR, do: '2026-12-14' }), task({ title: 'both', due: FAR, do: '2026-12-14', progress: [TODAY] })])).toEqual([
       { 'do today': ['both'], 'carried over': ['late'] },
-      0,
+      2,
     ])
   })
   it('範囲の中のものは今までどおり essential と do today の両方', () => {
     expect(seen([task({ title: 'E', due: '2026-12-21', do: TODAY })])).toEqual([{ essential: ['E'], 'do today': ['E'] }, 0])
   })
-  it('子だけやる日が今日なら子だけを出し、まとまりは出ているので数えない', () => {
+  it('子だけやる日が今日なら子だけを出し、親子で1件と数える', () => {
     const p = task({ title: 'P', due: FAR })
-    expect(seen([p, task({ title: 'k', parent: p.id, do: TODAY })])).toEqual([{ 'do today': ['k'] }, 0])
+    expect(seen([p, task({ title: 'k', parent: p.id, do: TODAY })])).toEqual([{ 'do today': ['k'] }, 1])
   })
 })
 
 describe('あとN件', () => {
-  it('どこにも出ない未完了の essential を、親子は1件で数える。soon・終わったものは数えない', () => {
+  it('essential の見出しに出ていない未完了の essential を、親子は1件で数える。soon・終わったものは数えない', () => {
     const p = task({ due: FAR })
     const tasks = [
       p,

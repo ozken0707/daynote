@@ -295,7 +295,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   const rowsOf = (section: string, rows: TaskRow[]) => order(`${view.date}:${section}`, rows, (r) => r.key)
 
-  /** essential の一番下: 今日画面のどこにも出ない essential の数。押すとすべて画面へ */
+  /** essential の一番下: essential の見出しに出ていない、未完了の essential の数。押すとすべて画面へ */
   const more = view.moreEssential > 0 && (
     <button className="more-essential" onClick={onAll} inert={selecting.active}>
       あと{view.moreEssential}件
