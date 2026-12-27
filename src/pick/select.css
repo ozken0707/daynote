@@ -83,6 +83,15 @@
 }
 
 /* ---- week: 行には四角が無いので、丸の分(14px+10px)だけ題名が右へ寄る。行数は選び始める前のまま(useSelect.ts の keepLines) ---- */
+/* 左の小見出しは行の1行目の字にそろえてあるので、丸を並びから外して、行の先頭を題名のままにする */
+.week.selecting .row.selectable .row-slide {
+  padding-left: 24px;
+}
+.week.selecting .row.selectable .pick-dot {
+  position: absolute;
+  left: 0;
+  top: calc(50% - 7px);
+}
 .week.selecting :is(.row-title, .row-sub:not(.fit)) {
   display: -webkit-box;
   -webkit-box-orient: vertical;
