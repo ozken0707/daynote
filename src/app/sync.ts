@@ -203,11 +203,13 @@ const BACK = '戻ってきた'
 /**
  * 起動したとき・戻ってきたとき(つながったときも)だけ、トークンを取り直して同期する。
  * 戻ってきたは、前の同期(起動・戻ってきた・つながった・ログイン)から60秒たっていなければ飛ばす。
- * ただし、止まったままの取り直しが残っていれば、60秒以内でも取り直しに行く
+ * ただし、止まったままの取り直しが残っているとき・前のつなぎ直しが電波の理由で失敗したままのときは、60秒以内でも行う
  */
 export async function connectAndSync(reason: string) {
   if (reason === BACK) readOnline()
-  if (reason === BACK && !refreshStuck()) {
+  // もうつなぎ直している最中なら、重ねない(見えたのと focus は続けて来る。unreachable は合わせ終わるまで残る)
+  const retry = refreshStuck() || (unreachable && !connects)
+  if (reason === BACK && !retry) {
     if (!returnGate.allow(Date.now())) return
   } else returnGate.mark(Date.now())
   if (!getLoginHint()) {

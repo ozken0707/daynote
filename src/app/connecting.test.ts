@@ -317,4 +317,43 @@ describe('戻ってきたとき', () => {
     comeBack()
     expect(band()).toBe('offline')
   })
+
+  /** 戻ってきたときの同期が電波の理由で失敗し、そのあと電波は使える */
+  async function failedOnReturn() {
+    h.drive.offline = true
+    await tick(61_000)
+    comeBack()
+    await tick(10)
+    expect(band()).toBe('offline')
+    h.drive.offline = false
+  }
+
+  it('前の同期が電波の理由で失敗したままなら、60秒以内(40秒後)でも同期して帯を消す。続けて来ても1回', async () => {
+    await opened()
+    await failedOnReturn()
+    await tick(40_000)
+    const spy = vi.spyOn(sync.engine, 'sync')
+    comeBack()
+    win.dispatchEvent(new Event('focus'))
+    await tick(10)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(band()).toBeNull()
+    // うまくいったあとは、60秒の決まりは今までどおり
+    await tick(40_000)
+    comeBack()
+    await tick(10)
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('送っていない変更が1件あるときも、40秒後に戻ると送って帯を消す', async () => {
+    await opened()
+    await addTask(sync.engine, '送っていない')
+    await failedOnReturn()
+    expect(sync.readStatus().band).toEqual({ kind: 'offline', pending: 1 })
+    await tick(40_000)
+    comeBack()
+    await tick(10)
+    expect(sync.engine.pendingCount()).toBe(0)
+    expect(band()).toBeNull()
+  })
 })
