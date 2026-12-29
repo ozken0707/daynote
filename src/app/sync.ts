@@ -1,6 +1,6 @@
 // アプリ全体で1つの同期と、起動・戻ってきたときのつなぎ方(仕様書「形と同期」)。
 import { useEffect, useReducer, useState } from 'react'
-import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, login, setAuthLogger, setLoginHint } from '../auth'
+import { dropToken, ensureFresh, forgetLoginHint, getLoginHint, gettingToken, login, refreshStuck, setAuthLogger, setLoginHint } from '../auth'
 import { driveRemote, getUserEmail, onDriveAnswered } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
 import { events, setEventsLogger } from './events'
@@ -202,11 +202,12 @@ const BACK = '戻ってきた'
 
 /**
  * 起動したとき・戻ってきたとき(つながったときも)だけ、トークンを取り直して同期する。
- * 戻ってきたは、前の同期(起動・戻ってきた・つながった・ログイン)から60秒たっていなければ飛ばす
+ * 戻ってきたは、前の同期(起動・戻ってきた・つながった・ログイン)から60秒たっていなければ飛ばす。
+ * ただし、止まったままの取り直しが残っていれば、60秒以内でも取り直しに行く
  */
 export async function connectAndSync(reason: string) {
-  if (reason === BACK) {
-    readOnline()
+  if (reason === BACK) readOnline()
+  if (reason === BACK && !refreshStuck()) {
     if (!returnGate.allow(Date.now())) return
   } else returnGate.mark(Date.now())
   if (!getLoginHint()) {
@@ -332,8 +333,8 @@ export function start() {
     online = true
     reconnecting = true
     notify()
-    // 起動したときに取りに行けなかったトークンは、ここで取りに行く。あとは送れていない変更を送り、新しいものを読む
-    if (deferredConnect) connectAndSync('つながった')
+    // 起動したときに取りに行けなかったトークンは、ここで取りに行く。取り直しの最中なら、それを待ってから同期する(止まっていれば取り直す)。あとは送れていない変更を送り、新しいものを読む
+    if (deferredConnect || gettingToken()) connectAndSync('つながった')
     else {
       void events.read()
       void connecting(() => engine.sync())

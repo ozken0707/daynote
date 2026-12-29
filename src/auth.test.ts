@@ -118,3 +118,21 @@ it('カレンダーの許可の窓が開いたままドライブのトークン�
   await fresh
   expect(auth.currentToken()).toBe('drive')
 })
+
+it('やめたカレンダーの許可の窓から、あとで失敗や成功が来ても、取り直しに混ざらない', async () => {
+  for (const late of ['closed', 'allowed'] as const) {
+    asked = []
+    auth.expireForTest()
+    const ask = auth.askCalendar().catch(() => 'stopped')
+    await opened(1)
+    const old = config
+    const fresh = auth.ensureFresh(0)
+    await opened(2)
+    if (late === 'closed') old.error_callback!({ type: 'popup_closed' } as google.accounts.oauth2.ClientConfigError)
+    else old.callback({ access_token: 'old', expires_in: '3600', scope: `${DRIVE} ${CAL}` } as google.accounts.oauth2.TokenResponse)
+    answer(DRIVE, `new-${late}`)
+    await fresh
+    expect(await ask).toBe('stopped')
+    expect(auth.currentToken()).toBe(`new-${late}`)
+  }
+})

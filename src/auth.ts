@@ -23,8 +23,15 @@ let expiresAt = 0 // ミリ秒
 let calendar: boolean | undefined
 type Got = { token: string; expiresAt: number }
 /** 取っている最中のドライブのトークン。裏の取り直しは1つにまとめ、あとから来た取り直しも同じ結果を使う */
-type Getting = { silent: boolean; result: Promise<string>; resolve: (token: string) => void; reject: (e: unknown) => void }
+type Getting = { silent: boolean; startedAt: number; result: Promise<string>; resolve: (token: string) => void; reject: (e: unknown) => void }
 let getting: Getting | null = null
+/** 裏の取り直しがこれを過ぎても終わっていなければ、次に戻ってきたとき・電波が戻ったときに捨てて取り直す(過ぎただけでは失敗にしない) */
+const STUCK_MS = 30_000
+
+/** ドライブのトークンを取っている最中か */
+export const gettingToken = () => getting !== null
+/** 裏の取り直しが STUCK_MS を過ぎても残っているか(本人が見ているログインの窓は数えない) */
+export const refreshStuck = () => !!getting?.silent && Date.now() - getting.startedAt > STUCK_MS
 /** カレンダーの許可の窓の答えを待っている。答えは手元のトークンに入れずに返す */
 let asking: { reject: (e: Error) => void } | null = null
 let log: Log = () => {}
@@ -80,8 +87,8 @@ const gotOf = (resp: google.accounts.oauth2.TokenResponse): Got => ({ token: res
 const hasCalendar = (resp: google.accounts.oauth2.TokenResponse) => google.accounts.oauth2.hasGrantedAllScopes(resp, ...CALENDAR_SCOPES)
 
 /**
- * ドライブのトークンを取る。裏の取り直しの最中にログインのボタンが押されたら、待たずにログインの窓を開き、
- * 取り直しを待っていたほうにはログインの結果を渡す(取り直しの答えがあとから来ても使わない)
+ * ドライブのトークンを取る。裏の取り直しが残っていたら捨てて新しい窓を開き(ログインのボタンが押された・取り直しが止まっている)、
+ * 待っていたほうには新しい窓の結果を渡す(捨てた窓の答えがあとから来ても使わない)
  */
 function request(prompt: 'none' | ''): Promise<string> {
   const before = getting
@@ -92,7 +99,7 @@ function request(prompt: 'none' | ''): Promise<string> {
     resolve = res
     reject = rej
   })
-  const me: Getting = { silent: prompt === 'none', result, resolve, reject }
+  const me: Getting = { silent: prompt === 'none', startedAt: Date.now(), result, resolve, reject }
   getting = me
   if (before) result.then(before.resolve, before.reject)
   void obtain(prompt, me)
@@ -165,10 +172,10 @@ export async function refresh(): Promise<string> {
   return t
 }
 
-/** 残りが minRemainingMs を切っていたら取り直す。もう取っている最中なら、窓を2つ開かずに同じ結果を使う(失敗も同じ) */
+/** 残りが minRemainingMs を切っていたら取り直す。もう取っている最中なら、止まっていない限り、窓を2つ開かずに同じ結果を使う(失敗も同じ) */
 export async function ensureFresh(minRemainingMs: number): Promise<void> {
   if (accessToken && Date.now() < expiresAt - minRemainingMs) return
-  if (getting) {
+  if (getting && !refreshStuck()) {
     await getting.result
     return
   }
