@@ -149,6 +149,7 @@ export class SyncEngine {
   private rename: ThemeRename | null = null
   private replacedListeners = new Set<(kind: ReplacedKind, mine: string) => void>()
   private queue: Promise<unknown> = Promise.resolve()
+  private waiting = 0
   /** 画面で開いたので読んだ、先月より前の月。アプリを開いている間だけ覚え、docs にも端末にも足さない */
   private oldMonths = new Map<string, OldMonth>()
   /** 終えたタスクの一覧で開いた、先月より前の月のタスク。覚え方は oldMonths と同じ */
@@ -595,11 +596,18 @@ export class SyncEngine {
 
   /** 一覧を取り、変わったものを読み、送れていない変更を送る。トークンは呼ぶ側で用意する */
   sync(): Promise<void> {
+    this.waiting++
     return this.serial(async () => {
+      this.waiting--
       await this.pull()
       await this.reapplyRename()
       await this.pushInner()
     })
+  }
+
+  /** 頼まれたが、前の同期・送信が終わるのを待っていて、まだ始まっていない sync() があるか */
+  syncWaiting() {
+    return this.waiting > 0
   }
 
   /** 送れていない変更だけを送る(操作のあと・つながったとき)。トークンが切れていたら何もしない */

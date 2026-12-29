@@ -357,3 +357,202 @@ describe('戻ってきたとき', () => {
     expect(band()).toBeNull()
   })
 })
+
+describe('つなぎ直し・送信の途中で戻ってきて、それが電波の理由で失敗したとき', () => {
+  const lost = () => new Error('Failed to fetch')
+  function goAway() {
+    win.dispatchEvent(new Event('blur'))
+    doc.visibilityState = 'hidden'
+    doc.dispatchEvent(new Event('visibilitychange'))
+  }
+  /** 裏から前に出る。見えたのと focus が続けて来る */
+  function comeFront() {
+    doc.visibilityState = 'visible'
+    comeBack()
+    win.dispatchEvent(new Event('focus'))
+  }
+  /** 途切れなく見た帯(描き直しのたび・続きの await のたび) */
+  async function bandsWhile(run: () => void) {
+    const seen = new Set<string | null>()
+    const unsub = sync.engine.subscribe(() => seen.add(band()))
+    run()
+    for (let i = 0; i < 300; i++) {
+      await Promise.resolve()
+      seen.add(band())
+    }
+    await tick(10)
+    seen.add(band())
+    unsub()
+    return [...seen]
+  }
+  /** 戻ってきたときの同期が、ドライブの返事を待ったまま止まっている */
+  async function syncHeld() {
+    await opened()
+    await tick(61_000)
+    const g = hold()
+    h.gate = g.wait
+    comeBack()
+    await tick(2000)
+    expect(sync.engine.getState().syncing).toBe(true)
+    return g
+  }
+  /** 1件直して、送信が止まっている */
+  async function pushHeld() {
+    await opened()
+    const g = hold()
+    h.gate = g.wait
+    await addTask(sync.engine, '直した')
+    void sync.engine.push()
+    await tick(500)
+    expect(sync.engine.getState().syncing).toBe(true)
+    return g
+  }
+
+  it('同期の途中で裏に行き、60秒以内に戻った直後に失敗が届いたら、1回やり直す。帯は一瞬も出さない', async () => {
+    const g = await syncHeld()
+    const spy = vi.spyOn(sync.engine, 'sync')
+    goAway()
+    await tick(3000)
+    comeFront()
+    await tick(100)
+    expect(spy).not.toHaveBeenCalled()
+    h.gate = null
+    expect(await bandsWhile(() => g.fail(lost()))).toEqual([null])
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(sync.engine.getState().failure).toBeUndefined()
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: false })
+  })
+
+  it('1件直した直後に裏に行き、送信が止まり、戻った直後に失敗が届いたら、トークンの確かめから1回やり直して送る', async () => {
+    const g = await pushHeld()
+    const spy = vi.spyOn(sync.engine, 'sync')
+    let checks = 0
+    h.fresh = async () => void checks++
+    goAway()
+    await tick(3000)
+    comeFront()
+    await tick(100)
+    h.gate = null
+    g.fail(lost())
+    await tick(10)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(checks).toBe(1)
+    expect(sync.engine.pendingCount()).toBe(0)
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: false })
+  })
+
+  it('トークンの取り直しが電波の理由で失敗したときも、1回やり直す。帯は一瞬も出さない', async () => {
+    await opened()
+    await tick(61_000)
+    const g = hold()
+    h.fresh = () => g.wait
+    comeBack()
+    await tick(2000)
+    goAway()
+    await tick(3000)
+    comeFront()
+    h.fresh = async () => {}
+    const spy = vi.spyOn(sync.engine, 'sync')
+    expect(await bandsWhile(() => g.fail(new Error('Google Identity Services を読み込めませんでした')))).toEqual([null])
+    expect(spy).toHaveBeenCalledTimes(1)
+  })
+
+  it('やり直しも失敗したら帯を出し、それ以上やり直さない(やり直しの途中でまた戻ってきても)', async () => {
+    const g = await syncHeld()
+    const spy = vi.spyOn(sync.engine, 'sync')
+    goAway()
+    await tick(3000)
+    comeFront()
+    const again = hold()
+    h.gate = again.wait
+    g.fail(lost())
+    await tick(100)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(band()).toBeNull()
+    goAway()
+    await tick(1000)
+    comeFront()
+    again.fail(lost())
+    await tick(30_000)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, busy: false })
+  })
+
+  it('端末に電波が無ければ、やり直さずに帯を出す', async () => {
+    const g = await syncHeld()
+    const spy = vi.spyOn(sync.engine, 'sync')
+    goAway()
+    await tick(3000)
+    nav.onLine = false
+    comeFront()
+    h.gate = null
+    g.fail(lost())
+    await tick(10)
+    expect(spy).not.toHaveBeenCalled()
+    expect(band()).toBe('offline')
+  })
+
+  it('途中で戻ってきていない失敗は、やり直さない(始めたときの「見えた」と focus は数えない)', async () => {
+    await opened()
+    await tick(61_000)
+    const g = hold()
+    h.gate = g.wait
+    const spy = vi.spyOn(sync.engine, 'sync')
+    goAway()
+    comeFront()
+    await tick(100)
+    h.gate = null
+    g.fail(lost())
+    await tick(10)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(band()).toBe('offline')
+  })
+
+  it('戻ってきたことで次の同期が待っていれば、やり直しは足さない', async () => {
+    const g = await pushHeld()
+    const spy = vi.spyOn(sync.engine, 'sync')
+    goAway()
+    await tick(61_000)
+    comeFront()
+    await tick(100)
+    h.gate = null
+    g.fail(lost())
+    await tick(10)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(sync.engine.pendingCount()).toBe(0)
+    expect(band()).toBeNull()
+  })
+
+  it.each(['先', 'あと'])('「電波が戻った」が「戻ってきた」の%sに来て、その同期が待っているときも足さない', async (order) => {
+    const g = await pushHeld()
+    const spy = vi.spyOn(sync.engine, 'sync')
+    goAway()
+    await tick(3000)
+    if (order === '先') setRadio(true)
+    comeFront()
+    if (order === 'あと') setRadio(true)
+    await tick(10)
+    h.gate = null
+    g.fail(lost())
+    await tick(10)
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(band()).toBeNull()
+  })
+
+  it('途中で戻ってきた同期がうまくいったら印は消え、次の失敗ではやり直さない', async () => {
+    const g = await syncHeld()
+    goAway()
+    await tick(3000)
+    comeFront()
+    h.gate = null
+    g.open()
+    await tick(10)
+    const spy = vi.spyOn(sync.engine, 'sync')
+    h.drive.offline = true
+    await addTask(sync.engine, '送れない')
+    await sync.engine.push()
+    await tick(10)
+    expect(spy).not.toHaveBeenCalled()
+    expect(sync.readStatus().band).toEqual({ kind: 'offline', pending: 1 })
+  })
+})

@@ -82,6 +82,14 @@ let noAnswer = false
 let answerTimer: ReturnType<typeof setTimeout> | undefined
 /** 最後につなぎに行ったとき、電波の理由で失敗した */
 let unreachable = false
+/** 裏に行った・ほかのウィンドウに移ったまま、まだ戻ってきていない(「見えた」と focus が続けて来ても、戻ってきたのは1回と数える) */
+let away = false
+/** つなぎ直し・送信の途中で戻ってきた印。それが終わったら、成功でも失敗でも消す */
+let backMidway = false
+/** トークンを確かめている途中のつなぎ直しの数(このあと同期が続く) */
+let checkingToken = 0
+/** 途中で戻ってきた失敗のやり直しをしている最中(この間に戻ってきても印を付けない。やり直しは1回だけ) */
+let retryingBack = false
 onDriveAnswered(() => {
   connected = true
   stopWaiting()
@@ -98,6 +106,8 @@ function stopWaiting() {
 /** つなぎ直す。終わるまで(失敗して抜けたときも)を「つなぎ直している最中」にする */
 async function connecting(run: () => Promise<void>) {
   connects++
+  // 新しくつなぎに行くなら、前の失敗のやり直しは要らない
+  backMidway = false
   // 重なったら、あとから始めたほうから数え直す(裏にいた間に過ぎた時間で帯を出さない)
   stopWaiting()
   answerTimer = setTimeout(() => {
@@ -154,6 +164,22 @@ function looksOffline(e: unknown) {
   return !navigator.onLine || classifyError(e).kind === 'network' || /Google Identity Services を読み込めません/.test((e as Error)?.message ?? '')
 }
 
+/**
+ * つなぎ直し・送信を1つ終えた。途中で戻ってきていて、それが電波の理由で失敗し、端末に電波があれば、1回だけすぐやり直す
+ * (裏にいた間に止められた通信の失敗は、戻った直後に届く)。帯を挟まないよう、描き直しを知らせる前に呼ぶ
+ */
+function endOfWork() {
+  // 戻ってきたときにトークンを確かめていたつなぎ直しが残っていれば、それが終わるまで決めない
+  if (!backMidway || checkingToken) return
+  backMidway = false
+  // 次の同期がもう待っていれば、それがやり直しになる
+  if (!unreachable || !navigator.onLine || engine.syncWaiting()) return
+  retryingBack = true
+  void connectAndSync('途中で戻ってきたので、やり直し').finally(() => {
+    retryingBack = false
+  })
+}
+
 /** 同期を1回終えたあとに、帯のための覚え書きを進める。待てば直りそうな失敗は、少し待って黙ってやり直す */
 function afterSync() {
   const f = engine.getState().failure
@@ -167,6 +193,7 @@ function afterSync() {
     log(`ドライブが受け付けないので、${next.delay / 1000}秒後にやり直します`)
     retryTimer = setTimeout(() => engine.sync(), next.delay)
   }
+  endOfWork()
   if (getLoginHint() && !needLogin) markFirstSync()
   notify()
 }
@@ -206,11 +233,18 @@ const BACK = '戻ってきた'
  * ただし、止まったままの取り直しが残っているとき・前のつなぎ直しが電波の理由で失敗したままのときは、60秒以内でも行う
  */
 export async function connectAndSync(reason: string) {
-  if (reason === BACK) readOnline()
+  const returned = reason === BACK && away
+  if (reason === BACK) {
+    away = false
+    readOnline()
+  }
   // もうつなぎ直している最中なら、重ねない(見えたのと focus は続けて来る。unreachable は合わせ終わるまで残る)
   const retry = refreshStuck() || (unreachable && !connects)
   if (reason === BACK && !retry) {
-    if (!returnGate.allow(Date.now())) return
+    if (!returnGate.allow(Date.now())) {
+      if (returned && !retryingBack && (connects || engine.getState().syncing)) backMidway = true
+      return
+    }
   } else returnGate.mark(Date.now())
   if (!getLoginHint()) {
     setNeedLogin(true)
@@ -241,13 +275,17 @@ async function refreshAndSync() {
       finishLoading()
     }, CONNECT_WAIT_MS)
   }
+  checkingToken++
   try {
     await ensureFresh(REFRESH_IF_LESS_THAN_MS)
+    checkingToken--
     setNeedLogin(false)
   } catch (e) {
+    checkingToken--
     log(`取り直せませんでした: ${(e as Error).message}`)
     events.missed()
     unreachable = looksOffline(e)
+    endOfWork()
     if (unreachable) {
       deferredConnect = true
       if (hasCopy()) finishLoading()
@@ -306,6 +344,7 @@ export async function logout(): Promise<number> {
   await events.clear()
   await engine.reset()
   unreachable = false
+  backMidway = false
   loadingDone = false
   log('ログアウトしました')
   setNeedLogin(true)
@@ -326,9 +365,13 @@ export function start() {
   // 戻ってきた: スマホは裏から前に出たとき、パソコンはほかのウィンドウから戻ったとき(見えたままでも)。続けて来ても1回
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') connectAndSync(BACK)
+    else away = true
   })
   window.addEventListener('focus', () => {
     if (document.visibilityState === 'visible') connectAndSync(BACK)
+  })
+  window.addEventListener('blur', () => {
+    away = true
   })
   window.addEventListener('online', () => {
     log('つながりました')
