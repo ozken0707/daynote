@@ -23,8 +23,16 @@ export function nextDriveFails(fails: number, failure: SyncFailure | undefined):
 export type StatusInput = {
   /** 端末が電波ありと言っているか(navigator.onLine) */
   online: boolean
-  /** 電波が戻ったあと、まだ送り終えていない(送り終わるまで電波なしの帯を残す) */
+  /** 電波が戻ったあと、まだ送り終えていない(送っていない変更があるときだけ、送り終わるまで電波なしの帯を残す) */
   reconnecting: boolean
+  /** つなぎ直している最中(トークンの取り直しから同期が終わるまで) */
+  connecting: boolean
+  /** 開いたとき3秒待ってもつながらず前の分を出し、まだ合わせ終えていない */
+  slowConnect: boolean
+  /** つなぎ直し始めて ANSWER_WAIT_MS たっても、ドライブから返事が無い */
+  noAnswer: boolean
+  /** 最後につなぎに行ったとき、電波の理由で失敗した(トークンの取り直しも同期も) */
+  unreachable: boolean
   /** ログインしたことがある(この端末にアカウントを覚えている) */
   loggedIn: boolean
   /** 起動・戻ってきたときにトークンを取り直せなかった */
@@ -46,8 +54,17 @@ export function bandOf(s: StatusInput): Band | null {
   // ログインが切れていても、送っていない変更がなければ失うものはないので出さない(次に戻ってきたときに取り直す)
   if (s.loggedIn && s.pending > 0 && (f?.kind === 'auth' || s.needLogin)) return { kind: 'auth', pending: s.pending }
   if (f?.kind === 'drive' && (!f.transient || s.driveFails >= DRIVE_RETRIES)) return { kind: 'drive', pending: s.pending, reason: f.reason }
-  if (!s.online || s.reconnecting || f?.kind === 'network') return { kind: 'offline', pending: s.pending }
-  return null
+  return looksCut(s) ? { kind: 'offline', pending: s.pending } : null
+}
+
+/**
+ * 電波なしの帯を出すか。端末に電波があり、送っていない変更が無ければ、つなぎ直している間は出さない(前の失敗も見ない)。
+ * 端末に電波が無いとき・返事が無いまま10秒たったときは、いつでも出す
+ */
+function looksCut(s: StatusInput) {
+  if (!s.online || s.noAnswer) return true
+  if (s.pending > 0) return s.reconnecting || s.slowConnect || s.unreachable
+  return s.unreachable && !s.connecting
 }
 
 /** 電波なしの帯の字(Figma: offline · 3 changes waiting) */
@@ -88,7 +105,7 @@ export function showLoading(s: { initDone: boolean; loggedIn: boolean; needLogin
 
 /**
  * 開いたときの同期を1回終えたら、読み込み中の画面をやめるか。
- * つながらなかったとき(電波なし)は、写しがあればやめて前の分を出す(「つながっていない」の帯に任せる)。写しが1つもなければ、つながるまで出したまま
+ * つながらなかったとき(電波なし)は、写しがあればやめて前の分を出す(帯は bandOf が決める)。写しが1つもなければ、つながるまで出したまま
  */
 export function loadingEndsAfterSync(s: { failure?: SyncFailure; hasCopy: boolean }) {
   return s.failure?.kind !== 'network' || s.hasCopy
@@ -96,6 +113,9 @@ export function loadingEndsAfterSync(s: { failure?: SyncFailure; hasCopy: boolea
 
 /** 開いたとき、これだけ待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す */
 export const CONNECT_WAIT_MS = 3000
+
+/** つなぎ直し始めて、これだけ待ってもドライブから返事が無ければ、電波なしの帯を出す */
+export const ANSWER_WAIT_MS = 10_000
 
 /** 3秒待ったときに読み込み中の画面をやめるか。つながっていなくて、写しがあるときだけ(写しが無ければ出すものがないので待つ) */
 export function giveUpLoading(s: { connected: boolean; hasCopy: boolean }) {
@@ -105,7 +125,7 @@ export function giveUpLoading(s: { connected: boolean; hasCopy: boolean }) {
 /** 右上のくるくる: 裏で合わせている・書き込んでいるのが、これより長く続いたときだけ出す */
 export const BUSY_AFTER_MS = 1000
 
-/** くるくるを出してよいか(読み込み中の画面のときは出さない) */
-export function busyNow(s: { syncing: boolean; loading: boolean }) {
-  return s.syncing && !s.loading
+/** くるくるを出してよいか。トークンの取り直し中も入れる(読み込み中の画面のときは出さない) */
+export function busyNow(s: { syncing: boolean; connecting: boolean; loading: boolean }) {
+  return (s.syncing || s.connecting) && !s.loading
 }

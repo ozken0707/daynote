@@ -1,0 +1,320 @@
+// つなぎ直している間の帯とくるくる(仕様書「端末に電波があり、送っていない変更が無ければ、つなぎ直している間は…」)。
+// sync.ts を、偽の端末(window・navigator)・偽のドライブ・偽のログインにつないで動かす
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { FakeDrive } from '../sync/fakeRemote'
+
+const h = vi.hoisted(() => ({
+  drive: null as unknown as FakeDrive,
+  /** ドライブが返事をするまで待たせる */
+  gate: null as Promise<void> | null,
+  answered: () => {},
+  /** トークンの取り直し */
+  fresh: async () => {},
+}))
+
+vi.mock('../auth', async (orig) => ({ ...(await orig<object>()), ensureFresh: () => h.fresh(), getLoginHint: () => 'me' }))
+vi.mock('../drive', () => ({
+  driveRemote: new Proxy({}, {
+    get: (_, name: string) => async (...args: unknown[]) => {
+      await h.gate
+      // 電波がないときは返事が来ない
+      if (!h.drive.offline) h.answered()
+      return (h.drive as unknown as Record<string, (...a: unknown[]) => unknown>)[name](...args)
+    },
+  }),
+  getUserEmail: async () => 'me',
+  onDriveAnswered: (fn: () => void) => void (h.answered = fn),
+}))
+vi.mock('../sync/store', async (orig) => {
+  const m = await orig<typeof import('../sync/store')>()
+  return { ...m, IdbStore: m.MemoryStore }
+})
+vi.mock('./events', () => ({
+  events: { init: async () => {}, read: async () => {}, missed: () => {} },
+  setEventsLogger: () => {},
+}))
+
+/** 手で開ける門 */
+function hold() {
+  let open!: () => void
+  let fail!: (e: Error) => void
+  const wait = new Promise<void>((res, rej) => {
+    open = res
+    fail = rej
+  })
+  return { wait, open, fail }
+}
+
+const nav = { onLine: true }
+let win: EventTarget
+let doc: EventTarget & { visibilityState: string; querySelectorAll: () => never[] }
+let sync: typeof import('./sync')
+let addTask: typeof import('../sync/ops').addTask
+
+const tick = (ms = 0) => vi.advanceTimersByTimeAsync(ms)
+const band = () => sync.readStatus().band?.kind ?? null
+const comeBack = () => doc.dispatchEvent(new Event('visibilitychange'))
+function setRadio(on: boolean) {
+  nav.onLine = on
+  win.dispatchEvent(new Event(on ? 'online' : 'offline'))
+}
+
+beforeEach(async () => {
+  vi.useFakeTimers()
+  vi.resetModules()
+  nav.onLine = true
+  win = new EventTarget()
+  doc = Object.assign(new EventTarget(), { visibilityState: 'visible', querySelectorAll: () => [] as never[] })
+  vi.stubGlobal('window', win)
+  vi.stubGlobal('document', doc)
+  vi.stubGlobal('navigator', nav)
+  const { FakeDrive } = await import('../sync/fakeRemote')
+  h.drive = new FakeDrive()
+  h.gate = null
+  h.fresh = async () => {}
+  sync = await import('./sync')
+  addTask = (await import('../sync/ops')).addTask
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** 開いて合わせ終え、端末に写しがある */
+async function opened() {
+  // 合わせ終わりは続きの await が多いので、少し進める
+  sync.start()
+  await tick(10)
+  expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+}
+
+/** 写しがある端末で開き直す(ドライブの返事は h.gate まで来ない) */
+async function reopened(edit = false) {
+  await sync.engine.init()
+  await sync.engine.sync()
+  await addTask(sync.engine, '写し')
+  await sync.engine.push()
+  if (edit) await addTask(sync.engine, '送っていない')
+  // 写しを持ったまま、起動からやり直す
+  sync.start()
+}
+
+describe('端末に電波があり、送っていない変更が無ければ、つなぎ直している間は帯を出さない', () => {
+  it('1. 起動して3秒つながらず前の分を出しても、出さない', async () => {
+    const g = hold()
+    h.fresh = () => g.wait
+    await reopened()
+    await tick(2900)
+    expect(sync.readStatus()).toMatchObject({ loading: true, busy: false })
+    await tick(200)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: false })
+    g.open()
+    await tick(10)
+    expect(band()).toBeNull()
+  })
+
+  it('2. 電波が戻ったとき、送るものが無ければ、同期が終わるまでも出さない', async () => {
+    await opened()
+    setRadio(false)
+    expect(band()).toBe('offline')
+    const g = hold()
+    h.gate = g.wait
+    setRadio(true)
+    await tick(500)
+    expect(sync.engine.getState().syncing).toBe(true)
+    expect(band()).toBeNull()
+    g.open()
+    await tick(10)
+    expect(band()).toBeNull()
+  })
+
+  it('3. 前の同期が電波の理由で失敗していても、戻ってきてつなぎ直している間は出さない', async () => {
+    await opened()
+    h.drive.offline = true
+    await sync.engine.sync()
+    expect(band()).toBe('offline')
+    h.drive.offline = false
+    const g = hold()
+    h.gate = g.wait
+    await tick(61_000)
+    comeBack()
+    await tick(500)
+    expect(sync.engine.getState().syncing).toBe(true)
+    expect(band()).toBeNull()
+    g.open()
+    await tick(10)
+    expect(band()).toBeNull()
+  })
+})
+
+describe('つなぎ直している間でも、帯を出すとき', () => {
+  it('送っていない変更が1件あれば、今までどおり出す(3秒つながらないとき)', async () => {
+    const g = hold()
+    h.fresh = () => g.wait
+    await reopened(true)
+    await tick(3100)
+    expect(sync.readStatus().band).toEqual({ kind: 'offline', pending: 1 })
+    g.open()
+    await tick(10)
+    expect(band()).toBeNull()
+    expect(sync.engine.pendingCount()).toBe(0)
+  })
+
+  it('送っていない変更が1件あれば、電波が戻っても送り終わるまで出す', async () => {
+    await opened()
+    setRadio(false)
+    await addTask(sync.engine, '電波なしで足した')
+    const g = hold()
+    h.gate = g.wait
+    setRadio(true)
+    await tick(500)
+    expect(sync.readStatus().band).toEqual({ kind: 'offline', pending: 1 })
+    g.open()
+    await tick(10)
+    expect(band()).toBeNull()
+  })
+
+  it('端末に電波が無ければ、すぐ出す(開いたときも、つなぎ直している途中で切れたときも)', async () => {
+    nav.onLine = false
+    await reopened()
+    setRadio(false)
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false, busy: false })
+    const g = hold()
+    h.fresh = () => g.wait
+    setRadio(true)
+    await tick(10)
+    expect(band()).toBeNull()
+    setRadio(false)
+    expect(band()).toBe('offline')
+  })
+
+  it('同期が電波の理由で失敗したら出す', async () => {
+    await opened()
+    h.drive.offline = true
+    await tick(61_000)
+    comeBack()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, busy: false })
+  })
+
+  it('Google のログインの部品を読めなかったときも出す。次につながったら消える', async () => {
+    await opened()
+    const g = hold()
+    h.fresh = () => g.wait
+    await tick(61_000)
+    comeBack()
+    await tick(5000)
+    expect(band()).toBeNull()
+    g.fail(new Error('Google Identity Services を読み込めませんでした'))
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, busy: false, needLogin: false })
+    h.fresh = async () => {}
+    await tick(61_000)
+    comeBack()
+    await tick(10)
+    expect(band()).toBeNull()
+  })
+
+  it('10秒たっても返事が無ければ出し、返事が来たら(まだ合わせている途中でも)消す', async () => {
+    await opened()
+    const g = hold()
+    h.gate = g.wait
+    await tick(61_000)
+    comeBack()
+    await tick(9900)
+    expect(band()).toBeNull()
+    await tick(200)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, busy: true })
+    h.answered()
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: true })
+    g.open()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: false })
+  })
+
+  it('返事が来ていれば、合わせるのに10秒より長くかかっても出さない', async () => {
+    await opened()
+    const g = hold()
+    h.gate = g.wait
+    await tick(61_000)
+    comeBack()
+    await tick(1000)
+    h.answered()
+    await tick(20_000)
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: true })
+    g.open()
+    await tick(10)
+  })
+})
+
+describe('つなぎ直している最中の始まりと終わり', () => {
+  it('トークンの取り直し中もくるくるの対象にする', async () => {
+    await opened()
+    const g = hold()
+    h.fresh = () => g.wait
+    await tick(61_000)
+    comeBack()
+    await tick(100)
+    expect(sync.engine.getState().syncing).toBe(false)
+    expect(sync.readStatus().busy).toBe(true)
+    g.open()
+    await tick(10)
+    expect(sync.readStatus().busy).toBe(false)
+  })
+
+  it('ログインを取り直せずに抜けたときも下ろす。前の電波の失敗の帯も残さない', async () => {
+    await opened()
+    h.drive.offline = true
+    await sync.engine.sync()
+    expect(band()).toBe('offline')
+    h.fresh = async () => {
+      throw new Error('interaction_required: ')
+    }
+    await tick(61_000)
+    comeBack()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: false, needLogin: true })
+    await tick(20_000)
+    expect(band()).toBeNull()
+  })
+
+  it('つなぎ直しが重なったら、両方終わるまでを最中とし、10秒はあとのほうから数える', async () => {
+    await opened()
+    const g = hold()
+    h.fresh = () => g.wait
+    await tick(61_000)
+    comeBack()
+    await tick(8000)
+    h.gate = g.wait
+    setRadio(true)
+    await tick(9000)
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: true })
+    await tick(1100)
+    expect(band()).toBe('offline')
+    g.open()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, busy: false })
+  })
+})
+
+describe('戻ってきたとき', () => {
+  it('裏にいた間に online が届かなくても、電波を取り直して帯を消す(60秒以内で同期しないときも)', async () => {
+    await opened()
+    setRadio(false)
+    expect(band()).toBe('offline')
+    nav.onLine = true
+    const spy = vi.spyOn(sync.engine, 'sync')
+    comeBack()
+    expect(band()).toBeNull()
+    await tick(10)
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('裏にいた間に切れていたら、帯を出す', async () => {
+    await opened()
+    nav.onLine = false
+    comeBack()
+    expect(band()).toBe('offline')
+  })
+})

@@ -5,7 +5,7 @@ import { driveRemote, getUserEmail, onDriveAnswered } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
 import { events, setEventsLogger } from './events'
 import { place } from './place'
-import { bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
+import { ANSWER_WAIT_MS, bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT, shownOrderChanged, shownTaskOrderChanged, type ShownRepeat } from '../sync/replaced'
@@ -73,16 +73,60 @@ let initDone = false
 let loadingDone = false
 /** 開いたときに、ドライブから返事が来た */
 let connected = false
-/** 3秒待ってもつながらず、前の分を出した(合わせ終えるまで「つながっていない」の帯を出す) */
+/** 3秒待ってもつながらず、前の分を出した(送っていない変更があれば、合わせ終えるまで電波なしの帯を出す) */
 let slowConnect = false
+/** つなぎ直している数(重なることがあるので数える)。0 でなければ、つなぎ直している最中 */
+let connects = 0
+/** つなぎ直し始めて10秒たっても、ドライブから返事が無い */
+let noAnswer = false
+let answerTimer: ReturnType<typeof setTimeout> | undefined
+/** 最後につなぎに行ったとき、電波の理由で失敗した */
+let unreachable = false
 onDriveAnswered(() => {
   connected = true
+  stopWaiting()
 })
+
+/** 返事を待つのをやめる(返事が来た・つなぎ終えた)。出していた帯も消す */
+function stopWaiting() {
+  clearTimeout(answerTimer)
+  if (!noAnswer) return
+  noAnswer = false
+  notify()
+}
+
+/** つなぎ直す。終わるまで(失敗して抜けたときも)を「つなぎ直している最中」にする */
+async function connecting(run: () => Promise<void>) {
+  connects++
+  // 重なったら、あとから始めたほうから数え直す(裏にいた間に過ぎた時間で帯を出さない)
+  stopWaiting()
+  answerTimer = setTimeout(() => {
+    log(`${ANSWER_WAIT_MS / 1000}秒待っても、ドライブから返事がありません`)
+    noAnswer = true
+    notify()
+  }, ANSWER_WAIT_MS)
+  notify()
+  try {
+    await run()
+  } finally {
+    connects--
+    if (!connects) stopWaiting()
+    notify()
+  }
+}
+
 /** 起動したときに電波がなく、トークンを取りに行けなかった(つながったら取りに行く) */
 let deferredConnect = false
 let online = typeof navigator === 'undefined' ? true : navigator.onLine
-/** 電波が戻ったあと、送り終えるまで電波なしの帯を残す */
+/** 電波が戻ったあと、送り終えるまで電波なしの帯を残す(送っていない変更があるときだけ) */
 let reconnecting = false
+/** 端末に電波があるかを取り直す(裏にいた間の online・offline は届かないことがある) */
+function readOnline() {
+  if (online === navigator.onLine) return
+  online = navigator.onLine
+  if (online) reconnecting = true
+  notify()
+}
 /** 待てば直りそうなドライブの失敗が続いた回数 */
 let driveFails = 0
 let retryTimer: ReturnType<typeof setTimeout> | undefined
@@ -114,7 +158,8 @@ function looksOffline(e: unknown) {
 function afterSync() {
   const f = engine.getState().failure
   clearTimeout(retryTimer)
-  if (f?.kind !== 'network') reconnecting = false
+  unreachable = f?.kind === 'network'
+  if (!unreachable) reconnecting = false
   slowConnect = false
   const next = nextDriveFails(driveFails, f)
   driveFails = next.fails
@@ -161,6 +206,7 @@ const BACK = '戻ってきた'
  */
 export async function connectAndSync(reason: string) {
   if (reason === BACK) {
+    readOnline()
     if (!returnGate.allow(Date.now())) return
   } else returnGate.mark(Date.now())
   if (!getLoginHint()) {
@@ -171,14 +217,18 @@ export async function connectAndSync(reason: string) {
   if (!navigator.onLine) {
     log(`${reason}: 電波がないので、写しのまま使います`)
     deferredConnect = true
-    // 写しがあれば読み込み中の画面をやめて前の分を出す(「つながっていない」の帯に任せる)
+    // 写しがあれば読み込み中の画面をやめて前の分を出す(電波なしの帯が出る)
     if (hasCopy()) finishLoading()
     events.missed()
     notify()
     return
   }
   log(`${reason}: 同期します`)
-  // 開いたとき: 3秒待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す(「つながっていない」の帯に任せる)
+  await connecting(refreshAndSync)
+}
+
+async function refreshAndSync() {
+  // 開いたとき: 3秒待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す
   if (!loadingDone) {
     connected = false
     setTimeout(() => {
@@ -194,7 +244,8 @@ export async function connectAndSync(reason: string) {
   } catch (e) {
     log(`取り直せませんでした: ${(e as Error).message}`)
     events.missed()
-    if (looksOffline(e)) {
+    unreachable = looksOffline(e)
+    if (unreachable) {
       deferredConnect = true
       if (hasCopy()) finishLoading()
       notify()
@@ -251,6 +302,7 @@ export async function logout(): Promise<number> {
   forgetLoginHint()
   await events.clear()
   await engine.reset()
+  unreachable = false
   loadingDone = false
   log('ログアウトしました')
   setNeedLogin(true)
@@ -258,7 +310,7 @@ export async function logout(): Promise<number> {
 }
 
 let started = false
-function start() {
+export function start() {
   if (started) return
   started = true
   void events.init()
@@ -284,7 +336,7 @@ function start() {
     if (deferredConnect) connectAndSync('つながった')
     else {
       void events.read()
-      engine.sync()
+      void connecting(() => engine.sync())
     }
   })
   window.addEventListener('offline', () => {
@@ -297,10 +349,19 @@ function start() {
 /** 状態表示: 出す帯と読み込み中の画面 */
 export function useStatus() {
   useEngine()
+  return readStatus()
+}
+
+/** 今の状態表示(描かずに確かめるテストからも読む) */
+export function readStatus() {
   const st = engine.getState()
   const band = bandOf({
-    online: online && !slowConnect,
+    online,
     reconnecting,
+    connecting: connects > 0,
+    slowConnect,
+    noAnswer,
+    unreachable,
     loggedIn: !!getLoginHint(),
     needLogin,
     pending: engine.pendingCount(),
@@ -308,8 +369,8 @@ export function useStatus() {
     driveFails,
   })
   const loading = showLoading({ initDone, loggedIn: !!getLoginHint(), needLogin, loadingDone })
-  // 裏で合わせている(戻ってきたとき)・書き込んでいる間。出すのは1秒続いてから(BusySpinner)
-  const busy = busyNow({ syncing: st.syncing, loading })
+  // 裏でつなぎ直している・合わせている・書き込んでいる間。出すのは1秒続いてから(BusySpinner)
+  const busy = busyNow({ syncing: st.syncing, connecting: connects > 0, loading })
   // initDone: 端末の写しを読み終えた(ここまではログインが要るかがまだ分からない)
   return { band, loading, fixing, busy, needLogin, initDone }
 }

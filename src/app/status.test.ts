@@ -6,7 +6,7 @@ import { addTask } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
 import { bandOf, BUSY_AFTER_MS, busyNow, CONNECT_WAIT_MS, giveUpLoading, DRIVE_RETRIES, failText, fixLabel, loadingEndsAfterSync, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
 
-const base: StatusInput = { online: true, reconnecting: false, loggedIn: true, needLogin: false, pending: 0, driveFails: 0 }
+const base: StatusInput = { online: true, reconnecting: false, connecting: false, slowConnect: false, noAnswer: false, unreachable: false, loggedIn: true, needLogin: false, pending: 0, driveFails: 0 }
 
 describe('出す帯', () => {
   it('ふだんは出さない', () => {
@@ -14,13 +14,14 @@ describe('出す帯', () => {
   })
   it('電波がないときは送っていない変更の数を出す', () => {
     expect(bandOf({ ...base, online: false, pending: 3 })).toEqual({ kind: 'offline', pending: 3 })
-    expect(bandOf({ ...base, failure: { kind: 'network' } })).toEqual({ kind: 'offline', pending: 0 })
+    expect(bandOf({ ...base, unreachable: true })).toEqual({ kind: 'offline', pending: 0 })
     expect(offlineText(3)).toBe('offline · 3 changes waiting')
     expect(offlineText(1)).toBe('offline · 1 change waiting')
     expect(offlineText(0)).toBe('offline')
   })
   it('電波が戻っても、送り終えるまで電波なしの帯を残す', () => {
     expect(bandOf({ ...base, reconnecting: true, pending: 2 })?.kind).toBe('offline')
+    expect(bandOf({ ...base, reconnecting: true, pending: 0 })).toBeNull()
   })
   it('ログインが切れて送っていない変更があれば保存できない帯。変更がなければ出さない', () => {
     expect(bandOf({ ...base, pending: 2, failure: { kind: 'auth' } })).toEqual({ kind: 'auth', pending: 2 })
@@ -109,16 +110,19 @@ describe('開いたときに、つながらないとき', () => {
     // 写しが無ければ出すものがないので、つながるまで出したまま
     expect(giveUpLoading({ connected: false, hasCopy: false })).toBe(false)
   })
-  it('前の分を出したあとは、合わせ終えるまで「つながっていない」の帯', () => {
-    expect(bandOf({ ...base, online: false })).toEqual({ kind: 'offline', pending: 0 })
+  it('前の分を出したあとは、送っていない変更があるときだけ、合わせ終えるまで電波なしの帯', () => {
+    const slow = { ...base, connecting: true, slowConnect: true }
+    expect(bandOf(slow)).toBeNull()
+    expect(bandOf({ ...slow, pending: 1 })).toEqual({ kind: 'offline', pending: 1 })
   })
 })
 
 describe('右上のくるくる', () => {
   it('裏で合わせている・書き込んでいる間だけ。読み込み中の画面のときは出さない。1秒続いてから', () => {
-    expect(busyNow({ syncing: true, loading: false })).toBe(true)
-    expect(busyNow({ syncing: false, loading: false })).toBe(false)
-    expect(busyNow({ syncing: true, loading: true })).toBe(false)
+    expect(busyNow({ syncing: true, connecting: false, loading: false })).toBe(true)
+    expect(busyNow({ syncing: false, connecting: true, loading: false })).toBe(true)
+    expect(busyNow({ syncing: false, connecting: false, loading: false })).toBe(false)
+    expect(busyNow({ syncing: true, connecting: true, loading: true })).toBe(false)
     expect(BUSY_AFTER_MS).toBe(1000)
   })
 })
