@@ -17,14 +17,16 @@ export class TokenExpiredError extends Error {
 
 type Log = (msg: string) => void
 
-let tokenClient: google.accounts.oauth2.TokenClient | null = null
 let accessToken: string | null = null
 let expiresAt = 0 // ミリ秒
 /** 今のトークンにカレンダーの許可も付いているか(トークンを取るまでは undefined) */
 let calendar: boolean | undefined
 type Got = { token: string; expiresAt: number }
-/** calendar: 許可の窓の答えを待っている。答えは手元のトークンに入れずに返す */
-let pending: { calendar?: boolean; resolve: (r: google.accounts.oauth2.TokenResponse) => void; reject: (e: Error) => void } | null = null
+/** 取っている最中のドライブのトークン。裏の取り直しは1つにまとめ、あとから来た取り直しも同じ結果を使う */
+type Getting = { silent: boolean; result: Promise<string>; resolve: (token: string) => void; reject: (e: unknown) => void }
+let getting: Getting | null = null
+/** カレンダーの許可の窓の答えを待っている。答えは手元のトークンに入れずに返す */
+let asking: { reject: (e: Error) => void } | null = null
 let log: Log = () => {}
 
 export function setAuthLogger(fn: Log) {
@@ -54,55 +56,68 @@ async function waitForGis(): Promise<void> {
   throw new Error('Google Identity Services を読み込めませんでした')
 }
 
-async function getClient() {
-  if (tokenClient) return tokenClient
-  await waitForGis()
+/** Google の窓を開いて答えを待つ。答えが別の窓のものと混ざらないよう、開くたびに受け取り口を作る。答えが来なければ終わらない */
+function openWindow(options: google.accounts.oauth2.OverridableTokenClientConfig): Promise<google.accounts.oauth2.TokenResponse> {
   const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID
   if (!clientId) throw new Error('.env.local に VITE_GOOGLE_CLIENT_ID がありません')
-  tokenClient = google.accounts.oauth2.initTokenClient({
-    client_id: clientId,
-    scope: SCOPE,
-    callback: (resp) => {
-      const p = pending
-      pending = null
-      if (!p) return
-      if (resp.error) {
-        p.reject(new Error(`${resp.error}: ${resp.error_description ?? ''}`))
-        return
-      }
-      if (!google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE)) {
-        p.reject(new Error('drive.file の許可がありません'))
-        return
-      }
-      p.resolve(resp)
-    },
-    error_callback: (err) => {
-      const p = pending
-      pending = null
-      p?.reject(new Error(`窓のエラー: ${err.type}`))
-    },
+  return new Promise((resolve, reject) => {
+    const client = google.accounts.oauth2.initTokenClient({
+      client_id: clientId,
+      scope: SCOPE,
+      callback: (resp) => {
+        if (resp.error) reject(new Error(`${resp.error}: ${resp.error_description ?? ''}`))
+        else if (!google.accounts.oauth2.hasGrantedAllScopes(resp, SCOPE)) reject(new Error('drive.file の許可がありません'))
+        else resolve(resp)
+      },
+      error_callback: (err) => reject(new Error(`窓のエラー: ${err.type}`)),
+    })
+    const hint = getLoginHint()
+    client.requestAccessToken({ ...options, ...(hint ? { login_hint: hint } : {}) })
   })
-  return tokenClient
 }
 
 const gotOf = (resp: google.accounts.oauth2.TokenResponse): Got => ({ token: resp.access_token, expiresAt: Date.now() + Number(resp.expires_in) * 1000 })
 const hasCalendar = (resp: google.accounts.oauth2.TokenResponse) => google.accounts.oauth2.hasGrantedAllScopes(resp, ...CALENDAR_SCOPES)
 
-async function request(prompt: 'none' | ''): Promise<string> {
-  const client = await getClient()
-  if (pending) throw new Error('トークンの取得中です')
-  const hint = getLoginHint()
-  const resp = await new Promise<google.accounts.oauth2.TokenResponse>((resolve, reject) => {
-    pending = { resolve, reject }
-    client.requestAccessToken(hint ? { prompt, login_hint: hint } : { prompt })
+/**
+ * ドライブのトークンを取る。裏の取り直しの最中にログインのボタンが押されたら、待たずにログインの窓を開き、
+ * 取り直しを待っていたほうにはログインの結果を渡す(取り直しの答えがあとから来ても使わない)
+ */
+function request(prompt: 'none' | ''): Promise<string> {
+  const before = getting
+  if (asking || (before && !before.silent)) return Promise.reject(new Error('トークンの取得中です'))
+  let resolve!: Getting['resolve']
+  let reject!: Getting['reject']
+  const result = new Promise<string>((res, rej) => {
+    resolve = res
+    reject = rej
   })
-  const got = gotOf(resp)
-  accessToken = got.token
-  expiresAt = got.expiresAt
-  // 前に許可した分もいっしょに返ってくる(include_granted_scopes は初めから true)
-  calendar = hasCalendar(resp)
-  log(`カレンダーの許可: ${calendar ? 'あり' : 'なし'}`)
-  return got.token
+  const me: Getting = { silent: prompt === 'none', result, resolve, reject }
+  getting = me
+  if (before) result.then(before.resolve, before.reject)
+  void obtain(prompt, me)
+  return result
+}
+
+async function obtain(prompt: 'none' | '', me: Getting) {
+  try {
+    await waitForGis()
+    if (getting !== me) return
+    const resp = await openWindow({ prompt })
+    if (getting !== me) return
+    const got = gotOf(resp)
+    accessToken = got.token
+    expiresAt = got.expiresAt
+    // 前に許可した分もいっしょに返ってくる(include_granted_scopes は初めから true)
+    calendar = hasCalendar(resp)
+    log(`カレンダーの許可: ${calendar ? 'あり' : 'なし'}`)
+    getting = null
+    me.resolve(got.token)
+  } catch (e) {
+    if (getting !== me) return
+    getting = null
+    me.reject(e)
+  }
 }
 
 /**
@@ -110,14 +125,19 @@ async function request(prompt: 'none' | ''): Promise<string> {
  * 窓を閉じたときなどは投げる。どの場合も手元のドライブのトークンには触らない(使うときは adoptToken)
  */
 export async function askCalendar(): Promise<Got | null> {
-  const client = await getClient()
-  if (pending) throw new Error('トークンの取得中です')
-  const hint = getLoginHint()
-  const resp = await new Promise<google.accounts.oauth2.TokenResponse>((resolve, reject) => {
-    pending = { calendar: true, resolve, reject }
-    client.requestAccessToken({ prompt: '', scope: [SCOPE, ...CALENDAR_SCOPES].join(' '), ...(hint ? { login_hint: hint } : {}) })
+  await waitForGis()
+  if (getting || asking) throw new Error('トークンの取得中です')
+  let me!: { reject: (e: Error) => void }
+  const cancelled = new Promise<never>((_, reject) => {
+    me = { reject }
   })
-  return hasCalendar(resp) ? gotOf(resp) : null
+  asking = me
+  try {
+    const resp = await Promise.race([openWindow({ prompt: '', scope: [SCOPE, ...CALENDAR_SCOPES].join(' ') }), cancelled])
+    return hasCalendar(resp) ? gotOf(resp) : null
+  } finally {
+    if (asking === me) asking = null
+  }
 }
 
 /** askCalendar でもらったトークンに替える(ドライブとカレンダーの両方に使える) */
@@ -145,14 +165,18 @@ export async function refresh(): Promise<string> {
   return t
 }
 
-/** 残りが minRemainingMs を切っていたら取り直す */
+/** 残りが minRemainingMs を切っていたら取り直す。もう取っている最中なら、窓を2つ開かずに同じ結果を使う(失敗も同じ) */
 export async function ensureFresh(minRemainingMs: number): Promise<void> {
   if (accessToken && Date.now() < expiresAt - minRemainingMs) return
-  if (pending?.calendar) {
+  if (getting) {
+    await getting.result
+    return
+  }
+  if (asking) {
     // カレンダーの許可の窓が開いたまま戻ってきた: まだ使えるなら取り直さない(窓を2つ開かない)。切れていたらドライブを先にする
     if (hasToken()) return
-    const p = pending
-    pending = null
+    const p = asking
+    asking = null
     p.reject(new Error('ドライブのトークンを先に取り直します'))
   }
   await refresh()

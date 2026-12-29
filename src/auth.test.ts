@@ -90,3 +90,31 @@ it('許可の窓が開いたまま戻ってきても、窓を2つ開かない', 
   answer(`${DRIVE} ${CAL}`, 'both')
   await expect(p).resolves.toMatchObject({ token: 'both' })
 })
+
+it('取り直しが重なったら1回にまとめ、失敗も同じ結果にする。終わったら次は新しく取り直す', async () => {
+  const both = [auth.ensureFresh(0), auth.ensureFresh(0)]
+  const failed = Promise.allSettled(both)
+  await opened(1)
+  config.error_callback!({ type: 'popup_closed' } as google.accounts.oauth2.ClientConfigError)
+  expect((await failed).map((r) => r.status)).toEqual(['rejected', 'rejected'])
+  expect(asked).toHaveLength(1)
+
+  const again = [auth.ensureFresh(0), auth.ensureFresh(0)]
+  await opened(2)
+  answer(DRIVE, 'new')
+  await Promise.all(again)
+  expect(asked).toHaveLength(2)
+  expect(auth.currentToken()).toBe('new')
+})
+
+it('カレンダーの許可の窓が開いたままドライブのトークンが切れていたら、許可をやめて取り直す', async () => {
+  const ask = auth.askCalendar()
+  const stopped = expect(ask).rejects.toThrow('先に取り直します')
+  await opened(1)
+  const fresh = auth.ensureFresh(0)
+  await stopped
+  await opened(2)
+  answer(DRIVE, 'drive')
+  await fresh
+  expect(auth.currentToken()).toBe('drive')
+})
