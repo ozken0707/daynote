@@ -24,9 +24,11 @@ import type { Area, DateStr, FocusLine, Memo, Pause, Repeat, RepeatDone, Section
 import { WEEKDAYS } from '../model/types'
 import { kindAllowed, withoutStrayKind } from '../model/kind'
 import type { Change, SyncEngine } from './engine'
+import { readTask } from './readTask'
 
+/** 手元の全部のタスク。1件ずつは使い回す物なので、直接書き換えない(並びは毎回新しい) */
 export function tasksOf(engine: SyncEngine): Task[] {
-  return engine.liveDocs('task').map((d) => parseTask(d.text!))
+  return engine.liveDocs('task').map(readTask)
 }
 
 export function memosOf(engine: SyncEngine): Memo[] {

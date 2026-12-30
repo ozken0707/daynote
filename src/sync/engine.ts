@@ -11,6 +11,7 @@ import { ParseError } from '../model/frontmatter'
 import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind, type RemoteRef } from './docs'
 import type { Remote, RemoteFile } from './remote'
 import { mapPool, READ_AT_ONCE } from './pool'
+import { guardShared, readTask } from './readTask'
 import { resolve } from './resolve'
 import { replaceThemeLine } from './themeLine'
 import type { DocStore } from './store'
@@ -320,8 +321,8 @@ export class SyncEngine {
 
   /** 手元の写しと、読み終えた古い月のタスク。同じものは手元の写しのほう */
   knownTasks(): Task[] {
-    const out = this.liveDocs('task').map((d) => parseTask(d.text!))
-    for (const m of this.oldTasks.values()) for (const [key, o] of m.tasks) if (!this.docs.has(key)) out.push(o.task)
+    const out = this.liveDocs('task').map(readTask)
+    for (const m of this.oldTasks.values()) for (const [key, o] of m.tasks) if (!this.docs.has(key)) out.push(guardShared(o.task))
     return out
   }
 
