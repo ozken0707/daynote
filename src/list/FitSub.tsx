@@ -1,7 +1,8 @@
 // 親が並んでいない子の2行目。表示の幅を測り、はみ出すときは親の名前、次にテーマを「…」で縮める(種類は残す)。
-// 測り直すのは、2行目の幅が変わったときと字が変わったときだけ(とフォントを読み終えたとき)
+// 測り直すのは、2行目の幅が変わったときと字が変わったときだけ(とフォントを読み終えたとき)。測るのも書くのも、出ている行をまとめて1回で(fitBatch.ts)
 import { useLayoutEffect, useRef } from 'react'
-import { fitSub, subText, type SubParts } from './subFit'
+import { fitAll, type Fit } from './fitBatch'
+import { subText, type SubParts } from './subFit'
 
 let canvas: CanvasRenderingContext2D | null = null
 function measurer(el: HTMLElement) {
@@ -14,30 +15,42 @@ function measurer(el: HTMLElement) {
   return (s: string) => ctx.measureText(s).width + spacing * Array.from(s).length
 }
 
+type RowFit = Fit<HTMLElement>
+/** 今出ている行 */
+const shown = new Map<Element, RowFit>()
+/** 出たばかりか字が変わって、まだ測っていない行 */
+const fresh = new Set<RowFit>()
+let resize: ResizeObserver | null = null
+
+/** 同じ描き直しで出た行を、描く前にまとめて測る(React が画面を書き終えたあとの microtask。まだ描かれていない) */
+function fitFresh() {
+  const fits = [...fresh]
+  fresh.clear()
+  if (!fits.length) return
+  fitAll(fits, measurer)
+  // 読み終えていないフォントがあれば(測ったことで読み始めたものも)、読み終えてから測り直す
+  if (document.fonts?.status === 'loading') document.fonts.ready.then(() => fitAll(fits.filter((f) => shown.get(f.el) === f), measurer, true))
+}
+
+function watch(fit: RowFit) {
+  resize ??= new ResizeObserver((entries) => fitAll(entries.flatMap((e) => shown.get(e.target) ?? []), measurer))
+  shown.set(fit.el, fit)
+  resize.observe(fit.el)
+  if (!fresh.size) queueMicrotask(fitFresh)
+  fresh.add(fit)
+  return () => {
+    shown.delete(fit.el)
+    fresh.delete(fit)
+    resize?.unobserve(fit.el)
+  }
+}
+
 export function FitSub({ parts }: { parts: SubParts }) {
   const ref = useRef<HTMLParagraphElement>(null)
   const full = subText(parts)
   useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    let width = -1
-    const fit = (force = false) => {
-      const w = el.clientWidth
-      if (!force && w === width) return
-      width = w
-      const measure = measurer(el)
-      // 字は React に任せず、ここで書き換える(字が変われば作り直されてまた測る)
-      el.textContent = measure && w > 0 ? subText(fitSub(parts, w, measure)) : full
-    }
-    fit()
-    const ro = new ResizeObserver(() => fit())
-    ro.observe(el)
-    let live = true
-    document.fonts?.ready.then(() => live && fit(true))
-    return () => {
-      live = false
-      ro.disconnect()
-    }
+    // 字は React に任せず、測ったあとに書き換える(字が変われば作り直されてまた測る)
+    if (ref.current) return watch({ el: ref.current, parts, width: -1 })
     // parts の中身(字)が変わったときだけ測り直す
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parts.lead, parts.mid, parts.tail])
