@@ -9,6 +9,10 @@ export const SHEET_CLOSE_MS = 240
 export const SHEET_OPEN_EASE = 'cubic-bezier(.2,.8,.2,1)'
 export const SHEET_CLOSE_EASE = 'cubic-bezier(.4,0,1,1)'
 
+/** 今日画面の予定の開閉: 下にあるものがどいて、行が見えてくる */
+export const PLANS_OPEN_MS = 240
+export const PLANS_CLOSE_MS = 200
+
 /** たたむ・開く(約0.24秒)。カレンダーもこれ */
 export const FOLD_MS = 240
 

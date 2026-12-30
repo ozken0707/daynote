@@ -156,6 +156,18 @@ a.plan-name::after {
   position: absolute;
   inset: 0;
 }
+/* 列の5段目から。見えてくる窓と、その中の段。閉じる間は、並びから外して前の場所に残す(場所と幅は useHeadMotion.ts) */
+.plans-column > .plans-window,
+.plans-rest {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+.plans-window.leaving {
+  position: absolute;
+  top: 100%;
+  column-gap: 16px;
+}
 .plan-right {
   display: flex;
   align-items: center;

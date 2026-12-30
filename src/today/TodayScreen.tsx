@@ -52,12 +52,13 @@ import { useReorder, taskReorderOf, type ReorderBind } from '../list/reorder'
 import { taskIdOfKey } from '../list/rowKey'
 import { pressable } from '../list/pressable'
 import { watchSlide } from '../list/slide'
-import { useColumns } from '../list/useColumns'
+import { pageTop, useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { HeadPlans, HeadRows, MiniPlan, type HeadPlansProps } from './HeadPlans'
 import { useHeadForm, useHeadOpen } from './useHeadPlans'
+import { useHeadMotion } from './useHeadMotion'
 import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
@@ -138,7 +139,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   const plansMissing = plans.missing()
   const planEvents = plansMissing ? [] : plans.book.todayEvents(selected, today, now)
   const { form, ends } = useHeadForm()
-  const { open: plansOpen, toggle: togglePlans } = useHeadOpen(selected, form, planEvents)
+  const head = useHeadOpen(selected, form, planEvents)
   const { hold, release, order } = useHold()
   const reorder = useReorder()
   useEffect(() => watchSlide(), [])
@@ -426,9 +427,8 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   // ---- パソコン: 短い列を画面に止め、長い列と同時に終わるようにする(一覧は写しを読み終えてから出る) ----
   const { leftRef, rightRef, placeNow } = useColumns(introSeq)
-  // 予定を開くと一覧の始まる高さが変わるので、止める位置を決め直す
-  const openCount = plansOpen ? planEvents.length : 0
-  useLayoutEffect(placeNow, [placeNow, openCount])
+  // 予定を開くと一覧の始まる高さが変わるので、止める位置を決め直し、下にあるものを前の位置から動かす
+  const pressPlans = useHeadMotion(rootRef, { open: head.open, closing: head.closing, count: planEvents.length, placeNow, onClosed: head.closed })
 
   // ---- 日付を切り替えたとき: 位置が変わった見出しは、行と一緒に前の位置からすべらせる ----
   useSectionSlide(rootRef, view.date)
@@ -452,8 +452,8 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
             ログイン(仮)
           </button>
         )}
-        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} off={selecting.active} plans={{ events: planEvents, form, ends, open: plansOpen, onToggle: togglePlans, missing: plansMissing }} />
-        {form === 'two' && plansOpen && <HeadRows events={planEvents} off={selecting.active} />}
+        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} off={selecting.active} plans={{ events: planEvents, form, ends, open: head.open, closing: head.closing, onToggle: () => head.toggle(pressPlans()), missing: plansMissing }} />
+        {form === 'two' && (head.open || head.closing) && <HeadRows events={planEvents} off={selecting.active} closing={head.closing} />}
         {introSeq > 0 && (
           <div className="today-list cols">
             <div className="col col-left" ref={leftRef}>
@@ -481,6 +481,16 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 }
 
 /**
+ * 見出しの本来の位置(すべっている途中の動きを含まない)。2列では列の中、1列では中身の中で測る。
+ * 予定を開く動きの間は列が offsetTop の基準になるので、基準を決めて測る
+ */
+const topIn = (el: HTMLElement) => {
+  const col = el.closest<HTMLElement>('.col')!
+  const base = getComputedStyle(col).position === 'static' ? col.closest<HTMLElement>('.screen-main') : col
+  return pageTop(el) - pageTop(base)
+}
+
+/**
  * 日付を切り替えて見出しの位置が変わったら、見出しと中の行をひとかたまりで前の位置からすべらせる。
  * 新しく出た見出しは動かさずそのまま出す。日付が同じまま並びが変わったとき(行を足した・完了にした)は、行の側(MovingItems)で動かす
  */
@@ -495,8 +505,7 @@ function useSectionSlide(rootRef: React.RefObject<HTMLDivElement | null>, date: 
     shownDate.current = date
     const next = new Map<string, number>()
     for (const el of list.querySelectorAll<HTMLElement>('.section[data-section]')) {
-      // offsetTop はすべっている途中の動きを含まない、本来の位置(見出しは同じ列にとどまるので、測る基準も同じ)
-      const top = el.offsetTop
+      const top = topIn(el)
       const name = el.dataset.section!
       next.set(name, top)
       const before = tops.current.get(name)
