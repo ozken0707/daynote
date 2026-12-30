@@ -52,13 +52,13 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, r
   const clipRef = useRef<HTMLDivElement>(null)
   const trackRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLElement>(null)
-  const space = useSpace(rootRef)
+  const space = useSpace()
   const weeks = weeksOf(at.month)
   const layout = useMemo(() => layoutOf({ ...space, weeks: weeks.length }), [space, weeks.length])
   const { day, row, compact, aside, cell } = layout
   const tableWidth = day * 7
   /** 月を移るときにすべる幅。スマホは画面の幅、パソコンは表の幅 */
-  const distance = space.side ? tableWidth : space.to - space.from
+  const distance = space.side ? tableWidth : space.grid.width
   const table = () => trackRef.current!.querySelector<HTMLElement>('.mc-table.current')!
 
   // 一番上にいるとき、表の上の線が方眼の横線に重なるように、月の見出しから下をまとめてずらす
@@ -228,7 +228,7 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, r
     <div
       ref={rootRef}
       className={`mc${compact ? ' compact' : ''}${aside ? ' aside' : ''}`}
-      style={{ '--mc-left': `${layout.left - space.from}px`, '--mc-day': `${day}px`, '--mc-row': `${row}px`, '--mc-table': `${tableWidth}px`, '--mc-bars': `${smallTops(cell).due}px` } as CSSProperties}
+      style={{ '--mc-day': `${day}px`, '--mc-row': `${row}px`, '--mc-table': `${tableWidth}px`, '--mc-bars': `${smallTops(cell).due}px` } as CSSProperties}
     >
       {/* 朝4時に今日が変わったときは、字を入れ替える動きを出さない(key で作り直す) */}
       <div className="mc-title" key={`month ${today}`}>

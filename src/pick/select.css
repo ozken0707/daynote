@@ -156,9 +156,9 @@
 
 /* 値は src/ui/media.ts の SIDE と同じ */
 @media (min-width: 600px) {
-  /* 左のタブ(72px)は残し、その右から画面の右端まで。高さ61px(上の線を入れて) */
+  /* 左のタブは残し、その右から画面の右端まで。高さ61px(上の線を入れて) */
   .select-bar {
-    left: 72px;
+    left: var(--tab-w);
     padding: 8px 40px 8px 26px;
   }
   .select-count {

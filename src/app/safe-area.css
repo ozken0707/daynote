@@ -33,22 +33,22 @@ html .band {
 }
 /* 値は src/ui/media.ts の SIDE と同じ */
 @media (min-width: 600px) {
-  /* 左のタブの列は、切り欠きの分だけ太くして中身は72pxのまま */
+  /* 左のタブの列は、切り欠きの分だけ太くして、中身の幅は変えない */
   html .tabs {
-    width: calc(72px + var(--safe-l));
+    width: calc(var(--tab-w) + var(--safe-l));
     padding-left: var(--safe-l);
-    padding-right: 0;
+    padding-right: var(--tab-odd);
   }
   html .screen-main {
-    margin-left: calc(72px + var(--safe-l));
+    margin-left: calc(var(--tab-w) + var(--safe-l));
     padding-left: 0;
   }
   html .band {
-    left: calc(72px + var(--safe-l));
+    left: calc(var(--tab-w) + var(--safe-l));
     padding-left: 16px;
   }
   html .select-bar {
-    left: calc(72px + var(--safe-l));
+    left: calc(var(--tab-w) + var(--safe-l));
     padding-left: 26px;
     padding-right: calc(40px + var(--safe-r));
   }
@@ -56,7 +56,7 @@ html .band {
     right: calc(40px + var(--safe-r));
   }
   html .mini {
-    left: calc(72px + var(--safe-l));
+    left: calc(var(--tab-w) + var(--safe-l));
   }
   html .mini div {
     padding-left: 40px;

@@ -16,10 +16,8 @@ function measure(): Placed {
   const safe = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
   const safeLeft = safe('--safe-l')
   const width = Math.floor(root.clientWidth - safeLeft - safe('--safe-r'))
-  const side = matches(SIDE)
-  const grid = gridOf({ width, side, cols: matches(COLS), aside: matches(ASIDE) })
-  // 600px 以上はまだ前の置き方(線は画面の左の端から)
-  return { ...grid, width, first: side ? 0 : firstLine(safeLeft, grid) }
+  const grid = gridOf({ width, side: matches(SIDE), cols: matches(COLS), aside: matches(ASIDE) })
+  return { ...grid, width, first: firstLine(safeLeft, grid) }
 }
 
 export const firstLine = (safeLeft: number, { line, cell }: Pick<Grid, 'line' | 'cell'>) => (safeLeft + line) % cell
@@ -38,10 +36,20 @@ function place() {
   }
   set('--grid-size', next.cell)
   set('--grid-line', next.first)
+  if (next.tab) {
+    set('--tab-w', next.tab)
+    set('--tab-odd', next.tab % 2)
+  }
   set('--week-l', next.week.left - next.tab)
   set('--week-r', next.week.right)
   set('--cal-l', next.calendar.left - next.tab)
   set('--cal-r', next.calendar.right)
+  const { columns } = next.week
+  if (columns) {
+    set('--week-col-l', columns.left)
+    set('--week-col-gap', columns.gap)
+    set('--week-col-r', columns.right)
+  }
 }
 
 /** 描く前に呼ぶ。タブの幅や位置を測るほかの所より先に、幅が変わったことを受ける */

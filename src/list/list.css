@@ -348,15 +348,15 @@
   .tabs {
     top: 0;
     right: auto;
-    width: 72px;
+    width: var(--tab-w);
     flex-direction: column;
     justify-content: flex-start;
     /* 「d.」を 20px にしても、字の真ん中は前の高さのまま */
-    padding: 46px 0 24px;
+    padding: 46px var(--tab-odd) 24px 0;
     /* スマホの下の帯と同じく無地(方眼を透かさない) */
     background: var(--bg);
     border-top: 0;
-    /* 線は列の外に引き、中を72pxのまま使う(アイコンを半端な位置に置かない) */
+    /* 線は列の外に引き、中を列の幅のまま使う(アイコンを半端な位置に置かない) */
     box-shadow: 1px 0 0 var(--line);
   }
   .logo {
@@ -378,7 +378,7 @@
     flex: 1 0 0;
   }
   .screen-main {
-    margin-left: 72px;
+    margin-left: var(--tab-w);
   }
   /* 600〜899px: 中身は1列(並ぶ順はスマホと同じ)。左右40px、中身の幅は最大600pxで左に寄せる。
      下は + (下から40px、高さ56px)の上に最後の行が出るだけあける */

@@ -85,7 +85,7 @@ body {
 /* 左のタブの列の形では帯は列の右から。長い文の続きも出す(カーソルは関係なく、幅だけで決める)。値は src/ui/media.ts の SIDE と同じ */
 @media (min-width: 600px) {
   .band {
-    left: 72px;
+    left: var(--tab-w);
   }
   .band-pc {
     display: inline;

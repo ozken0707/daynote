@@ -215,28 +215,32 @@ describe('朝4時', () => {
 describe('大きさ', () => {
   const at = (width: number, height = 900, weeks = 5) => {
     const side = width >= 600
-    const { left, day, row, compact, aside } = layoutOf({ from: side ? 72 : 0, to: width, height, weeks, side, aside: width >= 1120, grid: gridOf({ width, side, cols: width >= 900, aside: width >= 1120 }) })
-    return [left, +day.toFixed(2), row, compact, aside]
+    const { day, row, compact, aside } = layoutOf({ height, weeks, side, aside: width >= 1120, grid: gridOf({ width, side, cols: width >= 900, aside: width >= 1120 }) })
+    return [day, row, compact, aside]
   }
   it('スマホは1日2マス、行3マス', () => {
     expect([320, 360, 384, 390, 412, 599].map((w) => at(w))).toEqual([
-      [20, 40, 60, true, false],
-      [26, 44, 66, true, false],
-      [24, 48, 72, true, false],
-      [20, 50, 75, true, false],
-      [24, 52, 78, true, false],
-      [103, 56, 84, true, false],
+      [40, 60, true, false],
+      [44, 66, true, false],
+      [48, 72, true, false],
+      [50, 75, true, false],
+      [52, 78, true, false],
+      [56, 84, true, false],
     ])
   })
-  it('600px 以上は24の倍数。72pxに満たない幅ではスマホと同じ印と行', () => {
-    expect([at(600), at(663), at(664), at(735), at(1119)]).toEqual([[120, 48, 72, true, false], [120, 48, 72, true, false], [120, 72, 96, false, false], [120, 72, 96, false, false], [120, 120, 96, false, false]])
+  it('600px 以上は24の倍数。72pxに満たない幅(655px まで)ではスマホと同じ印と行', () => {
+    expect([600, 655, 656, 735, 900, 1119].map((w) => at(w))).toEqual([
+      [48, 72, true, false],
+      [48, 72, true, false],
+      [72, 96, false, false],
+      [72, 96, false, false],
+      [96, 96, false, false],
+      [120, 96, false, false],
+    ])
   })
   it('1120px からは右に一覧。行は窓の高さに合わせて 96〜144px', () => {
-    expect([at(1120), at(1180), at(1440)]).toEqual([[120, 72, 120, false, true], [120, 96, 120, false, true], [120, 120, 120, false, true]])
-    expect([at(1180, 600)[2], at(1180, 900, 6)[2], at(1180, 1400)[2]]).toEqual([96, 96, 144])
-  })
-  it('左の切り欠きの分だけ右へ寄っても、表の左は方眼の線の上', () => {
-    expect(layoutOf({ from: 72 + 59, to: 785, height: 393, weeks: 5, side: true, aside: false, grid: gridOf({ width: 785, side: true, cols: false, aside: false }) }).left).toBe(192)
+    expect([at(1120), at(1180), at(1440)]).toEqual([[72, 120, false, true], [96, 120, false, true], [120, 120, false, true]])
+    expect([at(1180, 600)[1], at(1180, 900, 6)[1], at(1180, 1400)[1]]).toEqual([96, 96, 144])
   })
 })
 

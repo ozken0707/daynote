@@ -8,7 +8,7 @@
 
 import { useSyncExternalStore } from 'react'
 
-/** 左のタブの列(72px)にする */
+/** 左のタブの列にする(幅は app/gridLine.ts の gridOf) */
 export const SIDE = '(min-width: 600px)'
 /** 2列(今日・すべて)、メモは3列 */
 export const COLS = '(min-width: 900px)'

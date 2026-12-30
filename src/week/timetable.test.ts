@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { makeBook, type PlanEvent } from '../events/build'
 import { addDays, logicalDate } from '../model/dates'
 import type { DateStr, Task } from '../model/types'
-import { columnLayout, dayGap, dayScroll, linesOf, timetable } from './timetable'
+import { dayGap, dayScroll, linesOf, timetable } from './timetable'
 
 const TODAY = '2026-12-24' // thu
 const at = (s: string) => Date.parse(`${s}:00+09:00`)
@@ -162,11 +162,6 @@ describe('今の線', () => {
 })
 
 describe('置く場所', () => {
-  it('右の列: 左の端から24px 以上あけた最初の線から、48px 以上の24の倍数', () => {
-    expect(columnLayout(664, 1140)).toEqual({ left: 696, day: 48 })
-    expect(columnLayout(534, 860)).toEqual({ left: 576, day: 48 })
-    expect(columnLayout(800, 1400)).toEqual({ left: 840, day: 72 })
-  })
   it('1日の右のあきは、72px から12px', () => {
     expect([45, 48, 71, 72, 96].map(dayGap)).toEqual([6, 6, 6, 12, 12])
   })

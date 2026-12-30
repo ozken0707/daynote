@@ -1,12 +1,14 @@
 /* week の時間割。値は Figma「week の時間割・カレンダーの帯 実装前」と仕様書「week の時間割」から。
-   左の端(--wt-left)・1日の幅(--wt-day)・右のあき(--wt-gap)・段と時間の面の高さは WeekTable.tsx が渡す */
+   1日の幅(--wt-day)・右のあき(--wt-gap)・段と時間の面の高さは WeekTable.tsx が渡す */
 .wt {
   /* 上と下のあきを足した長さ。上は方眼の線に合わせた分(--line-shift、app/useGridLine.ts)で、下が残り。
      下のあきは一覧の日付の列まで数え、.cols の上の余白4px を足して1マス+12px。一覧の位置はいつも同じになる */
   --wt-air: calc(var(--grid-size) + 8px);
-  padding: var(--line-shift) 0 calc(var(--wt-air) - var(--line-shift)) var(--wt-left);
+  padding: var(--line-shift) 0 calc(var(--wt-air) - var(--line-shift)) var(--week-l);
 }
+/* 900px 以上: 右の列の左の端から始まり、列にちょうど入る */
 .wt.column {
+  padding-left: 0;
   --wt-air: var(--grid-size);
 }
 .wt-table {

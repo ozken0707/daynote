@@ -1,4 +1,4 @@
-// タブ(スマホは下の帯、600px 以上は左の72pxの縦の列)。印(4pxの四角)は押したタブへすべって移る(約0.36秒)。
+// タブ(スマホは下の帯、600px 以上は左の縦の列)。印(4pxの四角)は押したタブへすべって移る(約0.36秒)。
 import { useLayoutEffect, useRef } from 'react'
 import { motionOK, MOVE_EASE } from '../today/motion'
 import { Icon, type IconName } from '../ui/Icon'

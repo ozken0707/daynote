@@ -438,7 +438,7 @@ a.plan-name::after {
     width: 340px;
   }
   .mini {
-    left: 72px;
+    left: var(--tab-w);
   }
   .mini div {
     padding-left: 40px;

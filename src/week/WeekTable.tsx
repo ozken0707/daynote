@@ -5,7 +5,6 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSP
 import { gridNow } from '../app/placeGrid'
 import { useGridLine } from '../app/useGridLine'
 import { useSpace } from '../app/useSpace'
-import { layoutOf } from '../calendar/build'
 import { rowOf, type EventBook, type PlanEvent } from '../events/build'
 import { pageTop } from '../list/useColumns'
 import type { DateStr, Task } from '../model/types'
@@ -16,7 +15,7 @@ import { CARD_CLOSE_MS, CARD_OPEN_MS, CARD_RISE_PX, SHEET_CLOSE_EASE } from '../
 import { MOUSE, useMatches } from '../ui/media'
 import { motionOK, takeLook } from '../ui/motion'
 import { closeCard, dropCard, keepCards, openCard, showCard, type Card, type Shown } from './cards'
-import { columnLayout, dayGap, isWideDay, linesOf, timetable } from './timetable'
+import { dayGap, isWideDay, linesOf, timetable } from './timetable'
 import './timetable.css'
 
 type Props = {
@@ -51,9 +50,8 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
   const ref = useRef<HTMLElement>(null)
   const tableRef = useRef<HTMLDivElement>(null)
   useGridLine(ref, column ? 0 : UNDER_HEAD, beforeStuck)
-  const space = useSpace(ref)
-  const { left, day } = column ? columnLayout(space.from, space.to) : layoutOf({ ...space, weeks: 1 })
-  const { cell } = space.grid
+  const { cell, week } = useSpace().grid
+  const { day } = week
   const mouse = useMatches(MOUSE)
   const t = timetable({ days, plansOn: book.plansOn, tasks, now, cell })
   const [cards, setCards] = useState<readonly Card[]>([])
@@ -121,7 +119,7 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
       className={`wt${column ? ' column' : ''}`}
       aria-label="時間割"
       inert={off}
-      style={px({ '--wt-left': left - space.from, '--wt-day': day, '--wt-gap': dayGap(day), '--wt-lanes': t.lanes * cell, '--wt-height': t.height })}
+      style={px({ '--wt-day': day, '--wt-gap': dayGap(day), '--wt-lanes': t.lanes * cell, '--wt-height': t.height })}
     >
       <div className="wt-table" ref={tableRef}>
         <div className={`wt-days${isWideDay(day) ? ' wide' : ''}`}>

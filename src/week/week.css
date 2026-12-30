@@ -19,13 +19,13 @@
   align-items: baseline;
   gap: 10px;
 }
-/* カレンダーの小さい字は表の左の端にそろえる。入れ替えで抜けていく字は、前の場所のまま */
+/* カレンダーの小さい字は表の左の端にそろえる(900〜1119px だけ week と違う)。入れ替えで抜けていく字は、前の場所のまま */
 .week .small-title {
   --shift: calc(var(--cal-l) - var(--week-l));
   position: relative;
 }
 .week .small-title.calendar {
-  left: var(--shift);
+  margin-left: var(--shift);
 }
 .week .small-title.calendar .roll-old {
   left: calc(-1 * var(--shift));
@@ -132,16 +132,10 @@
   .week {
     --edge: 20px;
   }
-  .week .small-header,
   .week .cols {
-    padding-left: 40px;
-    padding-right: 40px;
-  }
-  .week .small-title {
-    --shift: 8px;
+    max-width: none;
   }
   .view-switch {
-    right: 28px;
     top: 29px;
   }
   .week-group .row[data-slid] {
@@ -153,6 +147,16 @@
 @media (min-width: 900px) {
   .no-day.none {
     display: block;
+  }
+  /* 列の幅は、時間割が右の列にちょうど入るように決まっている(時間割を出さないときも同じ) */
+  .week .cols {
+    gap: var(--week-col-gap);
+  }
+  .week .col-left {
+    flex: 0 0 var(--week-col-l);
+  }
+  .week .col-right {
+    flex: 0 0 var(--week-col-r);
   }
   /* 右の no day の字の下の線を、左の一番上の日付とそろえる */
   .col-right > .no-day:first-child {

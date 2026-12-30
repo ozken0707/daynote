@@ -1,6 +1,6 @@
 // カレンダー画面の計算(仕様書「カレンダー画面」)。どの月にどの日を並べるか、マスに何を出すか、選ぶ日、印の幅、大きさは、このファイルだけで決める。
 // 1日の中身(どの見出しに入るか・並び・時刻・色)は week と同じ dayMaker に聞く。表示はしない。
-import { nextLine, type Grid } from '../app/gridLine'
+import type { Grid } from '../app/gridLine'
 import { EMPTY_BOOK, type EventBook } from '../events/build'
 import { placeKey } from '../list/rowKey'
 import { addDays, dayTone, dueColor, monthOf, weekDates, type DayTone, type DueColor } from '../model/dates'
@@ -179,18 +179,12 @@ export function barsOf(n: number) {
 
 // ---- 大きさ ----
 
-/** 600px 以上の1マス */
-const SIDE_CELL = 24
-const snap = (px: number) => Math.floor(px / SIDE_CELL) * SIDE_CELL
 /** スマホと同じ印のときの行の高さ(マス) */
 const SMALL_ROW = 3
 /** これより狭いマスには名前を入れず、スマホと同じ印にする */
 const NAMED_DAY = 72
 
 export type Space = {
-  /** 中身を置ける左の端(左のタブの列・切り欠きの右)と右の端。画面の左から数える */
-  from: number
-  to: number
   /** 窓の高さ */
   height: number
   weeks: number
@@ -199,20 +193,15 @@ export type Space = {
   aside: boolean
   grid: Grid
 }
-export type Layout = { left: number; day: number; row: number; compact: boolean; aside: boolean; cell: number }
+export type Layout = { day: number; row: number; compact: boolean; aside: boolean; cell: number }
 
-/** 表の左の端・1日の幅・行の高さ(仕様書「大きさ」の表) */
-export function layoutOf({ from, to, height, weeks, side, aside, grid }: Space): Layout {
+/** 1日の幅と行の高さ(仕様書「大きさ」の表)。表の左右は CSS の変数(--cal-l・--cal-r) */
+export function layoutOf({ height, weeks, side, aside, grid }: Space): Layout {
   const { cell } = grid
-  if (!side) return { left: from + grid.calendar.left, day: grid.calendar.day, row: SMALL_ROW * cell, compact: true, aside: false, cell }
-  // 表の左は方眼の線の上(120px)
-  const left = nextLine(from + 48, cell)
-  const room = to - left
-  // 右に残すのは、余白40px。右の列があるときは間48px+一覧300px+余白40px
-  const day = Math.max(cell, snap((room - (aside ? 388 : 40)) / 7))
-  const compact = day < NAMED_DAY
-  const row = compact ? SMALL_ROW * cell : aside ? Math.min(144, Math.max(96, snap((height - 184) / weeks))) : 96
-  return { left, day, row, compact, aside, cell }
+  const { day } = grid.calendar
+  const compact = !side || day < NAMED_DAY
+  const row = compact ? SMALL_ROW * cell : aside ? Math.min(144, Math.max(96, Math.floor((height - 184) / weeks / cell) * cell)) : 96
+  return { day, row, compact, aside, cell }
 }
 
 // ---- 予定の帯 ----

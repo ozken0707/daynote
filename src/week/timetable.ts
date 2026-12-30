@@ -1,6 +1,5 @@
 // week の時間割の計算(仕様書「week の時間割」)。出す時間・段・面・線の位置は、このファイルだけで決める。表示はしない。
 // 位置は時間の面(いちばん上の時の線から、いちばん下の時の線まで)の上の端から数えた px。
-import { nextLine } from '../app/gridLine'
 import type { PlanEvent } from '../events/build'
 import { DAY_START_HOUR, dayStart, deadlineDate, dueColor, dueInstant, logicalDate, type DueColor } from '../model/dates'
 import type { DateStr, Task } from '../model/types'
@@ -24,12 +23,6 @@ const DUE_NEAR_PX = 6
 const WIDE_DAY = 72
 export const isWideDay = (day: number) => day >= WIDE_DAY
 export const dayGap = (day: number) => (isWideDay(day) ? 12 : 6)
-
-/** 900px 以上: 右の列の中の、表の左の端と1日の幅。from・to は列の左右の端(画面の左から) */
-export function columnLayout(from: number, to: number) {
-  const left = nextLine(from + 24, 24)
-  return { left, day: Math.max(48, Math.floor((to - left) / 7 / 24) * 24) }
-}
 
 /** 終日と続く予定の帯。start・end は、本当の始まり・終わりがこの7日の中にあるか(角を丸くする) */
 export type LaneBand = { event: PlanEvent; lane: number; col: number; days: number; start: boolean; end: boolean }

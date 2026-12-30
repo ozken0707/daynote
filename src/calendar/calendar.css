@@ -1,9 +1,10 @@
-/* カレンダーの画面。値は Figma「カレンダー画面 決定版」と仕様書「カレンダー画面」から。表の左・1日の幅・行の高さは build.ts の layoutOf が決めて変数で渡す。1マスは --grid-size(600px 以上は24px)。
+/* カレンダーの画面。値は Figma「カレンダー画面 決定版」と仕様書「カレンダー画面」から。1日の幅・行の高さは build.ts の layoutOf が決めて変数で渡す。1マスは --grid-size(600px 以上は24px)。
    日を選ぶシートの表が .cal を使っているので、ここでは mc-(month calendar)を頭に付ける */
 .mc {
   position: relative;
   /* 見出しの下から、表の上の線まで。--line-shift は、方眼の線に合わせるためにずらす量(app/useGridLine.ts) */
   --mc-head: 66px;
+  --mc-left: var(--cal-l);
   --mc-top: calc(var(--mc-head) + var(--line-shift));
   padding-top: var(--mc-top);
   /* 線の右の端をあける幅 */
@@ -372,7 +373,7 @@
   }
   /* 上は、表をずらしても一覧の位置が変わらないよう、ずらした分だけ減らす */
   .mc-list {
-    padding: calc(20px - var(--line-shift)) 40px calc(40px + 56px + 16px) var(--mc-left);
+    padding: calc(20px - var(--line-shift)) var(--cal-r) calc(40px + 56px + 16px) var(--mc-left);
   }
 }
 
@@ -388,6 +389,6 @@
   /* 一覧の日付は、月の数字と同じ高さから(線に合わせてずらした分もいっしょに下がる)。下は最後の行が右下の + に隠れないだけあける */
   .mc-list {
     margin-top: calc(-1 * var(--mc-head));
-    padding: 0 40px 64px 0;
+    padding: 0 var(--cal-r) 64px 0;
   }
 }

@@ -38,6 +38,9 @@
   --week-r: 20px;
   --cal-l: 20px;
   --cal-r: 20px;
+  /* 左のタブの列の幅(600px 以上)と、奇数なら1px。中のアイコンを左へ寄せて、半端な位置に置かないため */
+  --tab-w: 72px;
+  --tab-odd: 0px;
   color-scheme: light;
 }
 
