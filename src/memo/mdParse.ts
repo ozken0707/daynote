@@ -132,8 +132,6 @@ type InlineOptions = {
   /** 飾りを見つけるたびに呼ぶ(場所は at からの位置) */
   onSpan?: (s: Span) => void
   at?: number
-  /** ***字***(太字の中の斜体)を読み分けない。今日画面の focus は前からの出し方のままにする */
-  plainStars?: boolean
 }
 
 /** 太字と斜体が重なって始まる所(***)は、先に閉じる方が内側。次の * の続きが2つなら太字が内側 */
@@ -163,7 +161,7 @@ function closeOf(s: string, from: number, mark: string): number {
 
 /** 行の中の飾り。閉じていない記号はそのまま字として出す */
 export function parseInline(s: string, options: InlineOptions = {}): Inline[] {
-  const { onSpan, at = 0, plainStars = false } = options
+  const { onSpan, at = 0 } = options
   const out: Inline[] = []
   let text = ''
   const flush = () => {
@@ -208,10 +206,10 @@ export function parseInline(s: string, options: InlineOptions = {}): Inline[] {
       i += url[0].length
       continue
     }
-    const mark = !plainStars && italicOutside(rest) ? '*' : /^(\*\*|__|~~|\*|_)/.exec(rest)?.[1]
+    const mark = italicOutside(rest) ? '*' : /^(\*\*|__|~~|\*|_)/.exec(rest)?.[1]
     if (mark) {
       const open = i + mark.length
-      const end = plainStars ? s.indexOf(mark, open) : closeOf(s, open, mark)
+      const end = closeOf(s, open, mark)
       // 中身が空・空白で始まる/終わるものは飾りにしない。_ は語の途中(snake_case)では飾りにしない
       const inner = end > 0 ? s.slice(open, end) : ''
       const wordy = mark[0] === '_' && ((i > 0 && /\w/.test(s[i - 1])) || /\w/.test(s[end + mark.length] ?? ''))

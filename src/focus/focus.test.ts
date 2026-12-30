@@ -96,6 +96,11 @@ describe('今日画面での見え方', () => {
     )
   })
 
+  it('太字の中の斜体(***字***)も、メモと同じに出す', () => {
+    expect(html('***字***')).toBe('<strong><em>字</em></strong>')
+    expect(html('**太*字***')).toBe('<strong>太<em>字</em></strong>')
+  })
+
   it('タグや属性は字のまま', () => {
     const out = html('<img src=x onerror="alert(1)"><script>x</script>')
     expect(out).not.toMatch(/<img|<script|<[^>]*\son\w+=/)
