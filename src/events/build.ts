@@ -94,7 +94,8 @@ export type EventRow = { key: string; title: string; time: string; link?: string
 const clock = (ms: number) => formatDateTime(new Date(ms)).slice(11, 16)
 const monthDay = (d: DateStr) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`
 
-function rowOf(e: PlanEvent): EventRow {
+/** 予定の1行の字(week の時間割の札と読み上げも同じ) */
+export function rowOf(e: PlanEvent): EventRow {
   const base = { key: e.id, title: e.title, link: e.link }
   if (e.kind === 'long') return { ...base, time: `–${monthDay(e.last)}` }
   if (e.kind === 'allday') return { ...base, time: 'all day' }

@@ -80,6 +80,8 @@
   padding-top: 10px;
 }
 .week-date {
+  /* 時間割の日付を押したときに、画面の上から8px に来る(WeekList.tsx の showDay)。帯と切り欠きの分は足す */
+  scroll-margin-top: calc(8px + var(--band-h, 0px) + env(safe-area-inset-top, 0px));
   display: flex;
   align-items: baseline;
   gap: 10px;

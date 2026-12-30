@@ -44,8 +44,8 @@
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
-/* 選べないもの(完了した行・繰り返し・hobbies・予定)は薄くして押せない */
-.selecting :is(.row.off, .repeat-line, .hobby, .ev-row) {
+/* 選べないもの(完了した行・繰り返し・hobbies・予定・week の時間割)は薄くして押せない */
+.selecting :is(.row.off, .repeat-line, .hobby, .ev-row, .wt) {
   opacity: 0.3;
   transition: opacity 0.15s;
 }

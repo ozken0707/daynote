@@ -1,0 +1,215 @@
+/* week の時間割。値は Figma「week の時間割・カレンダーの帯 実装前」と仕様書「week の時間割」から。
+   左の端(--wt-left)・1日の幅(--wt-day)・右のあき(--wt-gap)・段と時間の面の高さは WeekTable.tsx が渡す */
+.wt {
+  /* 上と下のあきを足した長さ。上は方眼の線に合わせた分(--line-shift、app/useGridLine.ts)で、下が残り。
+     下のあきは一覧の日付の列まで数えるので、.cols の上の余白4px を引く。一覧の位置はいつも同じになる */
+  --wt-air: calc(36px - 4px);
+  padding: var(--line-shift) 0 calc(var(--wt-air) - var(--line-shift)) var(--wt-left);
+}
+.wt.column {
+  --wt-air: 24px;
+}
+.wt-table {
+  position: relative;
+  width: calc(var(--wt-day) * 7);
+}
+
+/* ---- 曜日と日付(押すと一覧のその日へ) ---- */
+.wt-days {
+  display: flex;
+}
+.wt-day {
+  position: relative;
+  flex: 0 0 var(--wt-day);
+  height: 48px;
+  text-align: left;
+  color: var(--ink);
+}
+.wt-day.tone-sunday {
+  color: var(--sunday);
+}
+.wt-day.tone-saturday {
+  color: var(--saturday);
+}
+/* 日付の上の線 */
+.wt-day::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: var(--wt-gap);
+  top: 24px;
+  height: 1px;
+  background: var(--faint);
+}
+.wt-name,
+.wt-num {
+  display: flex;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+}
+.wt-name {
+  padding-top: 5px;
+  font: 400 11px/14px var(--font-mono);
+  white-space: nowrap;
+}
+.wt-day:is(.tone-sunday, .tone-saturday) .wt-name {
+  font-weight: 500;
+}
+.wt-day:not(.tone-sunday, .tone-saturday) .wt-name {
+  color: var(--faint);
+}
+.wt-days.wide .wt-name {
+  justify-content: flex-start;
+}
+.wt-num {
+  padding-top: 3px;
+  font: 400 13px/16px var(--font-mono);
+}
+
+/* ---- 予定の面と帯 ---- */
+.wt-event {
+  position: absolute;
+  overflow: hidden;
+  background: var(--event-band);
+  color: var(--sub);
+  text-align: left;
+  text-decoration: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.wt-lanes {
+  position: relative;
+  height: var(--wt-lanes);
+}
+.wt-band {
+  left: calc(var(--wt-day) * var(--col));
+  top: calc(24px * var(--lane) + 3px);
+  width: calc(var(--wt-day) * var(--days) - var(--wt-gap));
+  height: 18px;
+}
+.wt-band.start {
+  border-top-left-radius: 2px;
+  border-bottom-left-radius: 2px;
+}
+.wt-band.end {
+  border-top-right-radius: 2px;
+  border-bottom-right-radius: 2px;
+}
+.wt-band-title {
+  display: block;
+  padding-left: 5px;
+  overflow: hidden;
+  white-space: nowrap;
+  font: 400 11px/18px var(--font-ja);
+}
+.wt-hours {
+  position: relative;
+  margin-top: 24px;
+  height: var(--wt-height);
+}
+.wt-block {
+  /* 重なる予定は、間2px で横に等しく分ける */
+  --w: calc((var(--wt-day) - var(--wt-gap) - 2px * (var(--of) - 1)) / var(--of));
+  left: calc(var(--wt-day) * var(--col) + (var(--w) + 2px) * var(--at));
+  width: var(--w);
+  display: flex;
+  align-items: flex-start;
+  border-radius: 2px;
+}
+.wt-block.cut {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.wt-block-title {
+  flex: 1 0 0;
+  min-width: 0;
+  padding-left: 4px;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 400 11px/14px var(--font-ja);
+}
+.wt-block.one {
+  align-items: center;
+}
+.wt-block.one .wt-block-title {
+  white-space: nowrap;
+}
+
+/* ---- 時の線と数字、締切の線、今の線 ---- */
+.wt-hour {
+  position: absolute;
+  left: 0;
+  right: var(--wt-gap);
+  height: 1px;
+  background: var(--line);
+}
+.wt-hour-num {
+  position: absolute;
+  right: calc(100% + 4px);
+  top: -6px;
+  font: 400 10px/13px var(--font-mono);
+  color: var(--sub);
+}
+.wt-due,
+.wt-now {
+  position: absolute;
+  left: calc(var(--wt-day) * var(--col));
+  width: calc(var(--wt-day) - var(--wt-gap));
+  pointer-events: none;
+}
+.wt-due {
+  height: 2px;
+  background: var(--accent);
+}
+.wt-due.warn {
+  background: var(--warn);
+}
+.wt-now {
+  height: 1px;
+  background: var(--ink);
+}
+.wt-now::before {
+  content: '';
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+/* ---- 時刻の札 ---- */
+.wt-card {
+  position: absolute;
+  /* 下の一覧の行より上 */
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 100%;
+  padding: 5px 9px 6px;
+  border: 1px solid var(--ink);
+  border-radius: 2px;
+  background: var(--bg);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.wt-card.hint {
+  pointer-events: none;
+}
+.wt-card-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font: 400 13px/18px var(--font-ja);
+  color: var(--ink);
+}
+.wt-card-time {
+  font: 400 12px/16px var(--font-mono);
+  color: var(--sub);
+  white-space: nowrap;
+}

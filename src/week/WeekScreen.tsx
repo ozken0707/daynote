@@ -191,6 +191,8 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
                   headOf={selecting.head}
                   onFold={report}
                   off={selecting.active}
+                  // 予定を出さない端末と、読めていないときは、空いている週と間違えるので時間割ごと出さない
+                  table={plans.on && !plans.missing() ? { now, tasks: input.tasks } : undefined}
                 />
               ) : (
                 <CalendarView at={at} today={today} onAt={setAt} {...calendarOf(picking.held)} book={plans.book} rowOf={(r) => rowOf(r)} onOpen={setDetailId} />
