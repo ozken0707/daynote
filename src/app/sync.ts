@@ -5,7 +5,7 @@ import { driveRemote, getUserEmail, onDriveAnswered } from '../drive'
 import { classifyError, SyncEngine } from '../sync/engine'
 import { events, setEventsLogger } from './events'
 import { place } from './place'
-import { ANSWER_WAIT_MS, bandOf, busyNow, CONNECT_WAIT_MS, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
+import { ANSWER_WAIT_MS, bandOf, busyNow, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT, shownOrderChanged, shownTaskOrderChanged, type ShownRepeat } from '../sync/replaced'
@@ -73,7 +73,7 @@ let initDone = false
 let loadingDone = false
 /** 開いたときに、ドライブから返事が来た */
 let connected = false
-/** 3秒待ってもつながらず、前の分を出した(送っていない変更があれば、合わせ終えるまで電波なしの帯を出す) */
+/** 開いたとき10秒待っても返事が無く、前の分を出した(送っていない変更があれば、合わせ終えるまで電波なしの帯を出す) */
 let slowConnect = false
 /** つなぎ直している数(重なることがあるので数える)。0 でなければ、つなぎ直している最中 */
 let connects = 0
@@ -113,6 +113,12 @@ async function connecting(run: () => Promise<void>) {
   answerTimer = setTimeout(() => {
     log(`${ANSWER_WAIT_MS / 1000}秒待っても、ドライブから返事がありません`)
     noAnswer = true
+    // 開いたときなら、読み込み中の画面もここでやめて前の分を出す(帯と同時。帯の無い前の分を挟まないよう、noAnswer のあとに呼ぶ)
+    if (!loadingDone && giveUpLoading({ connected, hasCopy: hasCopy() })) {
+      log('写しを出します')
+      slowConnect = true
+      finishLoading()
+    }
     notify()
   }, ANSWER_WAIT_MS)
   notify()
@@ -265,16 +271,8 @@ export async function connectAndSync(reason: string) {
 }
 
 async function refreshAndSync() {
-  // 開いたとき: 3秒待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す
-  if (!loadingDone) {
-    connected = false
-    setTimeout(() => {
-      if (loadingDone || !giveUpLoading({ connected, hasCopy: hasCopy() })) return
-      log('3秒待ってもつながらないので、写しを出します')
-      slowConnect = true
-      finishLoading()
-    }, CONNECT_WAIT_MS)
-  }
+  // 開いたとき: ここから返事が来たかを見る(来ないまま10秒たったら connecting のタイマーで前の分を出す)
+  if (!loadingDone) connected = false
   checkingToken++
   try {
     await ensureFresh(REFRESH_IF_LESS_THAN_MS)
@@ -388,6 +386,8 @@ export function start() {
   window.addEventListener('offline', () => {
     log('電波がありません')
     online = false
+    // 開いている途中で切れたときも、写しがあれば待たずに前の分を出す(帯と同時)
+    if (initDone && getLoginHint() && hasCopy()) finishLoading()
     notify()
   })
 }
@@ -460,17 +460,22 @@ export async function fixSaving(kind: 'auth' | 'drive') {
   }
 }
 
+/** 描き直すきっかけ(同期の中身・状態表示が変わるたび)。描かずに確かめるテストからも使う */
+export function onStatus(fn: () => void) {
+  const unsub = engine.subscribe(fn)
+  loginListeners.add(fn)
+  return () => {
+    unsub()
+    loginListeners.delete(fn)
+  }
+}
+
 /** 同期の中身が変わるたびに描き直す */
 export function useEngine() {
   const [, rerender] = useReducer((n: number) => n + 1, 0)
   useEffect(() => {
     start()
-    const unsub = engine.subscribe(rerender)
-    loginListeners.add(rerender)
-    return () => {
-      unsub()
-      loginListeners.delete(rerender)
-    }
+    return onStatus(rerender)
   }, [])
   return { engine, needLogin, introSeq }
 }

@@ -8,7 +8,7 @@ const UPLOAD = 'https://www.googleapis.com/upload/drive/v3'
 const FOLDER = 'application/vnd.google-apps.folder'
 const FIELDS = 'id,name,mimeType,modifiedTime'
 
-/** ドライブから返事が来たら呼ぶ(開いたときに「つながった」とみなす。sync.ts の3秒の決まり) */
+/** ドライブから返事が来たら呼ぶ(開いたときに「つながった」とみなす。sync.ts の10秒の決まり) */
 const answeredListeners = new Set<() => void>()
 export function onDriveAnswered(fn: () => void) {
   answeredListeners.add(fn)

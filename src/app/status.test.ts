@@ -4,7 +4,7 @@ import { classifyError, SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
 import { addTask } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
-import { bandOf, BUSY_AFTER_MS, busyNow, CONNECT_WAIT_MS, giveUpLoading, DRIVE_RETRIES, failText, fixLabel, loadingEndsAfterSync, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
+import { ANSWER_WAIT_MS, bandOf, BUSY_AFTER_MS, busyNow, giveUpLoading, DRIVE_RETRIES, failText, fixLabel, loadingEndsAfterSync, nextDriveFails, offlineText, showLoading, type StatusInput } from './status'
 
 const base: StatusInput = { online: true, reconnecting: false, connecting: false, slowConnect: false, noAnswer: false, unreachable: false, loggedIn: true, needLogin: false, pending: 0, driveFails: 0 }
 
@@ -102,8 +102,8 @@ describe('読み込み中の画面', () => {
 })
 
 describe('開いたときに、つながらないとき', () => {
-  it('3秒待ってもドライブから返事がなければ、写しがあるときだけ読み込み中の画面をやめる', () => {
-    expect(CONNECT_WAIT_MS).toBe(3000)
+  it('10秒待ってもドライブから返事がなければ、写しがあるときだけ読み込み中の画面をやめる', () => {
+    expect(ANSWER_WAIT_MS).toBe(10_000)
     expect(giveUpLoading({ connected: false, hasCopy: true })).toBe(true)
     // つながっていれば(読み込みに時間がかかっているだけなら)合わせ終わるまで待つ
     expect(giveUpLoading({ connected: true, hasCopy: true })).toBe(false)

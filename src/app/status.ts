@@ -27,7 +27,7 @@ export type StatusInput = {
   reconnecting: boolean
   /** つなぎ直している最中(トークンの取り直しから同期が終わるまで) */
   connecting: boolean
-  /** 開いたとき3秒待ってもつながらず前の分を出し、まだ合わせ終えていない */
+  /** 開いたとき ANSWER_WAIT_MS 待っても返事が無く前の分を出し、まだ合わせ終えていない */
   slowConnect: boolean
   /** つなぎ直し始めて ANSWER_WAIT_MS たっても、ドライブから返事が無い */
   noAnswer: boolean
@@ -111,13 +111,10 @@ export function loadingEndsAfterSync(s: { failure?: SyncFailure; hasCopy: boolea
   return s.failure?.kind !== 'network' || s.hasCopy
 }
 
-/** 開いたとき、これだけ待ってもドライブとつながらなければ、読み込み中の画面をやめて前の分を出す */
-export const CONNECT_WAIT_MS = 3000
-
-/** つなぎ直し始めて、これだけ待ってもドライブから返事が無ければ、電波なしの帯を出す */
+/** つなぎ直し始めて、これだけ待ってもドライブから返事が無ければ、電波なしの帯を出す。開いたときは、同時に読み込み中の画面をやめて前の分を出す */
 export const ANSWER_WAIT_MS = 10_000
 
-/** 3秒待ったときに読み込み中の画面をやめるか。つながっていなくて、写しがあるときだけ(写しが無ければ出すものがないので待つ) */
+/** ANSWER_WAIT_MS 待ったときに読み込み中の画面をやめるか。返事が来ていなくて、写しがあるときだけ(写しが無ければ出すものがないので待つ) */
 export function giveUpLoading(s: { connected: boolean; hasCopy: boolean }) {
   return !s.connected && s.hasCopy
 }

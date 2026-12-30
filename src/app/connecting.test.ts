@@ -89,25 +89,25 @@ async function opened() {
 }
 
 /** 写しがある端末で開き直す(ドライブの返事は h.gate まで来ない) */
-async function reopened(edit = false) {
+async function reopened(edit = false, gate: Promise<void> | null = h.gate) {
+  h.gate = null
   await sync.engine.init()
   await sync.engine.sync()
   await addTask(sync.engine, '写し')
   await sync.engine.push()
   if (edit) await addTask(sync.engine, '送っていない')
   // 写しを持ったまま、起動からやり直す
+  h.gate = gate
   sync.start()
 }
 
 describe('端末に電波があり、送っていない変更が無ければ、つなぎ直している間は帯を出さない', () => {
-  it('1. 起動して3秒つながらず前の分を出しても、出さない', async () => {
+  it('1. 起動してつながるのを待っている間(10秒まで)は、読み込み中の画面のままで、出さない', async () => {
     const g = hold()
     h.fresh = () => g.wait
     await reopened()
-    await tick(2900)
-    expect(sync.readStatus()).toMatchObject({ loading: true, busy: false })
-    await tick(200)
-    expect(sync.readStatus()).toMatchObject({ band: null, loading: false })
+    await tick(9900)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: true, busy: false })
     g.open()
     await tick(10)
     expect(band()).toBeNull()
@@ -148,11 +148,14 @@ describe('端末に電波があり、送っていない変更が無ければ、�
 })
 
 describe('つなぎ直している間でも、帯を出すとき', () => {
-  it('送っていない変更が1件あれば、今までどおり出す(3秒つながらないとき)', async () => {
+  it('送っていない変更が1件あれば、今までどおり出す(開いて10秒返事が無いとき)。返事が来ても、合わせ終わるまで残す', async () => {
     const g = hold()
-    h.fresh = () => g.wait
-    await reopened(true)
-    await tick(3100)
+    await reopened(true, g.wait)
+    await tick(9900)
+    expect(sync.readStatus().loading).toBe(true)
+    await tick(200)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 1 }, loading: false })
+    h.answered()
     expect(sync.readStatus().band).toEqual({ kind: 'offline', pending: 1 })
     g.open()
     await tick(10)
@@ -245,6 +248,130 @@ describe('つなぎ直している間でも、帯を出すとき', () => {
     expect(sync.readStatus()).toMatchObject({ band: null, busy: true })
     g.open()
     await tick(10)
+  })
+})
+
+describe('開いたとき、読み込み中の画面をやめるとき', () => {
+  /** 途切れなく見た、読み込み中の画面と帯の組(描き直しのたび) */
+  function watch() {
+    const seen: string[] = []
+    const look = () => {
+      const s = sync.readStatus()
+      const now = `${s.loading ? '読み込み' : '一覧'}/${s.band?.kind ?? '帯なし'}`
+      if (seen.at(-1) !== now) seen.push(now)
+    }
+    // 画面と同じ知らせを受けて見る(finishLoading・notify のどちらからも来る)
+    const off = sync.onStatus(look)
+    look()
+    return { seen, off }
+  }
+
+  it('4秒で返事が来て同期が終わるなら、終わるまで読み込み中の画面のまま。帯も前の分も出さない', async () => {
+    const g = hold()
+    await reopened(false, g.wait)
+    await tick(10)
+    const w = watch()
+    await tick(3990)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: true })
+    g.open()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+    await tick(20_000)
+    expect(w.seen).toEqual(['読み込み/帯なし', '一覧/帯なし'])
+  })
+
+  it('返事は4秒で来たが同期が終わるのが12秒なら、12秒まで読み込み中の画面のまま', async () => {
+    const g = hold()
+    await reopened(false, g.wait)
+    await tick(4000)
+    h.answered()
+    await tick(7900)
+    expect(sync.engine.getState().syncing).toBe(true)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: true })
+    await tick(100)
+    g.open()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+  })
+
+  it('10秒返事が無ければ、前の分と電波なしの帯を同時に出す。そのあと同期が終われば、帯が消えて新しい分になる', async () => {
+    const g = hold()
+    await reopened(false, g.wait)
+    // もう1台で足した分
+    const { SyncEngine } = await import('../sync/engine')
+    const { MemoryStore } = await import('../sync/store')
+    const { tasksOf } = await import('../sync/ops')
+    const other = new SyncEngine(new MemoryStore(), h.drive)
+    await other.init()
+    await other.sync()
+    await addTask(other, '新しい分')
+    await other.push()
+    const titles = () => tasksOf(sync.engine).map((t) => t.title).sort()
+    await tick(10)
+    const w = watch()
+    await tick(9890)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: true })
+    await tick(200)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false })
+    expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline'])
+    expect(titles()).toEqual(['写し'])
+    g.open()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+    expect(titles()).toEqual(['写し', '新しい分'].sort())
+    expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline', '一覧/帯なし'])
+  })
+
+  it('写しが無ければ、10秒返事が無くても読み込み中の画面のまま', async () => {
+    const g = hold()
+    h.gate = g.wait
+    sync.start()
+    await tick(30_000)
+    expect(sync.readStatus().loading).toBe(true)
+    g.open()
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: false })
+  })
+
+  it('電波なしで開いたら、待たずに前の分と帯を出す', async () => {
+    nav.onLine = false
+    vi.resetModules()
+    sync = await import('./sync')
+    addTask = (await import('../sync/ops')).addTask
+    await reopened()
+    await tick()
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false })
+  })
+
+  it('開いている途中で電波が切れたら、10秒を待たずに前の分と帯を同時に出す', async () => {
+    const g = hold()
+    h.fresh = () => g.wait
+    await reopened()
+    await tick(2000)
+    const w = watch()
+    setRadio(false)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false })
+    expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline'])
+  })
+
+  it('10秒の前につなぎに行って失敗したら、すぐ前の分と帯を出す', async () => {
+    const g = hold()
+    h.fresh = () => g.wait
+    await reopened()
+    await tick(2000)
+    g.fail(new Error('Failed to fetch'))
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false })
+  })
+
+  it('10秒の前にログインが要ると分かったら、すぐやめる', async () => {
+    const g = hold()
+    h.fresh = () => g.wait
+    await reopened()
+    await tick(2000)
+    g.fail(new Error('interaction_required: '))
+    await tick(10)
+    expect(sync.readStatus()).toMatchObject({ band: null, loading: false, needLogin: true })
   })
 })
 
