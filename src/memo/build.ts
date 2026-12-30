@@ -1,6 +1,7 @@
 // メモ画面の並び(仕様書「メモ画面」): 新しい順で、日付(朝4時の決まり)で区切る。
 import { logicalDate, parseDateTime } from '../model/dates'
 import type { DateStr, Memo } from '../model/types'
+import { parseMarkdown, type Block, type ListItem } from './mdParse'
 
 export type MemoGroup = { date: DateStr; label: string; memos: Memo[] }
 
@@ -15,6 +16,38 @@ export function splitMemo(body: string): { title: string; rest: string } {
   const i = body.indexOf('\n')
   if (i < 0) return { title: body, rest: '' }
   return { title: body.slice(0, i), rest: body.slice(i + 1).replace(/^\s*\n/, '').trimEnd() }
+}
+
+/** 本文(splitMemo の rest)の最初の行が、メモ全体の何行目か(0から)。題名と、落とした前の空行の分 */
+function restStart(body: string): number {
+  const i = body.indexOf('\n')
+  const dropped = /^\s*\n/.exec(body.slice(i + 1))?.[0] ?? ''
+  return 1 + dropped.split('\n').length - 1
+}
+
+function checkAt(blocks: Block[], line: number): ListItem | undefined {
+  for (const b of blocks) {
+    if (b.type !== 'ul' && b.type !== 'ol') continue
+    for (const it of b.items) {
+      if (it.line === line) return it.checked === undefined ? undefined : it
+      const kid = it.kids && checkAt(it.kids, line)
+      if (kid) return kid
+    }
+  }
+}
+
+/**
+ * 見る画面の四角を押したあとのメモ全体の字。その行の [ ] と [x] だけを入れ替える。
+ * seen は画面に出ていたメモ全体、line はその本文(splitMemo の rest)の中の行の番号、task はその行の字。
+ * 今の中身(now)のその行がもうチェックの行でない・字が違うときは null(書かない)
+ */
+export function toggledCheck(seen: string, now: string, line: number, task: string): string | null {
+  const at = restStart(seen) + line
+  const found = checkAt(parseMarkdown(splitMemo(now).rest), at - restStart(now))
+  if (found?.text !== task) return null
+  const lines = now.split('\n')
+  lines[at] = lines[at].replace(/^(\s*[-*+]\s+\[)([ xX])/, (_, head: string, mark: string) => head + (mark === ' ' ? 'x' : ' '))
+  return lines.join('\n')
 }
 
 function addDays(d: DateStr, n: number): DateStr {

@@ -99,24 +99,55 @@
 .memo-body ol {
   padding-left: 1.3em;
 }
+/* チェックの行(高さ28px)。四角は本文の頭にそろえ、下の段は四角から1段(1.3em)右へ寄せる */
 .memo-body li.md-task {
   list-style: none;
   margin-left: -1.3em;
+}
+.memo-body li.md-task > :is(ul, ol) {
+  margin-left: 1.3em;
+}
+.md-task-row {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  align-items: stretch;
+  min-height: 28px;
 }
-.md-mark {
+/* 押せる範囲: 縦は行いっぱい、横は四角(13px)から字の手前(9px)まで */
+.md-check {
   flex-shrink: 0;
-  font: 400 11px/20px var(--font-mono);
-  color: var(--faint);
-  white-space: pre;
+  width: 22px;
+  padding-top: 7.5px;
+  display: flex;
+  align-items: flex-start;
 }
-/* 済みの行は字だけ薄く線を引く(印は線を引かない) */
-.md-done {
-  color: var(--faint);
+.md-box {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border: 1.25px solid var(--sub);
+  border-radius: 1px;
 }
-.md-done > :not(.md-mark) {
+.md-box.on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.md-box svg {
+  position: absolute;
+  left: -1.25px;
+  top: -1.25px;
+  display: block;
+  stroke: var(--onink);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.md-task-text {
+  min-width: 0;
+  padding: 4px 0;
+}
+/* 済みの行は字だけ薄く線を引く(四角と、下の段の字には付けない) */
+.md-done > .md-task-row > .md-task-text {
+  color: var(--faint);
   text-decoration: line-through;
 }
 .md-h {

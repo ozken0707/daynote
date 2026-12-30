@@ -10,8 +10,9 @@ import { useEngine } from '../app/sync'
 import { MovingItems } from '../list/Rows'
 import { useNow } from '../list/useNow'
 import { logicalDate } from '../model/dates'
+import { parseMemo } from '../model/files'
 import type { Memo } from '../model/types'
-import { addMemo, deleteMemo, memosOf, restoreMemo } from '../sync/ops'
+import { addMemo, deleteMemo, memosOf, restoreMemo, saveMemo } from '../sync/ops'
 import { pressable } from '../list/pressable'
 import { motionOK } from '../today/motion'
 import { SHEET_CLOSE_MS } from '../ui/durations'
@@ -20,7 +21,7 @@ import { useUndo } from '../ui/useUndo'
 import { MemoSheet } from './MemoSheet'
 import { Icon } from '../ui/Icon'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
-import { groupMemos, memoBody, packColumns, splitMemo } from './build'
+import { groupMemos, memoBody, packColumns, splitMemo, toggledCheck } from './build'
 import { Markdown } from './Markdown'
 import './memo.css'
 
@@ -60,7 +61,7 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
               <section key={g.date} className="memo-day">
                 <h2 className="heading">{g.label}</h2>
                 {/* 日が変わったら作り直す(前の日の並びからすべらせない) */}
-                <MemoColumns key={`${g.date}:${today}`} memos={g.memos} columns={columns} onOpen={setOpenId} />
+                <MemoColumns key={`${g.date}:${today}`} memos={g.memos} columns={columns} onOpen={setOpenId} onCheck={onCheck} />
               </section>
             ))}
           </div>
@@ -74,6 +75,13 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('memo')} />
     </div>
   )
+
+  /** 四角を押した: 今の中身を読み直し、その行が画面に出ていたままのチェックなら、済みとまだを入れ替えて保存する */
+  function onCheck(memo: Memo, line: number, task: string) {
+    const text = engine.getDoc(`memo:${memo.id}`)?.text
+    const body = text ? toggledCheck(memo.body, parseMemo(text).body, line, task) : null
+    if (body !== null) run(saveMemo(engine, memo.id, body))
+  }
 
   /** 開いて消した: シートが下りてから、0.2秒で薄くなり下の行が詰まる。元に戻すを出す */
   function onDelete(id: string) {
@@ -102,7 +110,9 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
 }
 
 /** スマホは1列。パソコンは3列で、新しい順にいちばん短い列へ足す(横の行の高さはそろえない) */
-function MemoColumns({ memos, columns, onOpen }: { memos: Memo[]; columns: number; onOpen: (id: string) => void }) {
+type MemoCheck = (memo: Memo, line: number, task: string) => void
+type ColumnsProps = { memos: Memo[]; columns: number; onOpen: (id: string) => void; onCheck: MemoCheck }
+function MemoColumns({ memos, columns, onOpen, onCheck }: ColumnsProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const ids = memos.map((m) => m.id)
@@ -138,7 +148,7 @@ function MemoColumns({ memos, columns, onOpen }: { memos: Memo[]; columns: numbe
       {cols.map((col, k) => (
         <MovingItems key={k} className="memo-items">
           {col.map((id) => (
-            <MemoItem key={id} memo={byId.get(id)!} onOpen={() => onOpen(id)} />
+            <MemoItem key={id} memo={byId.get(id)!} onOpen={() => onOpen(id)} onCheck={onCheck} />
           ))}
         </MovingItems>
       ))}
@@ -159,7 +169,7 @@ function useColumnCount() {
 }
 
 /** メモ1件(全文)。左の横棒は余白に置き、題名と本文の頭をそろえる。押すと開いて直す・消す */
-function MemoItem({ memo, onOpen }: { memo: Memo; onOpen: () => void }) {
+function MemoItem({ memo, onOpen, onCheck }: { memo: Memo; onOpen: () => void; onCheck: MemoCheck }) {
   const { title, rest } = splitMemo(memo.body)
   return (
     <article className="memo-item" data-key={`memo:${memo.id}`} data-id={memo.id} {...pressable(onOpen)}>
@@ -168,7 +178,7 @@ function MemoItem({ memo, onOpen }: { memo: Memo; onOpen: () => void }) {
       </span>
       {/* 題名を空にして本文だけ残したメモは、題名の行を出さない */}
       {title.trim() && <p className="memo-title">{title}</p>}
-      {rest && <Markdown className="memo-body" text={rest} />}
+      {rest && <Markdown className="memo-body" text={rest} onCheck={(line, task) => onCheck(memo, line, task)} />}
     </article>
   )
 }

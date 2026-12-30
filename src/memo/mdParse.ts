@@ -1,6 +1,7 @@
 // メモ本文の Markdown(仕様書「Markdown が使えるのは複数行の欄だけ」)。
 // HTML は通さず、決まった形だけを読む: 見出し・箇条書き・番号付き・引用・コード・区切り線・太字・斜体・取り消し線・コード・リンク。
-// 行の改行はそのまま改行として出す(メモは1行ずつ書くことが多いため)。
+// 行の改行はそのまま改行として出す(メモは1行ずつ書くことが多いため)。箇条書きと番号は、字下げを段として入れ子で返す。
+import { isListLine, OL, TASK, UL, writtenLevels } from './mdList'
 
 export type Inline =
   | { t: 'text'; v: string }
@@ -8,22 +9,22 @@ export type Inline =
   | { t: 'b' | 'i' | 's'; c: Inline[] }
   | { t: 'a'; href: string; c: Inline[] }
 
+/** 箇条書き・番号の1項目。line は読んだ字の中の行の番号(0から)、text は飾る前の字、kids は1段深い並び */
+export type ListItem = { line: number; text: string; inl: Inline[]; checked?: boolean; kids?: ListBlock[] }
+export type ListBlock = { type: 'ul'; items: ListItem[] } | { type: 'ol'; start: number; items: ListItem[] }
+
 export type Block =
   | { type: 'p'; lines: Inline[][] }
   | { type: 'h'; level: number; inl: Inline[] }
-  | { type: 'ul'; items: { checked?: boolean; inl: Inline[] }[] }
-  | { type: 'ol'; start: number; items: Inline[][] }
+  | ListBlock
   | { type: 'quote'; lines: Inline[][] }
   | { type: 'code'; text: string }
   | { type: 'hr' }
 
-const UL = /^\s*[-*+]\s+(.*)$/
-const OL = /^\s*(\d{1,9})[.)]\s+(.*)$/
 const H = /^(#{1,6})\s+(.*?)\s*#*\s*$/
 const HR = /^\s*([-*_])(\s*\1){2,}\s*$/
 const QUOTE = /^\s*>\s?(.*)$/
 const FENCE = /^\s*(```|~~~)/
-const TASK = /^\[( |x|X)\]\s+(.*)$/
 
 /** リンクにしてよい先(http・https だけ) */
 const safeHref = (u: string) => (/^https?:\/\/[^\s]+$/i.test(u) ? u : null)
@@ -64,21 +65,10 @@ export function parseMarkdown(src: string): Block[] {
       out.push({ type: 'quote', lines: q })
       continue
     }
-    if (UL.test(line)) {
-      const items: { checked?: boolean; inl: Inline[] }[] = []
-      while (i < lines.length && UL.test(lines[i])) {
-        const text = UL.exec(lines[i++])![1]
-        const task = TASK.exec(text)
-        items.push(task ? { checked: task[1] !== ' ', inl: parseInline(task[2]) } : { inl: parseInline(text) })
-      }
-      out.push({ type: 'ul', items })
-      continue
-    }
-    if (OL.test(line)) {
-      const start = Number(OL.exec(line)![1])
-      const items: Inline[][] = []
-      while (i < lines.length && OL.test(lines[i])) items.push(parseInline(OL.exec(lines[i++])![2]))
-      out.push({ type: 'ol', start, items })
+    if (isListLine(line)) {
+      const from = i
+      while (i < lines.length && isListLine(lines[i])) i++
+      out.push(...parseList(lines.slice(from, i), from))
       continue
     }
     const p: Inline[][] = []
@@ -89,13 +79,50 @@ export function parseMarkdown(src: string): Block[] {
       !H.test(lines[i]) &&
       !HR.test(lines[i]) &&
       !QUOTE.test(lines[i]) &&
-      !UL.test(lines[i]) &&
-      !OL.test(lines[i])
+      !isListLine(lines[i])
     )
       p.push(parseInline(lines[i++]))
     out.push({ type: 'p', lines: p })
   }
   return out
+}
+
+/**
+ * 続いている箇条書き・番号の行を、段の入れ子にする。上の項目より何段深く書いてあっても1段だけ深くし、
+ * 同じ段で箇条書きと番号が変わったら別の並びにする。from は最初の行の番号
+ */
+function parseList(lines: string[], from: number): ListBlock[] {
+  const root: ListBlock[] = []
+  const levels = writtenLevels(lines)
+  const stack = [{ level: levels[0], lists: root }]
+  lines.forEach((line, k) => {
+    const level = levels[k]
+    while (stack.length > 1 && stack[stack.length - 1].level > level) stack.pop()
+    const top = stack[stack.length - 1]
+    // 一番浅い段より浅い行が来たら、そこを一番浅い段にする(最初の行から字下げしてあるとき)
+    if (top.level > level) top.level = level
+    else if (top.level < level) {
+      const above = top.lists[top.lists.length - 1].items
+      stack.push({ level, lists: (above[above.length - 1].kids ??= []) })
+    }
+    const { lists } = stack[stack.length - 1]
+    const last = lists[lists.length - 1]
+    const ul = UL.exec(line)
+    if (ul) {
+      const task = TASK.exec(ul[1])
+      const text = task ? task[2] : ul[1]
+      const item: ListItem = { line: from + k, text, inl: parseInline(text) }
+      if (task) item.checked = task[1] !== ' '
+      if (last?.type === 'ul') last.items.push(item)
+      else lists.push({ type: 'ul', items: [item] })
+    } else {
+      const [, n, text] = OL.exec(line)!
+      const item: ListItem = { line: from + k, text, inl: parseInline(text) }
+      if (last?.type === 'ol') last.items.push(item)
+      else lists.push({ type: 'ol', start: Number(n), items: [item] })
+    }
+  })
+  return root
 }
 
 /** 行の中の飾り。閉じていない記号はそのまま字として出す */

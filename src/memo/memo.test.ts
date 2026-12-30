@@ -7,9 +7,9 @@ import { addMemo, deleteMemo, memosOf, restoreMemo, saveMemo } from '../sync/ops
 import { MemoryStore } from '../sync/store'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { dateLabel, editedMemoBody, groupMemos, memoBody, memoError, packColumns, splitMemo } from './build'
+import { dateLabel, editedMemoBody, groupMemos, memoBody, memoError, packColumns, splitMemo, toggledCheck } from './build'
 import { Markdown } from './Markdown'
-import { parseInline, parseMarkdown } from './mdParse'
+import { inlineText, parseInline, parseMarkdown, type ListBlock } from './mdParse'
 
 const NOW = new Date('2026-12-18T10:00:00+09:00')
 const memo = (id: string, created: string, body = id): Memo => ({ id, created, updated: created, body })
@@ -228,10 +228,120 @@ describe('Markdown を出す(React の要素で組み、HTML として埋め込�
     expect(html('[x](https://example.com)')).toContain('<a href="https://example.com" target="_blank" rel="noopener noreferrer">x</a>')
   })
 
-  it('チェックは押せる部品にせず、字の [ ] / [x] で出す', () => {
-    const out = html('- [ ] まだ\n- [x] 済み')
-    expect(out).not.toMatch(/<input|<button|role=/)
-    expect(out).toContain('<span class="md-mark">[ ]</span>')
-    expect(out).toContain('<span class="md-mark">[x]</span>')
+  it('チェックは四角で出す。押したときの受け手が無ければ(設定の例)、押せない四角にする', () => {
+    const out = html('- [ ] まだの字\n- [x] 済みの字')
+    expect(out).not.toMatch(/<input|<button|aria-pressed|\[ \]|\[x\]/)
+    expect(out).toMatch(/aria-label="まだ"><span class="md-box"><\/span>/)
+    expect(out).toMatch(/aria-label="済み"><span class="md-box on"><svg/)
+  })
+
+  it('受け手があれば、その行の字を名前にした押せるボタンにする', () => {
+    const out = renderToStaticMarkup(createElement(Markdown, { text: '- [ ] **牛乳**を買う\n- [x] 卵', onCheck: () => {} }))
+    expect(out).toContain('<button class="md-check" aria-pressed="false" aria-label="牛乳を買う">')
+    expect(out).toContain('<button class="md-check" aria-pressed="true" aria-label="卵">')
+  })
+
+  it('字下げした項目は入れ子の ul・ol になる。番号は最初の数から', () => {
+    expect(html('3. あ\n\t- い\n4. う')).toContain('<ol start="3"><li>あ<ul><li>い</li></ul></li><li>う</li></ol>')
+  })
+})
+
+describe('字下げした箇条書き', () => {
+  /** 段の形だけを短く書く: 字(下の段) */
+  const show = (list: ListBlock): string =>
+    `${list.type}[${list.items.map((i) => `${i.checked === undefined ? '' : i.checked ? 'x:' : 'o:'}${inlineText(i.inl)}${i.kids ? `(${i.kids.map(show).join(' ')})` : ''}`).join(' ')}]`
+  const tree = (src: string) => parseMarkdown(src).map((b) => (b.type === 'ul' || b.type === 'ol' ? show(b) : b.type)).join(' ')
+
+  it('2段と3段。タブ1つ、空白2・3・4個のどれでも1段', () => {
+    for (const t of ['\t', '  ', '   ', '    ']) {
+      expect(tree(`- a\n${t}- b\n${t}- c\n- d`)).toBe('ul[a(ul[b c]) d]')
+      expect(tree(`- a\n${t}- b\n${t}${t}- c\n${t}- d\n- e`)).toBe('ul[a(ul[b(ul[c]) d]) e]')
+    }
+  })
+
+  it('タブと空白が混ざっても、1段は同じ段', () => {
+    expect(tree('- a\n  - b\n\t- c\n\t  - d')).toBe('ul[a(ul[b c(ul[d])])]')
+    expect(tree('- a\n    - b\n\t- c')).toBe('ul[a(ul[b c])]')
+  })
+
+  it('空白1つは字下げに数えない', () => {
+    expect(tree('- a\n - b')).toBe('ul[a b]')
+  })
+
+  it('番号の下の箇条書き、箇条書きの下の番号', () => {
+    expect(tree('1. a\n   - b\n   - c\n2. d')).toBe('ol[a(ul[b c]) d]')
+    expect(tree('- a\n\t1. b\n\t2. c')).toBe('ul[a(ol[b c])]')
+  })
+
+  it('同じ段で種類が変わったら別の並び', () => {
+    expect(tree('- a\n1. b\n- c')).toBe('ul[a] ol[b] ul[c]')
+    expect(tree('- a\n\t- b\n\t1. c')).toBe('ul[a(ul[b] ol[c])]')
+  })
+
+  it('何段飛ばして深く書いても1段だけ深くする', () => {
+    expect(tree('- a\n\t\t\t- b\n- c')).toBe('ul[a(ul[b]) c]')
+    expect(tree('- a\n\t\t- b\n\t- c\n\t\t- d')).toBe('ul[a(ul[b c(ul[d])])]')
+  })
+
+  it('最初の行から字下げしてあれば、そこを一番浅い段にする', () => {
+    expect(tree('\t- a\n\t- b')).toBe('ul[a b]')
+    expect(tree('\t- a\n- b\n\t- c')).toBe('ul[a b(ul[c])]')
+  })
+
+  it('字下げしたチェック。行の番号は読んだ字の中の番号', () => {
+    expect(tree('- [ ] a\n\t- [x] b')).toBe('ul[o:a(ul[x:b])]')
+    const list = parseMarkdown('前\n\n- [ ] a\n\t- [x] b')[1] as ListBlock
+    expect(list.items[0].line).toBe(2)
+    expect(list.items[0].kids![0].items[0].line).toBe(3)
+  })
+
+  it('``` の中の「- [ ]」はチェックにしない', () => {
+    expect(parseMarkdown('```\n- [ ] a\n```')).toEqual([{ type: 'code', text: '- [ ] a' }])
+  })
+})
+
+describe('見る画面の四角を押す', () => {
+  const press = (body: string, line: number, task: string, now = body) => toggledCheck(body, now, line, task)
+
+  it('その行の [ ] と [x] だけを入れ替え、もう一度押すと元の中身と同じになる', () => {
+    const body = '題\n- [ ] a\n\t- [x] b'
+    expect(press(body, 0, 'a')).toBe('題\n- [x] a\n\t- [x] b')
+    expect(press(body, 1, 'b')).toBe('題\n- [ ] a\n\t- [ ] b')
+    expect(press(press(body, 0, 'a')!, 0, 'a')).toBe(body)
+  })
+
+  it('本文の前に空行があるメモ・題名が空のメモでも、押した行を書き換える', () => {
+    expect(press('題\n\n  \n- [ ] a\n- [ ] b', 1, 'b')).toBe('題\n\n  \n- [ ] a\n- [x] b')
+    expect(press('\n- [ ] a', 0, 'a')).toBe('\n- [x] a')
+    expect(press('\n\n- [ ] a', 0, 'a')).toBe('\n\n- [x] a')
+  })
+
+  it('同じ字のチェックが2つあっても、押した方だけ', () => {
+    expect(press('題\n- [ ] a\n- [ ] a', 1, 'a')).toBe('題\n- [ ] a\n- [x] a')
+  })
+
+  it('行の中にもう1つ [ ] があっても、頭のものだけ', () => {
+    expect(press('題\n- [ ] a [ ] b', 0, 'a [ ] b')).toBe('題\n- [x] a [ ] b')
+  })
+
+  it('押す前に中身が変わり、その行がチェックでない・字が違うときは書かない', () => {
+    const seen = '題\n- [ ] a\n- [ ] b'
+    expect(press(seen, 0, 'a', '題\n- a\n- [ ] b')).toBeNull()
+    expect(press(seen, 0, 'a', '題\n- [ ] c\n- [ ] b')).toBeNull()
+    expect(press(seen, 1, 'b', '題\n- [ ] a')).toBeNull()
+    expect(press(seen, 0, 'a', '題\n```\n- [ ] a\n```')).toBeNull()
+    // 上に行が足されて、番号がずれた
+    expect(press(seen, 0, 'a', '題\n足した行\n- [ ] a\n- [ ] b')).toBeNull()
+    // ほかの行だけが変わったときは書く
+    expect(press(seen, 0, 'a', '新しい題\n- [ ] a\n- [x] b')).toBe('新しい題\n- [x] a\n- [x] b')
+  })
+
+  it('保存すると updated だけが新しくなり、created は変わらない', async () => {
+    const e = new SyncEngine(new MemoryStore(), new FakeDrive(), { now: () => NOW })
+    await e.init()
+    await e.sync()
+    const m = await addMemo(e, '題\n- [ ] a', NOW)
+    await saveMemo(e, m.id, press(m.body, 0, 'a')!, new Date('2026-12-18T11:00:00+09:00'))
+    expect(parseMemo(e.getDoc(`memo:${m.id}`)!.text!)).toMatchObject({ body: '題\n- [x] a', created: m.created, updated: '2026-12-18T11:00:00+09:00' })
   })
 })

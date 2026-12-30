@@ -1,6 +1,6 @@
 // メモ本文を Markdown で出す。HTML として埋め込まず、React の要素で組むので、本文に書いたタグは字のまま出る。
 import { Fragment, type ReactNode } from 'react'
-import { parseInline, parseMarkdown, type Inline } from './mdParse'
+import { inlineText, parseInline, parseMarkdown, type Inline, type ListBlock, type ListItem } from './mdParse'
 
 function inline(list: Inline[]): ReactNode {
   return list.map((n, k) => {
@@ -33,7 +33,67 @@ const lines = (ls: Inline[][]) =>
     </Fragment>
   ))
 
-export function Markdown({ text, className }: { text: string; className?: string }) {
+/** チェックの四角を押したとき。line は text の中の行の番号、task はその行の字 */
+export type OnCheck = (line: number, task: string) => void
+
+/** チェックの四角(13px)。押せる範囲は、縦が行いっぱい、横が字の手前まで。onCheck が無ければ見た目だけ */
+function CheckBox({ item, onCheck }: { item: ListItem; onCheck?: OnCheck }) {
+  const box = (
+    <span className={item.checked ? 'md-box on' : 'md-box'}>
+      {item.checked && (
+        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden>
+          <path d="M3.2 6.8L5.6 9.2L9.9 3.9" />
+        </svg>
+      )}
+    </span>
+  )
+  if (!onCheck)
+    return (
+      <span className="md-check" role="img" aria-label={item.checked ? '済み' : 'まだ'}>
+        {box}
+      </span>
+    )
+  return (
+    <button
+      className="md-check"
+      aria-pressed={item.checked}
+      aria-label={inlineText(item.inl) || 'check'}
+      // メモの行全体も押せるので、四角を押したことは行へ伝えない(伝わるとメモが開く)
+      onClick={(e) => {
+        e.stopPropagation()
+        onCheck(item.line, item.text)
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {box}
+    </button>
+  )
+}
+
+function List({ list, onCheck }: { list: ListBlock; onCheck?: OnCheck }) {
+  const items = list.items.map((it) => {
+    const kids = it.kids?.map((k, j) => <List key={j} list={k} onCheck={onCheck} />)
+    if (it.checked === undefined)
+      return (
+        <li key={it.line}>
+          {inline(it.inl)}
+          {kids}
+        </li>
+      )
+    return (
+      <li key={it.line} className={it.checked ? 'md-task md-done' : 'md-task'}>
+        <div className="md-task-row">
+          <CheckBox item={it} onCheck={onCheck} />
+          <span className="md-task-text">{inline(it.inl)}</span>
+        </div>
+        {kids}
+      </li>
+    )
+  })
+  return list.type === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
+}
+
+export function Markdown({ text, className, onCheck }: { text: string; className?: string; onCheck?: OnCheck }) {
   return (
     <div className={className}>
       {parseMarkdown(text).map((b, k) => {
@@ -47,25 +107,8 @@ export function Markdown({ text, className }: { text: string; className?: string
               </p>
             )
           case 'ul':
-            return (
-              <ul key={k}>
-                {b.items.map((it, j) => (
-                  <li key={j} className={it.checked === undefined ? undefined : it.checked ? 'md-task md-done' : 'md-task'}>
-                    {/* チェックは表示だけ。押せる四角に見えないよう、字の [ ] / [x] で出す */}
-                    {it.checked !== undefined && <span className="md-mark">{it.checked ? '[x]' : '[ ]'}</span>}
-                    {it.checked !== undefined ? <span>{inline(it.inl)}</span> : inline(it.inl)}
-                  </li>
-                ))}
-              </ul>
-            )
           case 'ol':
-            return (
-              <ol key={k} start={b.start}>
-                {b.items.map((it, j) => (
-                  <li key={j}>{inline(it)}</li>
-                ))}
-              </ol>
-            )
+            return <List key={k} list={b} onCheck={onCheck} />
           case 'quote':
             return <blockquote key={k}>{lines(b.lines)}</blockquote>
           case 'code':
