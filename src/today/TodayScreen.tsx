@@ -465,10 +465,10 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
           </div>
         )}
       </main>
-      <button className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
+      <button className="add-button" inert={selecting.active} aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
-      {selecting.active && <SelectBar count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />}
+      <SelectBar active={selecting.active} count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />

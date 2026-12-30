@@ -26,6 +26,10 @@ export const DROP_MS = 440
 export const DROP_PX = 16
 export const DROP_EASE = 'cubic-bezier(.2,.8,.3,1)'
 
+/** まとめて選ぶときの下の段: 下から上がり、下へ下がる。+ が薄くなる・戻る時間は閉じるほうと同じで、select.css に書く */
+export const SELECT_OPEN_MS = 200
+export const SELECT_CLOSE_MS = 140
+
 /** 消すとき(メモ・focus の行・テーマ・繰り返し): 0.2秒で薄くなる */
 export const FADE_OUT_MS = 200
 

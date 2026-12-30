@@ -55,9 +55,15 @@
 .selecting .flt-tags {
   opacity: 0.35;
 }
-/* + は隠すだけ(week は、no day を開いたときに隠れない高さを + の場所で測る) */
+/* + は段と同時に薄くなって消え、同時に戻る(0.14秒。ui/durations.ts の SELECT_CLOSE_MS。速さの変わり方は、戻るときは MOVE_EASE、消えるときは SHEET_CLOSE_EASE と同じ)。
+   場所と大きさは変えない(week は、no day を開いたときに隠れない高さを + の場所で測る) */
+.add-button {
+  transition: opacity 0.14s cubic-bezier(0.3, 0.7, 0.2, 1);
+}
 .selecting .add-button {
+  opacity: 0;
   visibility: hidden;
+  transition: opacity 0.14s cubic-bezier(0.4, 0, 1, 1), visibility 0s 0.14s;
 }
 
 /* ---- 見出しの丸: 字との間は10px、押せる範囲は44×36px ---- */

@@ -200,10 +200,10 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
           </div>
         </div>
       </main>
-      <button ref={addRef} className="add-button" aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
+      <button ref={addRef} className="add-button" inert={selecting.active} aria-label="add" data-tip="add" onClick={() => setAdding(true)}>
         <Icon name="plus" color="onink" />
       </button>
-      {selecting.active && <SelectBar count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />}
+      <SelectBar active={selecting.active} count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo(view, at.day, today)} eventDate={view === 'calendar' ? at.day : undefined} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} onSelect={weekView ? (id) => picking.leave(() => selecting.start(id)) : undefined} onDecideMany={(p) => picking.decideMany(p, selecting.end, settleRows)} />
