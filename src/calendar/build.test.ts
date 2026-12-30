@@ -21,6 +21,7 @@ import {
   placeAfterTab,
   rollOver,
   shiftMonth,
+  smallSquares,
   switchView,
   type Cell,
 } from './build'
@@ -109,6 +110,14 @@ describe('マスの中身', () => {
       return [kinds.filter((k) => k === 'do').length, kinds.filter((k) => k === 'progress').length]
     }
     expect([many(7, 0), many(7, 1), many(2, 7), many(0, 7), many(2, 2)]).toEqual([[5, 0], [4, 1], [2, 3], [0, 5], [2, 2]])
+  })
+  it('スマホの四角は4個まで。両方あれば1つずつは残す', () => {
+    const small = (dos: number, progress: number) => {
+      const tasks = [...Array.from({ length: dos }, () => task('a', { do: TODAY })), ...Array.from({ length: progress }, () => task('b', { progress: [TODAY] }))]
+      const kinds = smallSquares(cell(cellsOf(tasks), TODAY).squares).map((s) => s.kind)
+      return [kinds.filter((k) => k === 'do').length, kinds.filter((k) => k === 'progress').length]
+    }
+    expect([small(7, 0), small(7, 1), small(3, 3), small(1, 7), small(0, 7), small(2, 2), small(1, 1)]).toEqual([[4, 0], [3, 1], [3, 1], [1, 3], [0, 4], [2, 2], [1, 1]])
   })
   it('読み上げは件数。0件の分は読まない', () => {
     const c = cellsOf([task('a', { due: TODAY }), task('b', { do: TODAY }), task('c', { progress: [TODAY] }), task('d', { do: '2027-01-02' })])
@@ -279,12 +288,18 @@ describe('予定の帯', () => {
     expect(see(many).left[D]).toBe(5)
     expect(see(many, [task('a', { do: D })], 96, '2026-12', 72).left[D]).toBe(2)
   })
-  it('スマホは1日2本まで。続く予定が先で、名前と線は無い', () => {
+  it('スマホは1日2本まで。続く予定が先で、名前があり、線は無い', () => {
     const book = makeBook([one('a', D), one('b', D), long('休み', '2026-12-15', '2026-12-17')])
     const weeks = monthMaker({ now: NOW, tasks: dues(5, D) }, TODAY, undefined, book)('2026-12')
     const { bands, left } = bandsOf(weeks, book, { day: 48, row: 72, compact: true })
-    expect(bands.map((b) => [b.key.split(' ')[0], b.top, b.days, b.title])).toEqual([['休み', 57, 3, undefined], ['a', 62, 1, undefined]])
+    expect(bands.map((b) => [b.key.split(' ')[0], b.top, b.days, b.title])).toEqual([['休み', 37, 3, '休み'], ['a', 53, 1, 'a']])
     expect(left.size).toBe(0)
+  })
+  it('スマホでも、週をまたぐ予定の名前は週ごとに最初の日に出る', () => {
+    const book = makeBook([long('休み', '2026-12-10', '2026-12-22')])
+    const weeks = monthMaker({ now: NOW, tasks: [] }, TODAY, undefined, book)('2026-12')
+    const { bands } = bandsOf(weeks, book, { day: 48, row: 72, compact: true })
+    expect(bands.map((b) => [b.week, b.col, b.title])).toEqual([[1, 4, '休み'], [2, 0, '休み'], [3, 0, '休み']])
   })
   it('祝日と行事は帯にも件数にも入れず、祝日だけ赤い(土曜と重なっても)', () => {
     const book = makeBook([one('a', '2026-12-25')], [{ date: '2026-12-25', name: 'クリスマス', off: false }, { date: '2026-12-26', name: '見本の日', off: true }])

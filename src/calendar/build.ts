@@ -76,8 +76,10 @@ export function firstDay(month: Month, today: DateStr, dayOf: (date: DateStr) =>
 
 /** 1つのマスに出す締切の数。これを越えたら1件減らして「+残りの数」を出す */
 const DUES_MAX = 3
-/** do・progress の四角を並べる数(スマホの36px、パソコンの一番狭いマスに収まる数) */
+/** do・progress の四角を並べる数(パソコンの一番狭いマスに収まる数) */
 const SQUARES_MAX = 5
+/** スマホは、数字の右に2個ずつ2段 */
+const SMALL_SQUARES_MAX = 4
 
 export type CellDue = { key: string; id: string; title: string; theme?: string; color?: DueColor }
 export type CellSquare = { key: string; kind: 'do' | 'progress' }
@@ -102,11 +104,19 @@ export type Cell = {
 /** マスの中の名前と印の名前(一覧の行の名前と分ける) */
 const cellKey = (id: string, date: DateStr) => placeKey(id, `${date}/cell`)
 
-function squaresOf(dos: CellSquare[], progresses: CellSquare[]) {
+function squaresOf(dos: CellSquare[], progresses: CellSquare[], max = SQUARES_MAX) {
   // 入りきらないときも、両方あることは分かるように1つずつは残す
-  const shownDos = dos.slice(0, SQUARES_MAX - Math.min(1, progresses.length))
-  return [...shownDos, ...progresses.slice(0, SQUARES_MAX - shownDos.length)]
+  const shownDos = dos.slice(0, max - Math.min(1, progresses.length))
+  return [...shownDos, ...progresses.slice(0, max - shownDos.length)]
 }
+
+/** スマホのマスに出す四角(マスの四角をさらに減らす) */
+export const smallSquares = (squares: CellSquare[]) =>
+  squaresOf(
+    squares.filter((s) => s.kind === 'do'),
+    squares.filter((s) => s.kind === 'progress'),
+    SMALL_SQUARES_MAX,
+  )
 
 function cellOf(day: WeekDay, month: Month, today: DateStr, byId: ReadonlyMap<string, Task>, book: EventBook): Cell {
   const { date } = day
@@ -204,15 +214,17 @@ export function layoutOf({ from, to, height, weeks, side, aside }: Space): Layou
 /** パソコンのマスの段: 数字の下(26px)から23pxずつ。帯は段の上から3px(締切の左の色の線と同じ高さ) */
 const LANES_TOP = 26
 const LANE = 23
-/** スマホの帯は、1日に2本まで */
-const THIN_LANES = 2
+/** スマホの帯は、1日に2本まで。1本目は行の上から37px、2本目はその16px下(帯14px+間2px) */
+const SMALL_LANES = 2
+const SMALL_TOP = 37
+const SMALL_LANE = 16
 /** 段に入らなかった予定の線の幅と間 */
 const MARK = 10 + 2
 
 /** 帯1本。週をまたぐ予定は週ごと、締切で切れた予定は切れた所ごとに分かれる */
 export type Band = {
   key: string
-  /** 名前(スマホと、続きの帯では空) */
+  /** 名前(同じ週の続きの帯では空) */
   title?: string
   week: number
   /** 始まりの曜日(日曜が0)と日数 */
@@ -238,8 +250,8 @@ const lanesOfDues = (c: Cell) => c.named + Math.min(1, c.more)
  * (締切が一番多い日のすぐ下。足りなければ、その上の段で締切のある日だけ切る)
  */
 export function bandsOf(weeks: Cell[][], book: EventBook, { day, row, compact }: Pick<Layout, 'day' | 'row' | 'compact'>): Bands {
-  const lanes = compact ? THIN_LANES : Math.floor((row - LANES_TOP) / LANE)
-  const topOf = (lane: number) => (compact ? 57 + 5 * lane : LANES_TOP + 3 + LANE * lane)
+  const lanes = compact ? SMALL_LANES : Math.floor((row - LANES_TOP) / LANE)
+  const topOf = (lane: number) => (compact ? SMALL_TOP + SMALL_LANE * lane : LANES_TOP + 3 + LANE * lane)
   const bands: Band[] = []
   const left = new Map<DateStr, number>()
   weeks.forEach((cells, week) => {
@@ -268,7 +280,7 @@ export function bandsOf(weeks: Cell[][], book: EventBook, { day, row, compact }:
         taken[i].add(lane)
         if (band) band.days++
         else {
-          band = { key: `${e.id} ${cells[i].date}`, title: compact || named ? undefined : e.title, week, col: i, days: 1, top: topOf(lane), start: cells[i].date === e.first, end: false }
+          band = { key: `${e.id} ${cells[i].date}`, title: named ? undefined : e.title, week, col: i, days: 1, top: topOf(lane), start: cells[i].date === e.first, end: false }
           named = true
           bands.push(band)
         }
@@ -283,7 +295,7 @@ export function bandsOf(weeks: Cell[][], book: EventBook, { day, row, compact }:
           continue
         }
         taken[i].add(lane)
-        bands.push({ key: e.id, title: compact ? undefined : e.title, week, col: i, days: 1, top: topOf(lane), start: true, end: true })
+        bands.push({ key: e.id, title: e.title, week, col: i, days: 1, top: topOf(lane), start: true, end: true })
       }
     })
     // 線は、数字と do・progress の四角の間に入る数まで(四角は減らさない)

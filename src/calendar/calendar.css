@@ -195,8 +195,11 @@
   mask: linear-gradient(to right, #000 93%, transparent);
 }
 .mc.compact .mc-band {
-  height: 3px;
-  background: var(--event-band-small);
+  height: 14px;
+}
+.mc.compact .mc-band-title {
+  padding-left: 3px;
+  line-height: 14px;
 }
 /* 選んだ日の黒い四角 */
 .mc-sel {
@@ -318,12 +321,12 @@
   border: 1px solid var(--sub);
 }
 
-/* ---- マスの中(スマホ): 上の段が締切の横線、下の段が do・progress の四角。片方しか無くても段は動かさない ---- */
+/* ---- マスの中(スマホ): 数字の右に do・progress の四角(2個ずつ2段)、数字の下に締切の横線、その下に予定の帯。無いものがあっても、ほかは動かさない ---- */
 .mc-bars {
   position: absolute;
   z-index: 3;
   left: 5px;
-  top: 33px;
+  top: 29px;
   display: flex;
   pointer-events: none;
 }
@@ -335,9 +338,11 @@
   background: var(--warn);
 }
 .mc.compact .mc-squares {
-  left: 5px;
+  left: 26px;
   right: auto;
-  top: 44px;
+  top: 7px;
+  display: grid;
+  grid-template-columns: 5px 5px;
 }
 
 /* ---- 選んだ日の一覧(行と見出しは week と同じ) ---- */

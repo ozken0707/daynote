@@ -24,9 +24,8 @@
   --saturday-past: #91afc6;
   --saturday-out: #c2d2de;
   --saturday-on-ink: #a3cae6;
-  /* 予定の帯の面(方眼が透ける)。small はスマホの細い帯 */
+  /* 予定の帯の面(方眼が透ける) */
   --event-band: #14141412;
-  --event-band-small: #14141433;
   /* シートの必須の欄が足りないときの字(仮。Figma に無い) */
   --error: #c62828;
 
@@ -58,7 +57,6 @@
   --saturday-out: #33404a;
   --saturday-on-ink: #2d6189;
   --event-band: #ededed1c;
-  --event-band-small: #ededed40;
   --error: #ff6b6b;
 }
 

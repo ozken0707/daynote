@@ -20,7 +20,7 @@ import { Icon } from '../ui/Icon'
 import { dropIn, motionOK, takeDrop } from '../ui/motion'
 import type { WeekDay } from '../week/build'
 import { DayGroups } from '../week/WeekList'
-import { bandsOf, barsOf, CELL_SECTION, dragEnd, dragStart, firstDay, layoutOf, monthTitle, openAt, shiftMonth, type Bands, type CalendarAt, type Cell, type CellDue, type CellSquare, type Month } from './build'
+import { bandsOf, barsOf, CELL_SECTION, dragEnd, dragStart, firstDay, layoutOf, monthTitle, openAt, shiftMonth, smallSquares, type Bands, type CalendarAt, type Cell, type CellDue, type CellSquare, type Month } from './build'
 import { finishCalendarMotion, runCalendarMotion } from './motion'
 import './calendar.css'
 
@@ -323,7 +323,7 @@ function Table({ weeks, plans, selected, compact, shift, onPick, onOpen }: Table
               {Array.from({ length: plans.left.get(c.date) ?? 0 }, (_, n) => (
                 <i key={n} className="mc-left" />
               ))}
-              {c.squares.map((s) => (
+              {(compact ? smallSquares(c.squares) : c.squares).map((s) => (
                 <Square key={`${s.kind} ${s.key}`} square={s} />
               ))}
             </span>
