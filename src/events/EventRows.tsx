@@ -10,25 +10,28 @@ export function EventRows({ rows, off }: { rows: EventRow[]; off?: boolean }) {
     <div className="week-group ev-group">
       <h3 className="week-label">event</h3>
       <div className="ev-rows" inert={off}>
-        {rows.map((r) => {
-          const inside = (
-            <>
-              <span className="ev-title">{r.title}</span>
-              <span className="ev-time">{r.time}</span>
-            </>
-          )
-          return r.link ? (
-            <a key={r.key} className="ev-row" href={r.link} target="_blank" rel="noopener noreferrer">
-              {inside}
-            </a>
-          ) : (
-            <div key={r.key} className="ev-row">
-              {inside}
-            </div>
-          )
-        })}
+        {rows.map((r) => (
+          <EventLine key={r.key} row={r} />
+        ))}
       </div>
     </div>
+  )
+}
+
+/** 予定の1行(今日画面で開いたときも同じ形) */
+export function EventLine({ row: r }: { row: EventRow }) {
+  const inside = (
+    <>
+      <span className="ev-title">{r.title}</span>
+      <span className="ev-time">{r.time}</span>
+    </>
+  )
+  return r.link ? (
+    <a className="ev-row" href={r.link} target="_blank" rel="noopener noreferrer">
+      {inside}
+    </a>
+  ) : (
+    <div className="ev-row">{inside}</div>
   )
 }
 

@@ -102,6 +102,17 @@ function rowOf(e: PlanEvent): EventRow {
   return { ...base, time: e.end! > e.start! ? `${clock(e.start!)}–${clock(e.end!)}` : clock(e.start!) }
 }
 
+/** 今日画面の予定の1件。short は始まりだけの字(13:00)。続く予定と終日は time と同じ */
+export type TodayEvent = EventRow & { kind: PlanEvent['kind']; short: string }
+
+const todayEventOf = (e: PlanEvent): TodayEvent => {
+  const row = rowOf(e)
+  return { ...row, kind: e.kind, short: e.kind === 'timed' ? clock(e.start!) : row.time }
+}
+
+/** 時刻のある予定が終わったか。終わりの時刻ちょうどから終わり。終わりが無いか始まりと同じなら、始まりを過ぎたら終わり */
+const isOver = (e: PlanEvent, now: Date) => e.kind === 'timed' && (e.end ?? e.start ?? 0) <= now.getTime()
+
 export type EventBook = {
   /** その日にかかっている予定(続く予定は期間のどの日でも)。並べ終えたもの */
   plansOn: (date: DateStr) => PlanEvent[]
@@ -109,6 +120,8 @@ export type EventBook = {
   dayRows: (date: DateStr) => EventRow[]
   /** week の1日: 続く予定は最初の日だけ。もう始まっていれば今日 */
   weekRows: (date: DateStr, today: DateStr) => EventRow[]
+  /** 今日画面: その日の予定。今日(朝4時の決まり)だけ、終わった予定を外す。続く予定と終日は時刻では外さない */
+  todayEvents: (date: DateStr, today: DateStr, now: Date) => TodayEvent[]
   /** その日だけの予定がある(続く予定だけの日は、空いている日と同じ扱い) */
   busy: (date: DateStr) => boolean
   isHoliday: (date: DateStr) => boolean
@@ -128,6 +141,10 @@ export function makeBook(events: readonly PlanEvent[], holidays: readonly Holida
       plansOn(date)
         .filter((e) => e.kind !== 'long' || date === (e.first < today ? today : e.first))
         .map(rowOf),
+    todayEvents: (date, today, now) =>
+      plansOn(date)
+        .filter((e) => date !== today || !isOver(e, now))
+        .map(todayEventOf),
     busy: (date) => plansOn(date).some((e) => e.kind !== 'long'),
     isHoliday: (date) => !!names.get(date)?.some((h) => h.off),
     // 祝日を先に
@@ -139,6 +156,29 @@ export function makeBook(events: readonly PlanEvent[], holidays: readonly Holida
 }
 
 export const EMPTY_BOOK = makeBook([])
+
+// ---- 今日画面の、大きな日付の右 ----
+
+/** 次の1件: 残っている時刻のある予定の先頭 */
+export const nextTimed = (events: readonly TodayEvent[]) => events.find((e) => e.kind === 'timed')
+
+/** 2段の形の1段。parts が2つ以上なら「・」でつなぐ。rest は、右に「+N」で出す数(0なら出さない) */
+export type HeadLine = { parts: { title?: string; time?: string }[]; rest: number }
+
+/** 2段の形(スマホなど)。時刻のある予定は次の1件だけを出し、残りを数える。続く予定と終日だけなら、1件1段で2件まで */
+export function headLines(events: readonly TodayEvent[]): HeadLine[] {
+  const next = nextTimed(events)
+  const days = events.filter((e) => e.kind !== 'timed').map((e) => ({ title: e.title, time: e.kind === 'long' ? e.time : undefined }))
+  if (!next) return days.slice(0, 2).map((part, i) => ({ parts: [part], rest: i === 1 ? days.length - 2 : 0 }))
+  const rest = events.length - days.length - 1
+  if (!days.length) return [{ parts: [{ title: next.title }], rest: 0 }, { parts: [{ time: next.time }], rest }]
+  return [{ parts: days, rest: 0 }, { parts: [{ title: next.title, time: next.short }], rest }]
+}
+
+/** 1つの列の形(パソコン)で、開くまでに出す段の数 */
+export const COLUMN_MAX = 4
+/** 列に入りきらない数(「+N」) */
+export const columnRest = (events: readonly TodayEvent[]) => Math.max(0, events.length - COLUMN_MAX)
 
 // ---- 読む範囲 ----
 

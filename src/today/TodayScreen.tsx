@@ -10,6 +10,7 @@ import { removeTask } from '../detail/removeTask'
 import { runRepeatAction } from '../detail/repeatAction'
 import { RepeatSheet } from '../detail/RepeatSheet'
 import { useEvents } from '../app/events'
+import { columnRest, nextTimed } from '../events/build'
 import { loginAndSync, useEngine } from '../app/sync'
 import { dayTone, logicalDate, weekDates, weekdayOf } from '../model/dates'
 import { SECTIONS, type DateStr, type FocusLine, type Section as RepeatSection } from '../model/types'
@@ -55,6 +56,8 @@ import { useColumns } from '../list/useColumns'
 import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
+import { HeadPlans, HeadRows, MiniPlan, type HeadPlansProps } from './HeadPlans'
+import { useHeadForm, useHeadOpen } from './useHeadPlans'
 import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
@@ -130,6 +133,12 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   const view = build(picking.held)
   // まとめて日を変えるために選んでいるもの(今日画面では、たたんで隠れるタスクは無い)
   const selecting = useSelect(visibleOf(view.tasks.flatMap((s) => s.rows), tasksOf(engine)))
+  // 大きな日付の右の予定。タスクの並び・件数・光り方には混ぜない
+  const plans = useEvents()
+  const plansMissing = plans.missing()
+  const planEvents = plansMissing ? [] : plans.book.todayEvents(selected, today, now)
+  const { form, ends } = useHeadForm()
+  const { open: plansOpen, toggle: togglePlans } = useHeadOpen(selected, form, planEvents)
   const { hold, release, order } = useHold()
   const reorder = useReorder()
   useEffect(() => watchSlide(), [])
@@ -416,7 +425,10 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   }, [introSeq])
 
   // ---- パソコン: 短い列を画面に止め、長い列と同時に終わるようにする(一覧は写しを読み終えてから出る) ----
-  const { leftRef, rightRef } = useColumns(introSeq)
+  const { leftRef, rightRef, placeNow } = useColumns(introSeq)
+  // 予定を開くと一覧の始まる高さが変わるので、止める位置を決め直す
+  const openCount = plansOpen ? planEvents.length : 0
+  useLayoutEffect(placeNow, [placeNow, openCount])
 
   // ---- 日付を切り替えたとき: 位置が変わった見出しは、行と一緒に前の位置からすべらせる ----
   useSectionSlide(rootRef, view.date)
@@ -430,6 +442,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
             {selected.slice(5, 7)}.{selected.slice(8)}
           </b>
           <span>{weekdayOf(selected)}</span>
+          <MiniPlan event={nextTimed(planEvents)} />
         </div>
       </div>
       <main className="screen-main">
@@ -439,7 +452,8 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
             ログイン(仮)
           </button>
         )}
-        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} off={selecting.active} />
+        <Header today={today} selected={selected} onPick={onPick} dateRef={dateRef} weekRef={weekRef} off={selecting.active} plans={{ events: planEvents, form, ends, open: plansOpen, onToggle: togglePlans, missing: plansMissing }} />
+        {form === 'two' && plansOpen && <HeadRows events={planEvents} off={selecting.active} />}
         {introSeq > 0 && (
           <div className="today-list cols">
             <div className="col col-left" ref={leftRef}>
@@ -507,10 +521,11 @@ type HeaderProps = {
   weekRef: React.RefObject<HTMLDivElement | null>
   /** まとめて選んでいる間は、日を選べない */
   off: boolean
+  plans: Omit<HeadPlansProps, 'off'>
 }
 
-function Header({ today, selected, onPick, dateRef, weekRef, off }: HeaderProps) {
-  // 祝日の色だけ。名前も予定も、今日画面には出さない
+function Header({ today, selected, onPick, dateRef, weekRef, off, plans }: HeaderProps) {
+  // 祝日は曜日の色だけ。名前は今日画面には出さない(予定は日付の右に出す)
   const { isHoliday } = useEvents().book
   const [, m, d] = selected.split('-')
   const selRef = useRef<HTMLSpanElement>(null)
@@ -533,12 +548,21 @@ function Header({ today, selected, onPick, dateRef, weekRef, off }: HeaderProps)
     return () => removeEventListener('resize', onResize)
   }, [selected, weekRef])
 
+  // 列を開いたとき、4段より下へ増えた段の数(その分だけ下げる)
+  const below = plans.form === 'column' && plans.open ? columnRest(plans.events) : 0
+
   return (
-    <header className="today-header">
+    <header className="today-header" style={below ? ({ '--plans-below': below } as React.CSSProperties) : undefined}>
       {/* 曜日を選ぶと、大きな日付と曜日も選んだ日に変わる。変わった字だけが上下で入れ替わり、帯の印と同時に動く */}
       <div className="date-row" ref={dateRef}>
         <RollText className="big-date" text={`${m}.${d}`} order={selected} />
-        <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" tone={toneClass(selected, isHoliday(selected))} />
+        {/* 予定は曜日を基準に、並びから外して置く(何件でも、日付・曜日・帯・一覧の位置は変わらない) */}
+        <div className="weekday-slot">
+          <RollText className="weekday-name" text={WEEKDAY_FULL[weekdayOf(selected)]} order={selected} by="word" tone={toneClass(selected, isHoliday(selected))} />
+          <div className="plans-slot">
+            <HeadPlans {...plans} off={off} />
+          </div>
+        </div>
       </div>
       <div className="week-strip" ref={weekRef} inert={off}>
         <span className="wsel" ref={selRef} aria-hidden />

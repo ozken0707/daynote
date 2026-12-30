@@ -1,7 +1,7 @@
 // 予定の計算: 出す・出さない、祝日と行事、どの日に出すか、続く予定、行の字(どれも作り物)
 import { describe, expect, it } from 'vitest'
 import { baseRange, monthRange } from './range'
-import { covers, makeBook, rangeTimes, toHoliday, toPlan, type PlanEvent, type RawEvent } from './build'
+import { columnRest, covers, headLines, makeBook, nextTimed, rangeTimes, toHoliday, toPlan, type PlanEvent, type RawEvent } from './build'
 
 let n = 0
 const at = (s: string) => ({ dateTime: `${s}:00+09:00` })
@@ -129,5 +129,79 @@ describe('読む範囲', () => {
   })
   it('朝4時の決まりで渡す(最後の日の夜中も入る)', () => {
     expect(rangeTimes({ from: '2026-12-01', to: '2026-12-31' })).toEqual({ timeMin: '2026-11-30T19:00:00.000Z', timeMax: '2026-12-31T19:00:00.000Z' })
+  })
+})
+
+describe('今日画面の予定', () => {
+  const D = '2026-12-25'
+  const now = (s: string) => new Date(`${s}:00+09:00`)
+  /** D が今日のとき、その時刻に残っている予定の名前 */
+  const left = (b: ReturnType<typeof book>, time: string, today = D) => b.todayEvents(D, today, now(time)).map((e) => e.title)
+  const one = (start: string, end: string) => book(timed(start, end, { summary: 'a' }))
+
+  it('終わった予定は外し、途中とこれからの予定は残す。終わりの時刻ちょうどで外す', () => {
+    const b = book(timed(`${D}T10:00`, `${D}T11:00`, { summary: '朝' }), timed(`${D}T13:00`, `${D}T15:00`, { summary: '昼' }), timed(`${D}T19:00`, `${D}T21:00`, { summary: '夜' }))
+    expect(left(b, `${D}T09:00`)).toEqual(['朝', '昼', '夜'])
+    expect(left(b, `${D}T14:00`)).toEqual(['昼', '夜'])
+    expect(left(b, `${D}T14:59`)).toEqual(['昼', '夜'])
+    expect(left(b, `${D}T15:00`)).toEqual(['夜'])
+    expect(left(b, `${D}T21:00`)).toEqual([])
+  })
+  it('終わりの無い予定・始まりと同じ予定は、始まりを過ぎたら外す', () => {
+    for (const b of [one(`${D}T13:00`, `${D}T13:00`), book(timed(`${D}T13:00`, '', { summary: 'a', end: undefined }))]) {
+      expect(left(b, `${D}T12:59`)).toEqual(['a'])
+      expect(left(b, `${D}T13:01`)).toEqual([])
+    }
+  })
+  it('日をまたぐ予定(23:00–1:00)は、0:30 にはまだ残り、1:00 で外れる', () => {
+    const b = one(`${D}T23:00`, '2026-12-26T01:00')
+    expect(left(b, '2026-12-26T00:30')).toEqual(['a'])
+    expect(left(b, '2026-12-26T01:00')).toEqual([])
+  })
+  it('朝4時まで前の日を今日とする。4時を過ぎると前の日は今日ではないので、終わった予定も出る', () => {
+    const b = one('2026-12-26T01:00', '2026-12-26T03:59')
+    expect(left(b, '2026-12-26T03:58')).toEqual(['a'])
+    expect(left(b, '2026-12-26T03:59')).toEqual([])
+    expect(left(b, '2026-12-26T04:00', '2026-12-26')).toEqual(['a'])
+  })
+  it('続く予定と終日は夜でも残る。24時間以上の予定も、終わりの時刻では外さない', () => {
+    const b = book(allday('2026-12-24', '2026-12-28', { summary: '合宿' }), allday(D, '2026-12-26', { summary: '大掃除' }), timed('2026-12-24T09:00', `${D}T12:00`, { summary: '長い' }))
+    expect(left(b, '2026-12-26T03:00')).toEqual(['合宿', '長い', '大掃除'])
+  })
+  it('今日以外の日は何も外さない', () => {
+    const b = one(`${D}T10:00`, `${D}T11:00`)
+    expect(left(b, '2026-12-27T12:00', '2026-12-27')).toEqual(['a'])
+    expect(left(b, '2026-12-24T12:00', '2026-12-24')).toEqual(['a'])
+  })
+
+  // ---- 日付の右の形 ----
+  const T = (n: number) => Array.from({ length: n }, (_, i) => timed(`${D}T${13 + i}:00`, `${D}T${14 + i}:00`, { summary: `t${i + 1}` }))
+  const long = () => allday('2026-12-24', '2027-01-04', { summary: '冬休み' })
+  const day = (summary: string) => allday(D, '2026-12-26', { summary })
+  const events = (...raw: RawEvent[]) => book(...raw).todayEvents(D, D, now(`${D}T09:00`))
+  const lines = (...raw: RawEvent[]) => headLines(events(...raw)).map((l) => [l.parts.map((p) => [p.title, p.time].filter(Boolean).join(' ')).join('・'), l.rest])
+
+  it('時刻は、終わりまでの字と始まりだけの字', () => {
+    expect(events(long(), day('大掃除'), ...T(1)).map((e) => [e.time, e.short])).toEqual([['–1/3', '–1/3'], ['all day', 'all day'], ['13:00–14:00', '13:00']])
+  })
+  it('時刻のある予定だけ: 名前と時刻の2段。+N は出していない数', () => {
+    expect(lines(...T(1))).toEqual([['t1', 0], ['13:00–14:00', 0]])
+    expect(lines(...T(3))).toEqual([['t1', 0], ['13:00–14:00', 2]])
+  })
+  it('続く予定・終日もある: 上につなぎ、下は始まりだけ。+N は時刻のある予定だけを数える', () => {
+    expect(lines(long(), day('大掃除'), ...T(1))).toEqual([['冬休み –1/3・大掃除', 0], ['t1 13:00', 0]])
+    expect(lines(long(), day('大掃除'), ...T(3))).toEqual([['冬休み –1/3・大掃除', 0], ['t1 13:00', 2]])
+  })
+  it('続く予定・終日だけ: 1件1段で、3件目からは2段目の +N', () => {
+    expect(lines(long())).toEqual([['冬休み –1/3', 0]])
+    expect(lines(long(), day('a'))).toEqual([['冬休み –1/3', 0], ['a', 0]])
+    expect(lines(long(), day('a'), day('b'), day('c'))).toEqual([['冬休み –1/3', 0], ['a', 2]])
+  })
+  it('列の形は4件まで。5件目から +N', () => {
+    expect([0, 4, 5, 6].map((n) => columnRest(events(...T(n))))).toEqual([0, 0, 1, 2])
+  })
+  it('次の1件は、時刻のある予定の先頭。無ければ無し', () => {
+    expect(nextTimed(events(long(), ...T(2)))).toMatchObject({ title: 't1', short: '13:00' })
+    expect(nextTimed(events(long()))).toBeUndefined()
   })
 })

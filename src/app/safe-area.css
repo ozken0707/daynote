@@ -60,5 +60,7 @@ html .band {
   }
   html .mini div {
     padding-left: 40px;
+    /* 右端の予定を、中身の右端にそろえる */
+    padding-right: calc(40px + var(--safe-r));
   }
 }
