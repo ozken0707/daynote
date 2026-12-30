@@ -757,4 +757,108 @@ describe('つなぎ直し・送信の途中で戻ってきて、それが電波�
       expect(sync.readStatus().loading).toBe(true)
     })
   })
+
+  describe('開いている途中で最初の同期が失敗したとき、次のつなぎ直しがもうあれば、その結果で読み込み中の画面をやめる', () => {
+    type How = '60秒以上あと' | '電波が戻った' | 'トークンを確かめている途中'
+    const ways: How[] = ['60秒以上あと', '電波が戻った', 'トークンを確かめている途中']
+
+    /** 開いた直後の同期が止まっている間に裏へ行って戻り、次のつなぎ直しが始まる(first を開けるか落とすまで、最初の同期は止まったまま) */
+    async function nextWaiting(how: How, { edit = false, copy = true } = {}) {
+      const first = hold()
+      const token = hold()
+      if (copy) await reopened(edit, first.wait)
+      else {
+        h.gate = first.wait
+        sync.start()
+      }
+      await tick(2000)
+      // 最初の同期には一度返事が来ている(続きが止まっている)
+      h.answered()
+      const w = watch()
+      goAway()
+      await tick(how === '電波が戻った' ? 1000 : 61_000)
+      if (how === 'トークンを確かめている途中') h.fresh = () => token.wait
+      if (how === '電波が戻った') setRadio(true)
+      comeFront()
+      await tick(100)
+      const next = hold()
+      /** 最初の失敗が届く。次の同期は next まで止まる */
+      const failFirst = async () => {
+        h.gate = next.wait
+        first.fail(lost())
+        await tick(1000)
+        token.open()
+        await tick(1000)
+      }
+      return { w, next, failFirst }
+    }
+
+    it.each(ways.flatMap((how) => [[how, false], [how, true]] as const))('%s: 次の同期が終わるまで読み込み中の画面のまま。帯も前の分も出さない(送っていない変更: %s)', async (how, edit) => {
+      const { w, next, failFirst } = await nextWaiting(how, { edit })
+      await failFirst()
+      expect(w.seen).toEqual(['読み込み/帯なし'])
+      next.open()
+      await tick(10)
+      expect(w.seen).toEqual(['読み込み/帯なし', '一覧/帯なし'])
+      expect(sync.engine.pendingCount()).toBe(0)
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+    })
+
+    it.each(ways)('%s: 次の同期も失敗したら、前の分と電波なしの帯を出す', async (how) => {
+      const { next, failFirst } = await nextWaiting(how)
+      await failFirst()
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: true })
+      next.fail(lost())
+      await tick(10)
+      expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false, busy: false })
+    })
+
+    it.each(ways)('%s: 写しが無く、次の同期も失敗したら、読み込み中の画面のまま', async (how) => {
+      const { next, failFirst } = await nextWaiting(how, { copy: false })
+      await failFirst()
+      next.fail(lost())
+      await tick(10)
+      expect(sync.readStatus().loading).toBe(true)
+    })
+
+    it.each(ways)('%s: 最初の同期で返事が来ていても、次の同期が10秒返事をしなければ、前の分と帯を同時に出す', async (how) => {
+      const { w, next, failFirst } = await nextWaiting(how)
+      await failFirst()
+      expect(w.seen).toEqual(['読み込み/帯なし'])
+      await tick(8100)
+      expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline'])
+      next.open()
+      await tick(10)
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+    })
+
+    it.each(ways)('%s: 次のつなぎ直しが始まってから最初の同期に返事が来て、そのあと失敗したときも、10秒で前の分と帯を同時に出す', async (how) => {
+      const { w, next, failFirst } = await nextWaiting(how)
+      h.answered()
+      await failFirst()
+      await tick(7900)
+      expect(w.seen).toEqual(['読み込み/帯なし'])
+      await tick(200)
+      expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline'])
+      next.open()
+      await tick(10)
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+    })
+
+    it('次のつなぎ直しでログインが要ると分かったら、最初の同期を待たずにすぐやめる', async () => {
+      await nextWaiting('トークンを確かめている途中')
+      h.fresh = async () => {
+        throw new Error('interaction_required: ')
+      }
+      await sync.connectAndSync('つながった')
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: false, needLogin: true })
+    })
+
+    it('次のつなぎ直しを待っている間に端末の電波が切れたら、すぐ前の分と帯を出す', async () => {
+      const { w, failFirst } = await nextWaiting('60秒以上あと')
+      await failFirst()
+      setRadio(false)
+      expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline'])
+    })
+  })
 })

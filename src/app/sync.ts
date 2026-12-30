@@ -98,19 +98,18 @@ onDriveAnswered(() => {
 /** 返事を待つのをやめる(返事が来た・つなぎ終えた)。出していた帯も消す */
 function stopWaiting() {
   clearTimeout(answerTimer)
+  answerTimer = undefined
   if (!noAnswer) return
   noAnswer = false
   notify()
 }
 
-/** つなぎ直す。終わるまで(失敗して抜けたときも)を「つなぎ直している最中」にする */
-async function connecting(run: () => Promise<void>) {
-  connects++
-  // 新しくつなぎに行くなら、前の失敗のやり直しは要らない
-  backMidway = false
-  // 重なったら、あとから始めたほうから数え直す(裏にいた間に過ぎた時間で帯を出さない)
-  stopWaiting()
+/** 返事を待ち始める。来ないまま10秒たったら電波なしの帯を出し、開いたときなら同時に前の分も出す */
+function startWaiting() {
+  // 開いたときは、ここから返事が来たかを見る(前の同期に来た返事は数えない)
+  if (!loadingDone) connected = false
   answerTimer = setTimeout(() => {
+    answerTimer = undefined
     log(`${ANSWER_WAIT_MS / 1000}秒待っても、ドライブから返事がありません`)
     noAnswer = true
     // 開いたときなら、読み込み中の画面もここでやめて前の分を出す(帯と同時。帯の無い前の分を挟まないよう、noAnswer のあとに呼ぶ)
@@ -121,6 +120,16 @@ async function connecting(run: () => Promise<void>) {
     }
     notify()
   }, ANSWER_WAIT_MS)
+}
+
+/** つなぎ直す。終わるまで(失敗して抜けたときも)を「つなぎ直している最中」にする */
+async function connecting(run: () => Promise<void>) {
+  connects++
+  // 新しくつなぎに行くなら、前の失敗のやり直しは要らない
+  backMidway = false
+  // 重なったら、あとから始めたほうから数え直す(裏にいた間に過ぎた時間で帯を出さない)
+  stopWaiting()
+  startWaiting()
   notify()
   try {
     await run()
@@ -136,11 +145,15 @@ let deferredConnect = false
 let online = typeof navigator === 'undefined' ? true : navigator.onLine
 /** 電波が戻ったあと、送り終えるまで電波なしの帯を残す(送っていない変更があるときだけ) */
 let reconnecting = false
+/** 電波が戻った。開いている途中(読み込み中の画面)なら、まだ残す帯が無いので印を付けない */
+function markReconnecting() {
+  if (loadingDone) reconnecting = true
+}
 /** 端末に電波があるかを取り直す(裏にいた間の online・offline は届かないことがある) */
 function readOnline() {
   if (online === navigator.onLine) return
   online = navigator.onLine
-  if (online) reconnecting = true
+  if (online) markReconnecting()
   notify()
 }
 /** 待てば直りそうなドライブの失敗が続いた回数 */
@@ -190,6 +203,20 @@ function endOfWork(): boolean {
   return true
 }
 
+/**
+ * 開いている途中(読み込み中の画面)で電波の理由で失敗したとき、次のつなぎ直しがもう始まっている・待っているか。
+ * true なら読み込み中の画面をやめず、帯も出さず、最後のつなぎ直しの結果で決める(backMidway は connecting() が消すので見ない)
+ */
+function leaveToNext(): boolean {
+  if (loadingDone || !navigator.onLine) return false
+  // トークンを確かめている途中のものは、このあと同期が続く
+  if (!checkingToken && !engine.syncWaiting()) return false
+  unreachable = false
+  // 失敗した同期に返事が来て、待つのをやめていたら、次の返事を待ち直す(数えている途中なら、そのまま続ける)
+  if (connects && !answerTimer && !noAnswer) startWaiting()
+  return true
+}
+
 /** 同期を1回終えたあとに、帯のための覚え書きを進める。待てば直りそうな失敗は、少し待って黙ってやり直す */
 function afterSync() {
   const f = engine.getState().failure
@@ -203,8 +230,8 @@ function afterSync() {
     log(`ドライブが受け付けないので、${next.delay / 1000}秒後にやり直します`)
     retryTimer = setTimeout(() => engine.sync(), next.delay)
   }
-  const retrying = endOfWork()
-  if (!retrying && getLoginHint() && !needLogin) markFirstSync()
+  const goesOn = endOfWork() || (f?.kind === 'network' && leaveToNext())
+  if (!goesOn && getLoginHint() && !needLogin) markFirstSync()
   notify()
 }
 
@@ -275,8 +302,6 @@ export async function connectAndSync(reason: string) {
 }
 
 async function refreshAndSync() {
-  // 開いたとき: ここから返事が来たかを見る(来ないまま10秒たったら connecting のタイマーで前の分を出す)
-  if (!loadingDone) connected = false
   checkingToken++
   try {
     await ensureFresh(REFRESH_IF_LESS_THAN_MS)
@@ -288,10 +313,10 @@ async function refreshAndSync() {
     events.missed()
     const cut = looksOffline(e)
     unreachable = cut
-    const retrying = endOfWork()
+    const goesOn = endOfWork() || (cut && leaveToNext())
     if (cut) {
       deferredConnect = true
-      if (!retrying && hasCopy()) finishLoading()
+      if (!goesOn && hasCopy()) finishLoading()
       notify()
       return
     }
@@ -379,7 +404,7 @@ export function start() {
   window.addEventListener('online', () => {
     log('つながりました')
     online = true
-    reconnecting = true
+    markReconnecting()
     notify()
     // 起動したときに取りに行けなかったトークンは、ここで取りに行く。取り直しの最中なら、それを待ってから同期する(止まっていれば取り直す)。あとは送れていない変更を送り、新しいものを読む
     if (deferredConnect || gettingToken()) connectAndSync('つながった')
