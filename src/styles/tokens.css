@@ -68,6 +68,12 @@
   box-sizing: border-box;
   /* スマホで押した所が水色に光るのを消す(代わりに下の「押している間」を使う) */
   -webkit-tap-highlight-color: transparent;
+  /* スクロールのバーは、どの画面・シート・入力欄でも見せない(スクロールの動きはそのまま) */
+  scrollbar-width: none;
+}
+/* scrollbar-width が効かない古い Safari のため */
+::-webkit-scrollbar {
+  display: none;
 }
 
 html,

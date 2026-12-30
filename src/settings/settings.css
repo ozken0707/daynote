@@ -326,7 +326,7 @@
 }
 .bk-body {
   flex: 0 1 auto;
-  /* スクロールの棒を字に重ねず、シートの端に出す */
+  /* スクロールする所をシートの端まで広げる(バーは tokens.css で見せない) */
   margin: 0 -20px;
   padding: 0 20px;
   min-height: 0;
