@@ -1,6 +1,7 @@
 // week の時間割(見た目は Figma「week の時間割・カレンダーの帯 実装前」)。7日の予定を縦の時間で見せる。時刻を読むのは一覧で、ここは名前だけ。
-// 何をどこに出すかは timetable.ts、上の端を方眼に合わせるのは app/useGridLine.ts。動きは付けない。
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+// 何をどこに出すかは timetable.ts、上の端を方眼に合わせるのは app/useGridLine.ts。
+// 動くのは、押す・カーソルを置く・キーボードで移ると出る札だけ。どの札を残すかは cards.ts。
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { useGridLine } from '../app/useGridLine'
 import { useSpace } from '../app/useSpace'
 import { layoutOf } from '../calendar/build'
@@ -9,7 +10,11 @@ import { pageTop } from '../list/useColumns'
 import type { DateStr, Task } from '../model/types'
 import { weekdayWord } from '../today/sections'
 import { toneClass } from '../today/tone'
+import { MOVE_EASE } from '../today/motion'
+import { CARD_CLOSE_MS, CARD_OPEN_MS, CARD_RISE_PX, SHEET_CLOSE_EASE } from '../ui/durations'
 import { MOUSE, useMatches } from '../ui/media'
+import { motionOK, takeLook } from '../ui/motion'
+import { closeCard, dropCard, keepCards, openCard, showCard, type Card, type Shown } from './cards'
 import { columnLayout, dayGap, isWideDay, linesOf, timetable } from './timetable'
 import './timetable.css'
 
@@ -41,9 +46,6 @@ const beforeStuck = (el: HTMLElement) => {
 const spoken = (d: DateStr) => `${Number(d.slice(5, 7))}月${Number(d.slice(8))}日`
 const px = (vars: Record<string, number>) => Object.fromEntries(Object.entries(vars).map(([k, v]) => [k, `${v}px`])) as CSSProperties
 
-/** 札を出している予定。focus はキーボードで移ったとき(移った先を見せるスクロールでは消さない) */
-type Shown = { id: string; by: 'press' | 'hover' | 'focus' }
-
 export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props) {
   const ref = useRef<HTMLElement>(null)
   const tableRef = useRef<HTMLDivElement>(null)
@@ -52,15 +54,20 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
   const { left, day } = column ? columnLayout(space.from, space.to) : layoutOf({ ...space, weeks: 1 })
   const mouse = useMatches(MOUSE)
   const t = timetable({ days, plansOn: book.plansOn, tasks, now })
-  const [shown, setShown] = useState<Shown | null>(null)
+  const [cards, setCards] = useState<readonly Card[]>([])
   const timer = useRef(0)
+  const show = (next: Shown) => setCards((c) => showCard(c, next, motionOK()))
   const hide = () => {
     clearTimeout(timer.current)
-    setShown(null)
+    setCards((c) => closeCard(c, motionOK()))
   }
+  // まとめて選び始めたとき・予定が消えたときは、動かさずに消す
+  const events = new Map([...t.bands, ...t.blocks].map((b) => [b.event.id, b.event]))
+  const kept = keepCards(cards, (id) => !off && events.has(id))
+  if (kept !== cards) setCards(kept)
 
   // ほかの所を押す・スクロールする・Esc で消える(別の面を押したら、その面の札に替わる)
-  const by = shown?.by
+  const by = openCard(kept)?.by
   useEffect(() => {
     if (!by) return
     const onDown = (e: PointerEvent) => {
@@ -86,10 +93,10 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
       ? {
           onMouseEnter: () => {
             clearTimeout(timer.current)
-            timer.current = window.setTimeout(() => setShown({ id: e.id, by: 'hover' }), HOVER_MS)
+            timer.current = window.setTimeout(() => show({ id: e.id, by: 'hover' }), HOVER_MS)
           },
           onMouseLeave: hide,
-          onFocus: (ev: React.FocusEvent<HTMLElement>) => ev.currentTarget.matches(':focus-visible') && setShown({ id: e.id, by: 'focus' }),
+          onFocus: (ev: React.FocusEvent<HTMLElement>) => ev.currentTarget.matches(':focus-visible') && show({ id: e.id, by: 'focus' }),
           onBlur: hide,
         }
       : {}),
@@ -101,12 +108,11 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
         {inside}
       </a>
     ) : (
-      <button key={e.id} className={`wt-event ${className}`} style={style} {...eventProps(e)} onClick={() => setShown({ id: e.id, by: 'press' })}>
+      <button key={e.id} className={`wt-event ${className}`} style={style} {...eventProps(e)} onClick={() => show({ id: e.id, by: 'press' })}>
         {inside}
       </button>
     )
 
-  const card = shown && !off ? [...t.bands, ...t.blocks].find((b) => b.event.id === shown.id)?.event : undefined
   return (
     <section
       ref={ref}
@@ -160,15 +166,21 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
           ))}
           {t.now && <span className="wt-now" style={{ '--col': t.now.col, top: t.now.top } as CSSProperties} aria-hidden />}
         </div>
-        {card && <Card key={card.id} event={card} table={tableRef} link={!mouse} />}
+        {kept.map((c) => (
+          <TimeCard key={c.id} event={events.get(c.id)!} closing={c.closing} onClosed={() => setCards((now) => dropCard(now, c.id))} table={tableRef} link={!mouse} />
+        ))}
       </div>
     </section>
   )
 }
 
-/** 名前と時刻の札。面の上に左をそろえ、時間割の幅からはみ出さない。押せるのは指のときだけ */
-function Card({ event, table, link }: { event: PlanEvent; table: React.RefObject<HTMLDivElement | null>; link: boolean }) {
+type TimeCardProps = { event: PlanEvent; closing: boolean; onClosed: () => void; table: React.RefObject<HTMLDivElement | null>; link: boolean }
+
+/** 名前と時刻の札。面の上に左をそろえ、時間割の幅からはみ出さない。押せるのは指のときだけ。closing の間は押せず、読み上げもしない */
+function TimeCard({ event, closing, onClosed, table, link }: TimeCardProps) {
   const ref = useRef<HTMLElement | null>(null)
+  /** 面の側へずれた位置(上に出た札は下、下に出た札は上) */
+  const nearFace = useRef('')
   useLayoutEffect(() => {
     const el = ref.current
     const box = table.current
@@ -179,7 +191,25 @@ function Card({ event, table, link }: { event: PlanEvent; table: React.RefObject
     const above = f.top - b.top - CARD_GAP - c.height
     el.style.left = `${Math.max(0, Math.min(f.left - b.left, b.width - c.width))}px`
     el.style.top = `${above < HEAD_PX ? f.bottom - b.top + CARD_GAP : above}px`
+    nearFace.current = `translateY(${above < HEAD_PX ? -CARD_RISE_PX : CARD_RISE_PX}px)`
   })
+  const closed = useEffectEvent(onClosed)
+  const opened = useRef(false)
+  // 上で位置を決めたあと、描く前に始める。途中で替わったら、いま見えている位置と濃さから
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el || !motionOK()) return
+    const away = { transform: nearFace.current, opacity: 0 }
+    const from = opened.current ? takeLook(el) : away
+    opened.current = true
+    if (!closing) {
+      el.animate([from, { transform: 'none', opacity: 1 }], { duration: CARD_OPEN_MS, easing: MOVE_EASE })
+      return
+    }
+    const a = el.animate([from, away], { duration: CARD_CLOSE_MS, easing: SHEET_CLOSE_EASE, fill: 'forwards' })
+    a.onfinish = () => closed()
+    return () => void (a.onfinish = null)
+  }, [closing])
   const row = rowOf(event)
   const inside = (
     <>
@@ -188,12 +218,13 @@ function Card({ event, table, link }: { event: PlanEvent; table: React.RefObject
     </>
   )
   const setRef = (el: HTMLElement | null) => void (ref.current = el)
+  const still = { inert: closing, 'aria-hidden': closing || undefined }
   return link && row.link ? (
-    <a ref={setRef} className="wt-card" href={row.link} target="_blank" rel="noopener noreferrer">
+    <a ref={setRef} className="wt-card" {...still} href={row.link} target="_blank" rel="noopener noreferrer">
       {inside}
     </a>
   ) : (
-    <div ref={setRef} className={`wt-card${link ? '' : ' hint'}`} role="status">
+    <div ref={setRef} className={`wt-card${link ? '' : ' hint'}`} {...still} role="status">
       {inside}
     </div>
   )

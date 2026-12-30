@@ -8,6 +8,12 @@ export function motionOK() {
   return !reduceQuery?.matches
 }
 
+/** いま見えている位置と濃さを返し、前の動きをやめる。途中で押し替えたとき、そこから次の動きを続ける */
+export function takeLook(el: HTMLElement): Keyframe {
+  const { transform, opacity } = getComputedStyle(el)
+  for (const a of el.getAnimations()) a.cancel()
+  return { transform, opacity }
+}
 
 // 追加したものが「少し上から落ちてきて行の位置で止まる」ための目印。
 // 追加した側が行の key を置き、一覧がその行を初めて描いたときに受け取って落とす。

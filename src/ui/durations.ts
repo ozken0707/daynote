@@ -12,6 +12,11 @@ export const SHEET_CLOSE_EASE = 'cubic-bezier(.4,0,1,1)'
 /** たたむ・開く(約0.24秒)。カレンダーもこれ */
 export const FOLD_MS = 240
 
+/** week の時間割の札: 面の側へずれた所から浮き上がり、閉じるときは逆 */
+export const CARD_OPEN_MS = 160
+export const CARD_CLOSE_MS = 120
+export const CARD_RISE_PX = 6
+
 /** 追加したものが少し上から落ちてきて止まる */
 export const DROP_MS = 440
 export const DROP_PX = 16

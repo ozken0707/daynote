@@ -29,6 +29,8 @@ function ghostOf(el: HTMLElement, outerClass: string, clipTop: number): { wrap: 
   const outer = document.createElement('div')
   outer.className = outerClass
   const copy = el.cloneNode(true) as HTMLElement
+  // 閉じる動きの途中で残しているものと、時間割の札は写さない(写しには動きが付かず、元の濃さで見えてしまう)
+  copy.querySelectorAll('[data-leaving], .wt-card').forEach((x) => x.remove())
   copy.style.position = 'absolute'
   copy.style.top = `${el.getBoundingClientRect().top - clipTop}px`
   outer.append(copy)
