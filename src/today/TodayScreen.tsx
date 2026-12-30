@@ -368,7 +368,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
     </>
   )
 
-  // ---- スクロール: 上の日付と帯が縮み、下まで行くと細い帯に日付が残る(方眼のずれは外枠の App) ----
+  // ---- スクロール: 上の日付と帯が縮み、下まで行くと細い帯に日付が残る ----
   const dateRef = useRef<HTMLDivElement>(null)
   const weekRef = useRef<HTMLDivElement>(null)
   const miniRef = useRef<HTMLDivElement>(null)

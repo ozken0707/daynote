@@ -1,5 +1,6 @@
 // カレンダー画面の計算(仕様書「カレンダー画面」)。どの月にどの日を並べるか、マスに何を出すか、選ぶ日、印の幅、大きさは、このファイルだけで決める。
 // 1日の中身(どの見出しに入るか・並び・時刻・色)は week と同じ dayMaker に聞く。表示はしない。
+import { GRID, nextLine } from '../app/gridLine'
 import { EMPTY_BOOK, type EventBook } from '../events/build'
 import { placeKey } from '../list/rowKey'
 import { addDays, dayTone, dueColor, monthOf, weekDates, type DayTone, type DueColor } from '../model/dates'
@@ -168,7 +169,6 @@ export function barsOf(n: number) {
 
 // ---- 大きさ ----
 
-const GRID = 24
 const snap = (px: number) => Math.floor(px / GRID) * GRID
 /** これより狭いマスには名前を入れず、スマホと同じ印にする */
 const NAMED_DAY = 72
@@ -189,7 +189,7 @@ export type Layout = { left: number; day: number; row: number; compact: boolean;
 /** 表の左の端・1日の幅・行の高さ(仕様書「大きさ」の表) */
 export function layoutOf({ from, to, height, weeks, side, aside }: Space): Layout {
   // 表の左は方眼の線の上(スマホ24px、左の列があるときは120px)
-  const left = Math.ceil((from + (side ? 48 : GRID)) / GRID) * GRID
+  const left = nextLine(from + (side ? 48 : GRID))
   const room = to - left
   if (!side) return { left, day: Math.min(48, room / 7), row: 72, compact: true, aside: false }
   // 右に残すのは、余白40px。右の列があるときは間48px+一覧300px+余白40px

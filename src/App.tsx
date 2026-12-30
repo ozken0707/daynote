@@ -26,7 +26,6 @@ import { setFoldOpen } from './list/useFold'
 import { TABS, type Tab } from './list/tabOrder'
 import './list/list.css'
 import { attachFxCanvas, motionOK } from './today/motion'
-import { attachGrid, keepGrid, settleGrid } from './app/grid'
 import { captureGhost, finishSlide, slideTabs, type Ghost } from './app/tabSlide'
 import { freshPlace, placeAfterTab, type WeekPlace } from './calendar/build'
 import { finishCalendarMotion } from './calendar/motion'
@@ -120,11 +119,10 @@ function Shell() {
     if (from === tab) return
     const ghost = ghostRef.current
     ghostRef.current = null
-    // 新しい画面は一番上から。方眼は見えていた位置のまま動かさない
+    // 新しい画面は一番上から
     scrollTo({ top: 0 })
     if (toRepeats.current) scrollTo({ top: repeatsTop() })
     toRepeats.current = false
-    settleGrid()
     const page = pageRef.current
     if (!page || !motionOK()) return
     const dir = Math.sign(TABS.indexOf(tab) - TABS.indexOf(from))
@@ -144,7 +142,6 @@ function Shell() {
       finishSlide()
       finishCalendarMotion()
       ghostRef.current = motionOK() ? captureGhost(pageRef.current) : null
-      keepGrid()
       setTab(t)
     }
   }
@@ -186,7 +183,7 @@ function Shell() {
   if (opening.plain || (loading && !opening.cover)) {
     return (
       <div className="screen">
-        <div className="grid-layer grid-bg" ref={attachGrid} aria-hidden />
+        <div className="grid-layer grid-bg" aria-hidden />
         <StatusBand band={band} fixing={fixing} />
         <Loading landing={opening.landing} onLanded={opening.onLanded} />
       </div>
@@ -195,7 +192,7 @@ function Shell() {
 
   return (
     <div className="screen">
-      <div className="grid-layer grid-bg" ref={attachGrid} aria-hidden />
+      <div className="grid-layer grid-bg" aria-hidden />
       <StatusBand band={frontBand(band, backupState)} fixing={band ? fixing : backupState.saving} onFixBackup={fixBackup} />
       <BusySpinner busy={busy} />
       <canvas className="fx" ref={attachFxCanvas} aria-hidden />

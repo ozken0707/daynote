@@ -5,18 +5,14 @@
   /* 状態表示の帯で押し下げたぶん短くする(帯が出ただけでスクロールできるようにしない) */
   min-height: calc(100dvh - var(--band-h, 0px));
 }
-/* 方眼はずっと敷いておき、スクロールで少し遅れてずらす */
+/* 方眼は画面に止めて動かさない(線は画面の左と上の端から24pxごと)。下は、スマホで端を越えて引いたときに切れ目が出ないよう余らせる */
 .grid-layer {
   position: fixed;
-  inset: -48px 0;
+  inset: 0 0 -48px;
   z-index: 0;
   pointer-events: none;
+  /* 別の層にして、スクロールのたびに描き直さない */
   will-change: transform;
-}
-/* カレンダーの間だけ、帯が表を押し下げる分いっしょに下げる(動き方は status.css の body と同じ)。位置は app/grid.ts */
-.grid-layer.anchored {
-  top: calc(-48px + var(--band-h, 0px));
-  transition: top 0.2s ease;
 }
 /* 方眼が光るのを描く所(動いている間だけ描く) */
 .fx {

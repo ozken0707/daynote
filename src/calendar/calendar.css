@@ -2,9 +2,10 @@
    日を選ぶシートの表が .cal を使っているので、ここでは mc-(month calendar)を頭に付ける */
 .mc {
   position: relative;
-  /* 見出しの下から、表の上の線まで */
-  padding-top: var(--mc-head);
+  /* 見出しの下から、表の上の線まで。--line-shift は、方眼の線に合わせるためにずらす量(app/useGridLine.ts) */
   --mc-head: 66px;
+  --mc-top: calc(var(--mc-head) + var(--line-shift));
+  padding-top: var(--mc-top);
   /* 線の右の端をあける幅 */
   --mc-gap: 12px;
 }
@@ -17,7 +18,7 @@
   position: absolute;
   left: var(--mc-left);
   /* 数字の真ん中を ‹ › の真ん中とそろえる(名前は数字と下の線をそろえる) */
-  top: calc(var(--mc-head) - 63.3px);
+  top: calc(var(--mc-top) - 63.3px);
   display: flex;
   align-items: baseline;
   gap: 10px;
@@ -31,7 +32,7 @@
   z-index: 2;
   /* 右の印の端を、表の右の端にそろえる(押せる範囲は14px外へ出る)。画面からははみ出さない */
   right: max(0px, calc(100% - var(--mc-left) - var(--mc-table) - 14px));
-  top: calc(var(--mc-head) - 64px);
+  top: calc(var(--mc-top) - 64px);
   display: flex;
   align-items: center;
   /* 受けるのはボタンだけ(外枠が、すぐ上の切り替えの印の下の端をふさがない) */
@@ -58,7 +59,7 @@
 .mc-names {
   position: absolute;
   left: var(--mc-left);
-  top: calc(var(--mc-head) - 24px);
+  top: calc(var(--mc-top) - 24px);
   display: grid;
   grid-template-columns: repeat(7, var(--mc-day));
 }
@@ -341,8 +342,9 @@
 
 /* ---- 選んだ日の一覧(行と見出しは week と同じ) ---- */
 .mc-list {
-  /* 下のタブ(48px+下の余白)、+(下から16px、高さ56px)と、最後の行との間16px */
-  padding: 18px 20px calc(48px + var(--tabs-bottom) + 16px + 56px + 16px) var(--mc-left);
+  /* 上は、表をずらしても一覧の位置が変わらないよう、ずらした分だけ減らす。
+     下は、下のタブ(48px+下の余白)、+(下から16px、高さ56px)と、最後の行との間16px */
+  padding: calc(18px - var(--line-shift)) 20px calc(48px + var(--tabs-bottom) + 16px + 56px + 16px) var(--mc-left);
 }
 .mc-empty {
   font: 400 11px/15px var(--font-ja);
@@ -355,16 +357,16 @@
     --mc-head: 64px;
   }
   .mc-title {
-    top: calc(var(--mc-head) - 69.3px);
+    top: calc(var(--mc-top) - 69.3px);
   }
   .mc-nav {
-    top: calc(var(--mc-head) - 70px);
+    top: calc(var(--mc-top) - 70px);
   }
   .mc-step {
     clip-path: inset(7px 0 0);
   }
   .mc-list {
-    padding: 20px 40px calc(40px + 56px + 16px) var(--mc-left);
+    padding: calc(20px - var(--line-shift)) 40px calc(40px + 56px + 16px) var(--mc-left);
   }
 }
 
@@ -377,7 +379,7 @@
     align-items: start;
     padding-bottom: 40px;
   }
-  /* 一覧の日付は、月の数字と同じ高さから。下は最後の行が右下の + に隠れないだけあける */
+  /* 一覧の日付は、月の数字と同じ高さから(線に合わせてずらした分もいっしょに下がる)。下は最後の行が右下の + に隠れないだけあける */
   .mc-list {
     margin-top: calc(-1 * var(--mc-head));
     padding: 0 40px 64px 0;

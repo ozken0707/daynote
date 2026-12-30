@@ -4,7 +4,6 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { AddSheet } from '../add/AddSheet'
 import { defaultDo } from '../add/form'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
-import { keepGrid, settleGrid } from '../app/grid'
 import { events, useEvents } from '../app/events'
 import { useEngine } from '../app/sync'
 import { captureBody, finishSlide, slideBody, type Ghost } from '../app/tabSlide'
@@ -147,7 +146,6 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
     finishSlide()
     finishCalendarMotion()
     ghostRef.current = motionOK() && boxRef.current && bodyRef.current ? captureBody(boxRef.current, bodyRef.current, 'week') : null
-    keepGrid()
     onPlace(switchView(place, to, today))
   }
   useLayoutEffect(() => {
@@ -156,7 +154,6 @@ export default function WeekScreen({ addSeq = 0, place, onPlace }: Props) {
     const ghost = ghostRef.current
     ghostRef.current = null
     scrollTo({ top: 0 })
-    settleGrid()
     if (motionOK() && boxRef.current && bodyRef.current) slideBody(boxRef.current, bodyRef.current, ghost, view === 'calendar' ? 1 : -1, matches(SIDE))
   }, [view])
 

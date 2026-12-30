@@ -126,6 +126,13 @@ button {
   transition: none;
 }
 
+/* 方眼の線に合わせて表をずらす量(app/useGridLine.ts が入れる)。帯が出る・消えるときに動かせるよう、長さとして登録する */
+@property --line-shift {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+
 /* 方眼(24px)。どの画面にも敷く */
 .grid-bg {
   background-color: var(--bg);

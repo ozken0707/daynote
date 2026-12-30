@@ -1,8 +1,9 @@
 // カレンダー(仕様書「カレンダー画面」、見た目は Figma「カレンダー画面 決定版」)。月の表と、選んだ日の一覧。
-// どの日に何を出すか・大きさは build.ts、動きを1つずつにするのは motion.ts、方眼を表に合わせるのは app/grid.ts。
+// どの日に何を出すか・大きさは build.ts、動きを1つずつにするのは motion.ts、表を方眼の線に合わせるのは app/useGridLine.ts。
 // 表の重なりは下から、線と数字 → 予定の帯 → 黒い四角(上に乗る数字の写しを中に持つ)→ 日を選ぶボタン → 名前と印。
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
-import { anchorGrid, placeGrid } from '../app/grid'
+import { useGridLine } from '../app/useGridLine'
+import { useSpace } from '../app/useSpace'
 import type { EventBook } from '../events/build'
 import { DayName, EventRows } from '../events/EventRows'
 import { clearOfEdge } from '../list/gesture'
@@ -16,7 +17,6 @@ import { weekdayWord, type TaskRow } from '../today/sections'
 import { toneClass } from '../today/tone'
 import { FOLD_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
-import { ASIDE, matches, SIDE } from '../ui/media'
 import { dropIn, motionOK, takeDrop } from '../ui/motion'
 import type { WeekDay } from '../week/build'
 import { DayGroups } from '../week/WeekList'
@@ -42,39 +42,10 @@ type Props = {
 const tx = (px: number) => ({ transform: `translateX(${px}px)` })
 const MOVE: KeyframeAnimationOptions = { duration: DAY_SWITCH_MS, easing: MOVE_EASE }
 
-/** 中身を置ける幅と窓の高さ。タブを切り替えてすべっている途中でも、動きの分を含まない */
-const measure = (el: HTMLElement | null) => {
-  const side = matches(SIDE)
-  const from = el ? pageLeft(el) : side ? 72 : 0
-  return { from, to: el ? from + el.clientWidth : innerWidth, height: innerHeight, side, aside: matches(ASIDE) }
-}
-
-function useSpace(ref: React.RefObject<HTMLDivElement | null>) {
-  const [space, setSpace] = useState(() => measure(null))
-  useLayoutEffect(() => {
-    const update = () =>
-      setSpace((s) => {
-        const next = measure(ref.current)
-        return JSON.stringify(s) === JSON.stringify(next) ? s : next
-      })
-    update()
-    const ro = new ResizeObserver(update)
-    if (ref.current) ro.observe(ref.current)
-    addEventListener('resize', update)
-    return () => {
-      ro.disconnect()
-      removeEventListener('resize', update)
-    }
-  }, [ref])
-  return space
-}
-
-/** ページの左の端から見た本来の位置(動きの分を含まない) */
-function pageLeft(el: HTMLElement) {
-  let left = 0
-  for (let e: HTMLElement | null = el; e; e = e.offsetParent as HTMLElement | null) left += e.offsetLeft
-  return left
-}
+/** 表を線に合わせるとき、上へ戻してよいのは5pxまで(下へは18pxまで) */
+const LINE_MIN = -5
+/** 見出しの下から、表の上の線まで(calendar.css) */
+const headOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).getPropertyValue('--mc-head'))
 
 export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, rowOf, onOpen }: Props) {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -90,9 +61,8 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, r
   const distance = space.side ? tableWidth : space.to - space.from
   const table = () => trackRef.current!.querySelector<HTMLElement>('.mc-table.current')!
 
-  // 一番上にいるときの方眼の横線を、表の上の線に合わせる
-  useLayoutEffect(() => anchorGrid(() => clipRef.current), [])
-  useLayoutEffect(() => placeGrid(), [layout])
+  // 一番上にいるとき、表の上の線が方眼の横線に重なるように、月の見出しから下をまとめてずらす
+  useGridLine(rootRef, LINE_MIN, headOf)
   useEffect(() => finishCalendarMotion, [])
 
   // ---- 月を移る: 古い表の写しと新しい表が、同時に横へすべる ----
