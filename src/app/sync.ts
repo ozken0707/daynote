@@ -172,18 +172,22 @@ function looksOffline(e: unknown) {
 
 /**
  * つなぎ直し・送信を1つ終えた。途中で戻ってきていて、それが電波の理由で失敗し、端末に電波があれば、1回だけすぐやり直す
- * (裏にいた間に止められた通信の失敗は、戻った直後に届く)。帯を挟まないよう、描き直しを知らせる前に呼ぶ
+ * (裏にいた間に止められた通信の失敗は、戻った直後に届く)。帯を挟まないよう、描き直しを知らせる前に呼ぶ。
+ * やり直しを始めたら true(読み込み中の画面をやめるかは、呼んだ側で決めずに、やり直しの結果に任せる)
  */
-function endOfWork() {
+function endOfWork(): boolean {
   // 戻ってきたときにトークンを確かめていたつなぎ直しが残っていれば、それが終わるまで決めない
-  if (!backMidway || checkingToken) return
+  if (!backMidway || checkingToken) return false
   backMidway = false
   // 次の同期がもう待っていれば、それがやり直しになる
-  if (!unreachable || !navigator.onLine || engine.syncWaiting()) return
+  if (!unreachable || !navigator.onLine || engine.syncWaiting()) return false
+  // 読み込み中の画面のままやり直すので、送っていない変更があっても、最初の失敗で帯を出さない
+  if (!loadingDone) unreachable = false
   retryingBack = true
   void connectAndSync('途中で戻ってきたので、やり直し').finally(() => {
     retryingBack = false
   })
+  return true
 }
 
 /** 同期を1回終えたあとに、帯のための覚え書きを進める。待てば直りそうな失敗は、少し待って黙ってやり直す */
@@ -199,8 +203,8 @@ function afterSync() {
     log(`ドライブが受け付けないので、${next.delay / 1000}秒後にやり直します`)
     retryTimer = setTimeout(() => engine.sync(), next.delay)
   }
-  endOfWork()
-  if (getLoginHint() && !needLogin) markFirstSync()
+  const retrying = endOfWork()
+  if (!retrying && getLoginHint() && !needLogin) markFirstSync()
   notify()
 }
 
@@ -282,11 +286,12 @@ async function refreshAndSync() {
     checkingToken--
     log(`取り直せませんでした: ${(e as Error).message}`)
     events.missed()
-    unreachable = looksOffline(e)
-    endOfWork()
-    if (unreachable) {
+    const cut = looksOffline(e)
+    unreachable = cut
+    const retrying = endOfWork()
+    if (cut) {
       deferredConnect = true
-      if (hasCopy()) finishLoading()
+      if (!retrying && hasCopy()) finishLoading()
       notify()
       return
     }
@@ -296,8 +301,8 @@ async function refreshAndSync() {
   deferredConnect = false
   // 予定はタスクの同期を待たせない
   void events.read()
+  // 読み込み中の画面をやめるかは afterSync で決める
   await engine.sync()
-  markFirstSync()
 }
 
 export async function loginAndSync() {

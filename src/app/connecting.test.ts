@@ -101,6 +101,20 @@ async function reopened(edit = false, gate: Promise<void> | null = h.gate) {
   sync.start()
 }
 
+/** 途切れなく見た、読み込み中の画面と帯の組(描き直しのたび) */
+function watch() {
+  const seen: string[] = []
+  const look = () => {
+    const s = sync.readStatus()
+    const now = `${s.loading ? '読み込み' : '一覧'}/${s.band?.kind ?? '帯なし'}`
+    if (seen.at(-1) !== now) seen.push(now)
+  }
+  // 画面と同じ知らせを受けて見る(finishLoading・notify のどちらからも来る)
+  const off = sync.onStatus(look)
+  look()
+  return { seen, off }
+}
+
 describe('端末に電波があり、送っていない変更が無ければ、つなぎ直している間は帯を出さない', () => {
   it('1. 起動してつながるのを待っている間(10秒まで)は、読み込み中の画面のままで、出さない', async () => {
     const g = hold()
@@ -252,20 +266,6 @@ describe('つなぎ直している間でも、帯を出すとき', () => {
 })
 
 describe('開いたとき、読み込み中の画面をやめるとき', () => {
-  /** 途切れなく見た、読み込み中の画面と帯の組(描き直しのたび) */
-  function watch() {
-    const seen: string[] = []
-    const look = () => {
-      const s = sync.readStatus()
-      const now = `${s.loading ? '読み込み' : '一覧'}/${s.band?.kind ?? '帯なし'}`
-      if (seen.at(-1) !== now) seen.push(now)
-    }
-    // 画面と同じ知らせを受けて見る(finishLoading・notify のどちらからも来る)
-    const off = sync.onStatus(look)
-    look()
-    return { seen, off }
-  }
-
   it('4秒で返事が来て同期が終わるなら、終わるまで読み込み中の画面のまま。帯も前の分も出さない', async () => {
     const g = hold()
     await reopened(false, g.wait)
@@ -681,5 +681,80 @@ describe('つなぎ直し・送信の途中で戻ってきて、それが電波�
     await tick(10)
     expect(spy).not.toHaveBeenCalled()
     expect(sync.readStatus().band).toEqual({ kind: 'offline', pending: 1 })
+  })
+
+  describe('開いて読み込み中の画面が出ている間なら、やり直しの結果で読み込み中の画面をやめる', () => {
+    /** 開いた直後の同期(token なら取り直し)が止まっている間に裏へ行って戻り、電波の理由の失敗が届く。やり直しは again まで止まる */
+    async function backWhileOpening(at: 'sync' | 'token', edit = false) {
+      const g = hold()
+      if (at === 'token') h.fresh = () => g.wait
+      await reopened(edit, at === 'sync' ? g.wait : null)
+      await tick(2000)
+      const w = watch()
+      goAway()
+      await tick(1000)
+      comeFront()
+      await tick(100)
+      const again = hold()
+      if (at === 'token') h.fresh = () => again.wait
+      else h.gate = again.wait
+      const spy = vi.spyOn(sync.engine, 'sync')
+      g.fail(lost())
+      await tick(5000)
+      return { w, again, spy }
+    }
+
+    it.each([['同期', 'sync', false], ['トークンの取り直し', 'token', false], ['送っていない変更があるときの同期', 'sync', true], ['送っていない変更があるときの取り直し', 'token', true]] as const)(
+      '%sの失敗が届いても、やり直しが終わるまで読み込み中の画面のまま。帯も前の分も出さない',
+      async (_, at, edit) => {
+        const { w, again, spy } = await backWhileOpening(at, edit)
+        expect(w.seen).toEqual(['読み込み/帯なし'])
+        again.open()
+        await tick(10)
+        expect(spy).toHaveBeenCalledTimes(1)
+        expect(w.seen).toEqual(['読み込み/帯なし', '一覧/帯なし'])
+        expect(sync.engine.pendingCount()).toBe(0)
+        expect(sync.readStatus()).toMatchObject({ band: null, loading: false, busy: false })
+      },
+    )
+
+    it.each(['sync', 'token'] as const)('やり直しも失敗したら、前の分と電波なしの帯を出す(%s)', async (at) => {
+      const { again } = await backWhileOpening(at)
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: true })
+      again.fail(lost())
+      await tick(10)
+      expect(sync.readStatus()).toMatchObject({ band: { kind: 'offline', pending: 0 }, loading: false, busy: false })
+    })
+
+    it.each([false, true])('やり直しから10秒返事が無ければ、前の分と帯を同時に出す(送っていない変更: %s)', async (edit) => {
+      const { w, again } = await backWhileOpening('sync', edit)
+      await tick(4900)
+      expect(w.seen).toEqual(['読み込み/帯なし'])
+      await tick(200)
+      expect(w.seen).toEqual(['読み込み/帯なし', '一覧/offline'])
+      again.open()
+      await tick(10)
+      expect(sync.readStatus()).toMatchObject({ band: null, loading: false })
+    })
+
+    it('写しが無く、やり直しも失敗したら、読み込み中の画面のまま', async () => {
+      const g = hold()
+      h.gate = g.wait
+      sync.start()
+      await tick(2000)
+      goAway()
+      await tick(1000)
+      comeFront()
+      const again = hold()
+      h.gate = again.wait
+      const spy = vi.spyOn(sync.engine, 'sync')
+      g.fail(lost())
+      await tick(100)
+      expect(spy).toHaveBeenCalledTimes(1)
+      again.fail(lost())
+      await tick(30_000)
+      expect(spy).toHaveBeenCalledTimes(1)
+      expect(sync.readStatus().loading).toBe(true)
+    })
   })
 })
