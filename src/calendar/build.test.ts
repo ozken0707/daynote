@@ -1,5 +1,6 @@
 // カレンダー画面の計算: 月の表、マスの中身、印の幅、選ぶ日、覚え方、朝4時、大きさ、払い
 import { describe, expect, it } from 'vitest'
+import { gridOf } from '../app/gridLine'
 import { makeBook, type PlanEvent } from '../events/build'
 import { logicalDate } from '../model/dates'
 import type { DateStr, Task } from '../model/types'
@@ -22,6 +23,7 @@ import {
   rollOver,
   shiftMonth,
   smallSquares,
+  smallTops,
   switchView,
   type Cell,
 } from './build'
@@ -159,6 +161,20 @@ describe('スマホの締切の横線', () => {
   })
 })
 
+describe('スマホのマスの中の場所', () => {
+  it('24px なら 帯37px・締切29px。ほかの1マスは式のとおり', () => {
+    expect([20, 21, 24, 25, 26, 28].map((c) => [c, smallTops(c).band, smallTops(c).due])).toEqual([[20, 28, 23], [21, 31, 26], [24, 37, 29], [25, 39, 29], [26, 40, 29], [28, 43, 31]])
+  })
+  it('どの1マスでも、2本目の帯は次の行に入らず、締切の横線(3px)は数字の箱とも帯とも重ならない', () => {
+    for (let cell = 20; cell <= 28; cell++) {
+      const { band, due } = smallTops(cell)
+      expect(band + 16 + 14, `${cell}px`).toBeLessThanOrEqual(3 * cell)
+      expect(due, `${cell}px`).toBeGreaterThanOrEqual(cell + 1)
+      expect(due + 3, `${cell}px`).toBeLessThanOrEqual(band)
+    }
+  })
+})
+
 describe('選ぶ日と覚え方', () => {
   const first = (month: string, tasks: Task[] = []) => firstDay(month, TODAY, dayMaker({ now: NOW, tasks }))
   it('今月は今日。ほかの月は最初に締切のある日、無ければ1日(前後の月の締切は見ない)', () => {
@@ -199,11 +215,18 @@ describe('朝4時', () => {
 describe('大きさ', () => {
   const at = (width: number, height = 900, weeks = 5) => {
     const side = width >= 600
-    const { left, day, row, compact, aside } = layoutOf({ from: side ? 72 : 0, to: width, height, weeks, side, aside: width >= 1120 })
+    const { left, day, row, compact, aside } = layoutOf({ from: side ? 72 : 0, to: width, height, weeks, side, aside: width >= 1120, grid: gridOf({ width, side, cols: width >= 900, aside: width >= 1120 }) })
     return [left, +day.toFixed(2), row, compact, aside]
   }
-  it('スマホは48pxと72px。360px 未満は幅に合わせる', () => {
-    expect([at(320), at(359), at(360), at(390)]).toEqual([[24, 42.29, 72, true, false], [24, 47.86, 72, true, false], [24, 48, 72, true, false], [24, 48, 72, true, false]])
+  it('スマホは1日2マス、行3マス', () => {
+    expect([320, 360, 384, 390, 412, 599].map((w) => at(w))).toEqual([
+      [20, 40, 60, true, false],
+      [26, 44, 66, true, false],
+      [24, 48, 72, true, false],
+      [20, 50, 75, true, false],
+      [24, 52, 78, true, false],
+      [103, 56, 84, true, false],
+    ])
   })
   it('600px 以上は24の倍数。72pxに満たない幅ではスマホと同じ印と行', () => {
     expect([at(600), at(663), at(664), at(735), at(1119)]).toEqual([[120, 48, 72, true, false], [120, 48, 72, true, false], [120, 72, 96, false, false], [120, 72, 96, false, false], [120, 120, 96, false, false]])
@@ -213,7 +236,7 @@ describe('大きさ', () => {
     expect([at(1180, 600)[2], at(1180, 900, 6)[2], at(1180, 1400)[2]]).toEqual([96, 96, 144])
   })
   it('左の切り欠きの分だけ右へ寄っても、表の左は方眼の線の上', () => {
-    expect(layoutOf({ from: 72 + 59, to: 785, height: 393, weeks: 5, side: true, aside: false }).left).toBe(192)
+    expect(layoutOf({ from: 72 + 59, to: 785, height: 393, weeks: 5, side: true, aside: false, grid: gridOf({ width: 785, side: true, cols: false, aside: false }) }).left).toBe(192)
   })
 })
 
@@ -234,7 +257,7 @@ describe('予定の帯', () => {
   const see = (events: PlanEvent[], tasks: Task[] = [], row = 96, month = '2026-12', day = 96) => {
     const book = makeBook(events)
     const weeks = monthMaker({ now: NOW, tasks }, TODAY, undefined, book)(month)
-    const { bands, left } = bandsOf(weeks, book, { day, row, compact: false })
+    const { bands, left } = bandsOf(weeks, book, { day, row, compact: false, cell: 24 })
     const list = bands.map((b) => ({ id: b.key.split(' ')[0], week: b.week, col: b.col, days: b.days, lane: (b.top - 29) / 23, start: b.start, end: b.end, title: b.title }))
     return { list, left: Object.fromEntries(left), lanes: (id: string) => list.filter((b) => b.id === id).map((b) => b.lane) }
   }
@@ -291,14 +314,14 @@ describe('予定の帯', () => {
   it('スマホは1日2本まで。続く予定が先で、名前があり、線は無い', () => {
     const book = makeBook([one('a', D), one('b', D), long('休み', '2026-12-15', '2026-12-17')])
     const weeks = monthMaker({ now: NOW, tasks: dues(5, D) }, TODAY, undefined, book)('2026-12')
-    const { bands, left } = bandsOf(weeks, book, { day: 48, row: 72, compact: true })
+    const { bands, left } = bandsOf(weeks, book, { day: 48, row: 72, compact: true, cell: 24 })
     expect(bands.map((b) => [b.key.split(' ')[0], b.top, b.days, b.title])).toEqual([['休み', 37, 3, '休み'], ['a', 53, 1, 'a']])
     expect(left.size).toBe(0)
   })
   it('スマホでも、週をまたぐ予定の名前は週ごとに最初の日に出る', () => {
     const book = makeBook([long('休み', '2026-12-10', '2026-12-22')])
     const weeks = monthMaker({ now: NOW, tasks: [] }, TODAY, undefined, book)('2026-12')
-    const { bands } = bandsOf(weeks, book, { day: 48, row: 72, compact: true })
+    const { bands } = bandsOf(weeks, book, { day: 48, row: 72, compact: true, cell: 24 })
     expect(bands.map((b) => [b.week, b.col, b.title])).toEqual([[1, 4, '休み'], [2, 0, '休み'], [3, 0, '休み']])
   })
   it('祝日と行事は帯にも件数にも入れず、祝日だけ赤い(土曜と重なっても)', () => {
@@ -306,6 +329,6 @@ describe('予定の帯', () => {
     const weeks = monthMaker({ now: NOW, tasks: [] }, TODAY, undefined, book)('2026-12')
     const of = (d: DateStr) => [cell(weeks.flat(), d).tone, cell(weeks.flat(), d).label]
     expect([of('2026-12-25'), of('2026-12-26')]).toEqual([[undefined, '12月25日 予定1件'], ['sunday', '12月26日']])
-    expect(bandsOf(weeks, book, { day: 96, row: 96, compact: false }).bands).toHaveLength(1)
+    expect(bandsOf(weeks, book, { day: 96, row: 96, compact: false, cell: 24 }).bands).toHaveLength(1)
   })
 })

@@ -1,6 +1,6 @@
 // カレンダー画面の計算(仕様書「カレンダー画面」)。どの月にどの日を並べるか、マスに何を出すか、選ぶ日、印の幅、大きさは、このファイルだけで決める。
 // 1日の中身(どの見出しに入るか・並び・時刻・色)は week と同じ dayMaker に聞く。表示はしない。
-import { GRID, nextLine } from '../app/gridLine'
+import { nextLine, type Grid } from '../app/gridLine'
 import { EMPTY_BOOK, type EventBook } from '../events/build'
 import { placeKey } from '../list/rowKey'
 import { addDays, dayTone, dueColor, monthOf, weekDates, type DayTone, type DueColor } from '../model/dates'
@@ -179,7 +179,11 @@ export function barsOf(n: number) {
 
 // ---- 大きさ ----
 
-const snap = (px: number) => Math.floor(px / GRID) * GRID
+/** 600px 以上の1マス */
+const SIDE_CELL = 24
+const snap = (px: number) => Math.floor(px / SIDE_CELL) * SIDE_CELL
+/** スマホと同じ印のときの行の高さ(マス) */
+const SMALL_ROW = 3
 /** これより狭いマスには名前を入れず、スマホと同じ印にする */
 const NAMED_DAY = 72
 
@@ -193,20 +197,22 @@ export type Space = {
   /** 600px 以上 / 1120px 以上(media.ts の SIDE・ASIDE) */
   side: boolean
   aside: boolean
+  grid: Grid
 }
-export type Layout = { left: number; day: number; row: number; compact: boolean; aside: boolean }
+export type Layout = { left: number; day: number; row: number; compact: boolean; aside: boolean; cell: number }
 
 /** 表の左の端・1日の幅・行の高さ(仕様書「大きさ」の表) */
-export function layoutOf({ from, to, height, weeks, side, aside }: Space): Layout {
-  // 表の左は方眼の線の上(スマホ24px、左の列があるときは120px)
-  const left = nextLine(from + (side ? 48 : GRID))
+export function layoutOf({ from, to, height, weeks, side, aside, grid }: Space): Layout {
+  const { cell } = grid
+  if (!side) return { left: from + grid.calendar.left, day: grid.calendar.day, row: SMALL_ROW * cell, compact: true, aside: false, cell }
+  // 表の左は方眼の線の上(120px)
+  const left = nextLine(from + 48, cell)
   const room = to - left
-  if (!side) return { left, day: Math.min(48, room / 7), row: 72, compact: true, aside: false }
   // 右に残すのは、余白40px。右の列があるときは間48px+一覧300px+余白40px
-  const day = Math.max(GRID, snap((room - (aside ? 388 : 40)) / 7))
+  const day = Math.max(cell, snap((room - (aside ? 388 : 40)) / 7))
   const compact = day < NAMED_DAY
-  const row = compact ? 72 : aside ? Math.min(144, Math.max(96, snap((height - 184) / weeks))) : 96
-  return { left, day, row, compact, aside }
+  const row = compact ? SMALL_ROW * cell : aside ? Math.min(144, Math.max(96, snap((height - 184) / weeks))) : 96
+  return { left, day, row, compact, aside, cell }
 }
 
 // ---- 予定の帯 ----
@@ -214,10 +220,14 @@ export function layoutOf({ from, to, height, weeks, side, aside }: Space): Layou
 /** パソコンのマスの段: 数字の下(26px)から23pxずつ。帯は段の上から3px(締切の左の色の線と同じ高さ) */
 const LANES_TOP = 26
 const LANE = 23
-/** スマホの帯は、1日に2本まで。1本目は行の上から37px、2本目はその16px下(帯14px+間2px) */
+/** スマホの帯は、1日に2本まで。2本目は1本目の16px下(帯14px+間2px) */
 const SMALL_LANES = 2
-const SMALL_TOP = 37
 const SMALL_LANE = 16
+/** スマホの、行の上から帯の1本目(band)と締切の横線(due)まで。2本目が次の行に入らず、横線が数字の箱(1マス+1px)とも帯とも重ならない所 */
+export function smallTops(cell: number) {
+  const band = Math.min(Math.round(1.5 * cell) + 1, SMALL_ROW * cell - 2 * SMALL_LANE)
+  return { band, due: Math.max(cell + 3, Math.min(29, band - 5)) }
+}
 /** 段に入らなかった予定の線の幅と間 */
 const MARK = 10 + 2
 
@@ -249,9 +259,9 @@ const lanesOfDues = (c: Cell) => c.named + Math.min(1, c.more)
  * 予定の帯の段を決める。締切が先で、予定は残りの段。続く予定は週の中で段を変えない
  * (締切が一番多い日のすぐ下。足りなければ、その上の段で締切のある日だけ切る)
  */
-export function bandsOf(weeks: Cell[][], book: EventBook, { day, row, compact }: Pick<Layout, 'day' | 'row' | 'compact'>): Bands {
+export function bandsOf(weeks: Cell[][], book: EventBook, { day, row, compact, cell }: Pick<Layout, 'day' | 'row' | 'compact' | 'cell'>): Bands {
   const lanes = compact ? SMALL_LANES : Math.floor((row - LANES_TOP) / LANE)
-  const topOf = (lane: number) => (compact ? SMALL_TOP + SMALL_LANE * lane : LANES_TOP + 3 + LANE * lane)
+  const topOf = (lane: number) => (compact ? smallTops(cell).band + SMALL_LANE * lane : LANES_TOP + 3 + LANE * lane)
   const bands: Band[] = []
   const left = new Map<DateStr, number>()
   weeks.forEach((cells, week) => {

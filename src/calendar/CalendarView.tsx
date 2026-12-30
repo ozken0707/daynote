@@ -20,7 +20,7 @@ import { Icon } from '../ui/Icon'
 import { dropIn, motionOK, takeDrop } from '../ui/motion'
 import type { WeekDay } from '../week/build'
 import { DayGroups } from '../week/WeekList'
-import { bandsOf, barsOf, CELL_SECTION, dragEnd, dragStart, firstDay, layoutOf, monthTitle, openAt, shiftMonth, smallSquares, type Bands, type CalendarAt, type Cell, type CellDue, type CellSquare, type Month } from './build'
+import { bandsOf, barsOf, CELL_SECTION, dragEnd, dragStart, firstDay, layoutOf, monthTitle, openAt, shiftMonth, smallSquares, smallTops, type Bands, type CalendarAt, type Cell, type CellDue, type CellSquare, type Month } from './build'
 import { finishCalendarMotion, runCalendarMotion } from './motion'
 import './calendar.css'
 
@@ -42,7 +42,7 @@ type Props = {
 const tx = (px: number) => ({ transform: `translateX(${px}px)` })
 const MOVE: KeyframeAnimationOptions = { duration: DAY_SWITCH_MS, easing: MOVE_EASE }
 
-/** 表を線に合わせるとき、上へ戻してよいのは5pxまで(下へは18pxまで) */
+/** 表を線に合わせるとき、上へ戻してよいのは5pxまで(下へは1マス−6pxまで) */
 const LINE_MIN = -5
 /** 見出しの下から、表の上の線まで(calendar.css) */
 const headOf = (el: HTMLElement) => parseFloat(getComputedStyle(el).getPropertyValue('--mc-head'))
@@ -55,7 +55,7 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, r
   const space = useSpace(rootRef)
   const weeks = weeksOf(at.month)
   const layout = useMemo(() => layoutOf({ ...space, weeks: weeks.length }), [space, weeks.length])
-  const { day, row, compact, aside } = layout
+  const { day, row, compact, aside, cell } = layout
   const tableWidth = day * 7
   /** 月を移るときにすべる幅。スマホは画面の幅、パソコンは表の幅 */
   const distance = space.side ? tableWidth : space.to - space.from
@@ -228,7 +228,7 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, r
     <div
       ref={rootRef}
       className={`mc${compact ? ' compact' : ''}${aside ? ' aside' : ''}`}
-      style={{ '--mc-left': `${layout.left - space.from}px`, '--mc-day': `${day}px`, '--mc-row': `${row}px`, '--mc-table': `${tableWidth}px` } as CSSProperties}
+      style={{ '--mc-left': `${layout.left - space.from}px`, '--mc-day': `${day}px`, '--mc-row': `${row}px`, '--mc-table': `${tableWidth}px`, '--mc-bars': `${smallTops(cell).due}px` } as CSSProperties}
     >
       {/* 朝4時に今日が変わったときは、字を入れ替える動きを出さない(key で作り直す) */}
       <div className="mc-title" key={`month ${today}`}>

@@ -8,9 +8,12 @@ import './ui/chip.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App.tsx'
+import { startGrid } from './app/placeGrid'
 import { startAppearance } from './settings/appearance'
 
 startAppearance()
+// 方眼と表の置き方は、描く前に決める(ほかの所が幅を測るより先に、幅が変わったことを受ける)
+startGrid()
 
 // iOS の Safari は、触れたときの処理がどこかに無いと :active(押している間)を出さない
 document.addEventListener('touchstart', () => {}, { passive: true })

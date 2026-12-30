@@ -31,7 +31,13 @@
 
   --font-mono: 'DM Mono', ui-monospace, monospace;
   --font-ja: 'Zen Kaku Gothic New', system-ui, sans-serif;
+  /* 方眼の1マスと、縦の線の始まり。week とカレンダーの中身の左右のあき。どれも app/placeGrid.ts が画面の幅から決めて入れる */
   --grid-size: 24px;
+  --grid-line: 0px;
+  --week-l: 20px;
+  --week-r: 20px;
+  --cal-l: 20px;
+  --cal-r: 20px;
   color-scheme: light;
 }
 
@@ -131,13 +137,14 @@ button {
   initial-value: 0px;
 }
 
-/* 方眼(24px)。どの画面にも敷く */
+/* 方眼。どの画面にも敷く。横の線は画面の上の端から */
 .grid-bg {
   background-color: var(--bg);
   background-image:
     linear-gradient(to right, var(--grid) 1px, transparent 1px),
     linear-gradient(to bottom, var(--grid) 1px, transparent 1px);
   background-size: var(--grid-size) var(--grid-size);
+  background-position: var(--grid-line) 0;
 }
 
 /* 左のタブの列の形では上の余白を足さない。値は src/ui/media.ts の SIDE と同じ */

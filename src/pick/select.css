@@ -188,7 +188,7 @@
 
 /* ---- 右へ引いている間の行: 左は四角の無い week の丸(28px 左)まで見せ、右は左スライドと同じ所で切る ---- */
 .row[data-pull] {
-  clip-path: inset(0 -20px 0 -30px);
+  clip-path: inset(0 calc(-1 * var(--edge, 20px)) 0 -30px);
 }
 /* 値は src/ui/media.ts の SIDE と同じ */
 @media (min-width: 600px) {

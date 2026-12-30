@@ -4,9 +4,10 @@ import { ASIDE, COLS, matches, SIDE } from '../ui/media'
 import { gridOf, type Grid } from './gridLine'
 
 export type Placed = Grid & {
-  /** 左右の切り欠きを引いた幅と、左の切り欠き(画面の左の端から数えるときに足す) */
+  /** 左右の切り欠きを引いた幅 */
   width: number
-  safeLeft: number
+  /** 画面の左の端から数えた、最初の縦の線 */
+  first: number
 }
 
 function measure(): Placed {
@@ -15,11 +16,13 @@ function measure(): Placed {
   const safe = (name: string) => parseFloat(style.getPropertyValue(name)) || 0
   const safeLeft = safe('--safe-l')
   const width = Math.floor(root.clientWidth - safeLeft - safe('--safe-r'))
-  return { ...gridOf({ width, side: matches(SIDE), cols: matches(COLS), aside: matches(ASIDE) }), width, safeLeft }
+  const side = matches(SIDE)
+  const grid = gridOf({ width, side, cols: matches(COLS), aside: matches(ASIDE) })
+  // 600px 以上はまだ前の置き方(線は画面の左の端から)
+  return { ...grid, width, first: side ? 0 : firstLine(safeLeft, grid) }
 }
 
-/** 画面の左の端から数えた、最初の縦の線 */
-export const firstLine = ({ safeLeft, line, cell }: Pick<Placed, 'safeLeft' | 'line' | 'cell'>) => (safeLeft + line) % cell
+export const firstLine = (safeLeft: number, { line, cell }: Pick<Grid, 'line' | 'cell'>) => (safeLeft + line) % cell
 
 let now: Placed | null = null
 
@@ -34,7 +37,11 @@ function place() {
     if (style.getPropertyValue(name) !== `${value}px`) style.setProperty(name, `${value}px`)
   }
   set('--grid-size', next.cell)
-  set('--grid-line', firstLine(next))
+  set('--grid-line', next.first)
+  set('--week-l', next.week.left - next.tab)
+  set('--week-r', next.week.right)
+  set('--cal-l', next.calendar.left - next.tab)
+  set('--cal-r', next.calendar.right)
 }
 
 /** 描く前に呼ぶ。タブの幅や位置を測るほかの所より先に、幅が変わったことを受ける */

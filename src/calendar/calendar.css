@@ -1,4 +1,4 @@
-/* カレンダーの画面。値は Figma「カレンダー画面 決定版」と仕様書「カレンダー画面」から。表の左・1日の幅・行の高さは build.ts の layoutOf が決めて変数で渡す。
+/* カレンダーの画面。値は Figma「カレンダー画面 決定版」と仕様書「カレンダー画面」から。表の左・1日の幅・行の高さは build.ts の layoutOf が決めて変数で渡す。1マスは --grid-size(600px 以上は24px)。
    日を選ぶシートの表が .cal を使っているので、ここでは mc-(month calendar)を頭に付ける */
 .mc {
   position: relative;
@@ -59,12 +59,12 @@
 .mc-names {
   position: absolute;
   left: var(--mc-left);
-  top: calc(var(--mc-top) - 24px);
+  top: calc(var(--mc-top) - var(--grid-size));
   display: grid;
   grid-template-columns: repeat(7, var(--mc-day));
 }
 .mc-names span {
-  width: 24px;
+  width: var(--grid-size);
   padding-top: 5px;
   display: flex;
   justify-content: center;
@@ -118,13 +118,13 @@
 }
 /* 選んだ日は、四角の右だけに出す(四角の左の丸みから出さない) */
 .mc-table:not([data-moving]) .mc-cell.selected .mc-line {
-  left: 22px;
+  left: calc(var(--grid-size) - 2px);
 }
 .mc-num {
   position: relative;
   display: block;
-  width: 24px;
-  height: 25px;
+  width: var(--grid-size);
+  height: calc(var(--grid-size) + 1px);
   padding-top: 3px;
   text-align: center;
   font: 400 13px/16px var(--font-mono);
@@ -156,7 +156,7 @@
 }
 .mc-dot {
   position: absolute;
-  left: 10px;
+  left: calc((var(--grid-size) - 4px) / 2);
   top: 18px;
   width: 4px;
   height: 4px;
@@ -207,8 +207,8 @@
   z-index: 1;
   left: 0;
   top: 0;
-  width: 24px;
-  height: 25px;
+  width: var(--grid-size);
+  height: calc(var(--grid-size) + 1px);
   overflow: hidden;
   border-radius: 2px;
   background: var(--ink);
@@ -326,7 +326,7 @@
   position: absolute;
   z-index: 3;
   left: 5px;
-  top: 29px;
+  top: var(--mc-bars);
   display: flex;
   pointer-events: none;
 }
@@ -338,7 +338,7 @@
   background: var(--warn);
 }
 .mc.compact .mc-squares {
-  left: 26px;
+  left: calc(var(--grid-size) + 2px);
   right: auto;
   top: 7px;
   display: grid;
@@ -347,9 +347,9 @@
 
 /* ---- 選んだ日の一覧(行と見出しは week と同じ) ---- */
 .mc-list {
-  /* 上は、表をずらしても一覧の位置が変わらないよう、ずらした分だけ減らす。
+  /* 上は、表の下の端からいつも18px(線に合わせてずらした分もいっしょに動く)。
      下は、下のタブ(48px+下の余白)、+(下から16px、高さ56px)と、最後の行との間16px */
-  padding: calc(18px - var(--line-shift)) 20px calc(48px + var(--tabs-bottom) + 16px + 56px + 16px) var(--mc-left);
+  padding: 18px var(--cal-r) calc(48px + var(--tabs-bottom) + 16px + 56px + 16px) var(--mc-left);
 }
 .mc-empty {
   font: 400 11px/15px var(--font-ja);
@@ -370,6 +370,7 @@
   .mc-step {
     clip-path: inset(7px 0 0);
   }
+  /* 上は、表をずらしても一覧の位置が変わらないよう、ずらした分だけ減らす */
   .mc-list {
     padding: calc(20px - var(--line-shift)) 40px calc(40px + 56px + 16px) var(--mc-left);
   }

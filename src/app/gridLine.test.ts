@@ -4,30 +4,36 @@ import { gridOf, lineShift } from './gridLine'
 import { firstLine } from './placeGrid'
 
 describe('線に合わせる計算', () => {
-  /** カレンダーの表は -5〜18px、時間割は小さい見出しの下から8〜31px、右の列は0〜23px */
+  /** カレンダーの表は -5 から1マス分、時間割は小さい見出しの下から8px から1マス分、右の列は0から1マス分 */
   const CALENDAR = -5
   it('元の位置がもう線の上なら動かさない。1px 上・下なら1pxだけ', () => {
-    expect([lineShift(144, CALENDAR), lineShift(143, CALENDAR), lineShift(145, CALENDAR)]).toEqual([0, 1, -1])
+    expect([144, 143, 145].map((at) => lineShift(at, CALENDAR, 24))).toEqual([0, 1, -1])
+    expect([150, 149, 151].map((at) => lineShift(at, CALENDAR, 25))).toEqual([0, 1, -1])
   })
   it('範囲の端: 5px までは戻し、それより多ければ次の線へ下げる', () => {
-    expect([lineShift(149, CALENDAR), lineShift(150, CALENDAR)]).toEqual([-5, 18])
+    expect([149, 150].map((at) => lineShift(at, CALENDAR, 24))).toEqual([-5, 18])
+    expect([155, 156].map((at) => lineShift(at, CALENDAR, 25))).toEqual([-5, 19])
   })
-  it('どの位置からでも、線に乗り、範囲の中に収まる', () => {
-    for (const min of [CALENDAR, 8, 0])
-      for (let at = 0; at < 72; at++) {
-        const by = lineShift(at, min)
-        expect((at + by) % 24).toBe(0)
-        expect(by).toBeGreaterThanOrEqual(min)
-        expect(by).toBeLessThan(min + 24)
-      }
+  it('どの1マスでも、どの位置からでも、線に乗り、範囲の中に収まる', () => {
+    for (let cell = 20; cell <= 28; cell++)
+      for (const min of [CALENDAR, 8, 0])
+        for (let at = 0; at < 3 * cell; at++) {
+          const by = lineShift(at, min, cell)
+          expect((at + by) % cell).toBe(0)
+          expect(by).toBeGreaterThanOrEqual(min)
+          expect(by).toBeLessThan(min + cell)
+        }
   })
-  it('時間割: スマホは画面の上から72px、600px 以上と右の列は96px', () => {
-    expect([46 + lineShift(46, 8), 80 + lineShift(80, 8), 84 + lineShift(84, 0)]).toEqual([72, 96, 96])
+  it('時間割: 切り欠きの無いスマホは画面の上から3マス(27・28px では8px あけた最初の線が2マス目)、600px 以上と右の列は96px', () => {
+    expect([20, 22, 23, 24, 25, 26, 27, 28].map((cell) => (46 + lineShift(46, 8, cell)) / cell)).toEqual([3, 3, 3, 3, 3, 3, 2, 2])
+    expect([80 + lineShift(80, 8, 24), 84 + lineShift(84, 0, 24)]).toEqual([96, 96])
+    // Figma(上の切り欠き44px): 390px は100px
+    expect(90 + lineShift(90, 8, 25)).toBe(100)
   })
   it('帯(34px)が出ても線に乗る', () => {
-    expect([46, 80].map((top) => top + 34 + lineShift(top + 34, 8))).toEqual([96, 144])
-    expect(84 + 34 + lineShift(84 + 34, 0)).toBe(120)
-    expect([112, 144].map((top) => top + 34 + lineShift(top + 34, CALENDAR))).toEqual([144, 192])
+    expect([46, 80].map((top) => top + 34 + lineShift(top + 34, 8, 24))).toEqual([96, 144])
+    expect(84 + 34 + lineShift(84 + 34, 0, 24)).toBe(120)
+    expect([112, 144].map((top) => top + 34 + lineShift(top + 34, CALENDAR, 24))).toEqual([144, 192])
   })
 })
 
@@ -113,7 +119,7 @@ describe('方眼と表の置き方', () => {
     const g = gridOf({ width: 844 - 94, side: true, cols: false, aside: false })
     expect([g.tab, g.calendar.left - g.tab, g.calendar.right]).toEqual([102, 72, 72])
     // 画面の左の端から数えても、タブの境(47+102)と表の左(47+174)が線の上
-    const first = firstLine({ ...g, safeLeft: 47 })
+    const first = firstLine(47, g)
     expect([first, (47 + 102 - first) % 24, (47 + 174 - first) % 24]).toEqual([5, 0, 0])
   })
 })

@@ -2,12 +2,12 @@
    左の端(--wt-left)・1日の幅(--wt-day)・右のあき(--wt-gap)・段と時間の面の高さは WeekTable.tsx が渡す */
 .wt {
   /* 上と下のあきを足した長さ。上は方眼の線に合わせた分(--line-shift、app/useGridLine.ts)で、下が残り。
-     下のあきは一覧の日付の列まで数えるので、.cols の上の余白4px を引く。一覧の位置はいつも同じになる */
-  --wt-air: calc(36px - 4px);
+     下のあきは一覧の日付の列まで数え、.cols の上の余白4px を足して1マス+12px。一覧の位置はいつも同じになる */
+  --wt-air: calc(var(--grid-size) + 8px);
   padding: var(--line-shift) 0 calc(var(--wt-air) - var(--line-shift)) var(--wt-left);
 }
 .wt.column {
-  --wt-air: 24px;
+  --wt-air: var(--grid-size);
 }
 .wt-table {
   position: relative;
@@ -21,7 +21,7 @@
 .wt-day {
   position: relative;
   flex: 0 0 var(--wt-day);
-  height: 48px;
+  height: calc(2 * var(--grid-size));
   text-align: left;
   color: var(--ink);
 }
@@ -37,7 +37,7 @@
   position: absolute;
   left: 0;
   right: var(--wt-gap);
-  top: 24px;
+  top: var(--grid-size);
   height: 1px;
   background: var(--faint);
 }
@@ -45,8 +45,8 @@
 .wt-num {
   display: flex;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: var(--grid-size);
+  height: var(--grid-size);
 }
 .wt-name {
   padding-top: 5px;
@@ -84,9 +84,9 @@
 }
 .wt-band {
   left: calc(var(--wt-day) * var(--col));
-  top: calc(24px * var(--lane) + 3px);
+  top: calc(var(--grid-size) * var(--lane) + 3px);
   width: calc(var(--wt-day) * var(--days) - var(--wt-gap));
-  height: 18px;
+  height: calc(var(--grid-size) - 6px);
 }
 .wt-band.start {
   border-top-left-radius: 2px;
@@ -101,11 +101,11 @@
   padding-left: 5px;
   overflow: hidden;
   white-space: nowrap;
-  font: 400 11px/18px var(--font-ja);
+  font: 400 11px / calc(var(--grid-size) - 6px) var(--font-ja);
 }
 .wt-hours {
   position: relative;
-  margin-top: 24px;
+  margin-top: var(--grid-size);
   height: var(--wt-height);
 }
 .wt-block {
@@ -144,12 +144,20 @@
   height: 1px;
   background: var(--line);
 }
+/* スマホは時間割の右の外(左だと画面の端に近い)。600px 以上は左の外 */
 .wt-hour-num {
   position: absolute;
-  right: calc(100% + 4px);
+  left: calc(100% + 4px);
   top: -6px;
   font: 400 10px/13px var(--font-mono);
   color: var(--sub);
+}
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
+  .wt-hour-num {
+    left: auto;
+    right: calc(100% + 4px);
+  }
 }
 .wt-due,
 .wt-now {

@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { pageTop } from '../list/useColumns'
 import { lineShift } from './gridLine'
+import { gridNow } from './placeGrid'
 
 const bandHeight = () => parseFloat(document.documentElement.style.getPropertyValue('--band-h')) || 0
 
@@ -19,7 +20,7 @@ export function useGridLine(ref: RefObject<HTMLElement | null>, min: number, off
     const place = (smooth: boolean) => {
       // 帯が出る・消えるときだけ、帯と同じ0.2秒で動かす(status.css の body と同じ動き方)
       el.style.transition = smooth ? '--line-shift 0.2s ease' : 'none'
-      el.style.setProperty('--line-shift', `${lineShift(settledTop(el) + offsetRef.current(el), min)}px`)
+      el.style.setProperty('--line-shift', `${lineShift(settledTop(el) + offsetRef.current(el), min, gridNow().cell)}px`)
     }
     const onResize = () => place(false)
     const onBand = () => {

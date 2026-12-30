@@ -1,5 +1,15 @@
 /* week のタブの画面。値は Figma「week 画面 決定版」と仕様書「week 画面」の「見た目」から。行・見出しの字は list.css・all.css、カレンダーは calendar.css */
 
+/* 小さい字・一覧・切り替えは、時間割と表の左右にそろえる(仕様書「方眼と表の置き方」) */
+.week {
+  --edge: var(--week-r);
+}
+.week .small-header,
+.week .cols {
+  padding-left: var(--week-l);
+  padding-right: var(--week-r);
+}
+
 /* ---- 右上の week・calendar の切り替え(アイコン20px、押せる範囲44px、印は4px) ---- */
 .week .small-header {
   position: relative;
@@ -9,9 +19,9 @@
   align-items: baseline;
   gap: 10px;
 }
-/* カレンダーの小さい字は表の左の端にそろえる(week より4px右、600px 以上は8px)。入れ替えで抜けていく字は、前の場所のまま */
+/* カレンダーの小さい字は表の左の端にそろえる。入れ替えで抜けていく字は、前の場所のまま */
 .week .small-title {
-  --shift: 4px;
+  --shift: calc(var(--cal-l) - var(--week-l));
   position: relative;
 }
 .week .small-title.calendar {
@@ -25,7 +35,8 @@
 }
 .view-switch {
   position: absolute;
-  right: 8px;
+  /* 右のアイコンの端を、week の右の端にそろえる(押せる範囲は12px外へ出る) */
+  right: calc(var(--week-r) - 12px);
   /* 真ん中を、左の小さい字の真ん中とそろえる */
   top: calc(5px + var(--top-extra) + env(safe-area-inset-top, 0px));
   display: flex;
@@ -113,11 +124,19 @@
 }
 /* スライドした名前を、左の見出しに重ねない */
 .week-group .row[data-slid] {
-  clip-path: inset(0 -20px 0 0);
+  clip-path: inset(0 calc(-1 * var(--edge)) 0 0);
 }
 
 /* ---- 600px 以上(ボタンは行の右端から出す)。値は src/ui/media.ts の SIDE と同じ ---- */
 @media (min-width: 600px) {
+  .week {
+    --edge: 20px;
+  }
+  .week .small-header,
+  .week .cols {
+    padding-left: 40px;
+    padding-right: 40px;
+  }
   .week .small-title {
     --shift: 8px;
   }

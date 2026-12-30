@@ -2,6 +2,7 @@
 // 何をどこに出すかは timetable.ts、上の端を方眼に合わせるのは app/useGridLine.ts。
 // 動くのは、押す・カーソルを置く・キーボードで移ると出る札だけ。どの札を残すかは cards.ts。
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { gridNow } from '../app/placeGrid'
 import { useGridLine } from '../app/useGridLine'
 import { useSpace } from '../app/useSpace'
 import { layoutOf } from '../calendar/build'
@@ -33,9 +34,9 @@ type Props = {
 /** 小さい見出しの下(右の列では、列の上の端)から、少なくともこれだけあける */
 const UNDER_HEAD = 8
 const HOVER_MS = 500
-/** 札と面の間。札が曜日と日付(48px)にかかるなら下に出す */
+/** 札と面の間。札が曜日と日付(方眼2マス)にかかるなら下に出す */
 const CARD_GAP = 4
-const HEAD_PX = 48
+const HEAD_CELLS = 2
 
 /** 右の列は途中で止まる(sticky)ので、止まる前の列の上の端から計る */
 const beforeStuck = (el: HTMLElement) => {
@@ -52,8 +53,9 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
   useGridLine(ref, column ? 0 : UNDER_HEAD, beforeStuck)
   const space = useSpace(ref)
   const { left, day } = column ? columnLayout(space.from, space.to) : layoutOf({ ...space, weeks: 1 })
+  const { cell } = space.grid
   const mouse = useMatches(MOUSE)
-  const t = timetable({ days, plansOn: book.plansOn, tasks, now })
+  const t = timetable({ days, plansOn: book.plansOn, tasks, now, cell })
   const [cards, setCards] = useState<readonly Card[]>([])
   const timer = useRef(0)
   const show = (next: Shown) => setCards((c) => showCard(c, next, motionOK()))
@@ -119,7 +121,7 @@ export function WeekTable({ days, now, tasks, book, column, off, onDay }: Props)
       className={`wt${column ? ' column' : ''}`}
       aria-label="時間割"
       inert={off}
-      style={px({ '--wt-left': left - space.from, '--wt-day': day, '--wt-gap': dayGap(day), '--wt-lanes': t.lanes * 24, '--wt-height': t.height })}
+      style={px({ '--wt-left': left - space.from, '--wt-day': day, '--wt-gap': dayGap(day), '--wt-lanes': t.lanes * cell, '--wt-height': t.height })}
     >
       <div className="wt-table" ref={tableRef}>
         <div className={`wt-days${isWideDay(day) ? ' wide' : ''}`}>
@@ -189,9 +191,10 @@ function TimeCard({ event, closing, onClosed, table, link }: TimeCardProps) {
     // 位置は表の左上から(表ごと動いていても変わらない)
     const [b, f, c] = [box, face, el].map((x) => x.getBoundingClientRect())
     const above = f.top - b.top - CARD_GAP - c.height
+    const under = above < HEAD_CELLS * gridNow().cell
     el.style.left = `${Math.max(0, Math.min(f.left - b.left, b.width - c.width))}px`
-    el.style.top = `${above < HEAD_PX ? f.bottom - b.top + CARD_GAP : above}px`
-    nearFace.current = `translateY(${above < HEAD_PX ? -CARD_RISE_PX : CARD_RISE_PX}px)`
+    el.style.top = `${under ? f.bottom - b.top + CARD_GAP : above}px`
+    nearFace.current = `translateY(${under ? -CARD_RISE_PX : CARD_RISE_PX}px)`
   })
   const closed = useEffectEvent(onClosed)
   const opened = useRef(false)

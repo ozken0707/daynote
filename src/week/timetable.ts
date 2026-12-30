@@ -1,12 +1,12 @@
 // week の時間割の計算(仕様書「week の時間割」)。出す時間・段・面・線の位置は、このファイルだけで決める。表示はしない。
 // 位置は時間の面(いちばん上の時の線から、いちばん下の時の線まで)の上の端から数えた px。
-import { GRID, nextLine } from '../app/gridLine'
+import { nextLine } from '../app/gridLine'
 import type { PlanEvent } from '../events/build'
 import { DAY_START_HOUR, dayStart, deadlineDate, dueColor, dueInstant, logicalDate, type DueColor } from '../model/dates'
 import type { DateStr, Task } from '../model/types'
 
-/** 縦は1時間12px(方眼1マスが2時間) */
-export const HOUR_PX = GRID / 2
+/** 縦は方眼の1マスが2時間 */
+const CELL_HOURS = 2
 /** ふつうに出す時間 */
 const OPEN = { from: 8, to: 24 }
 /** 広げられる端(その日の朝4時から次の朝4時まで)と、広げる刻み */
@@ -27,8 +27,8 @@ export const dayGap = (day: number) => (isWideDay(day) ? 12 : 6)
 
 /** 900px 以上: 右の列の中の、表の左の端と1日の幅。from・to は列の左右の端(画面の左から) */
 export function columnLayout(from: number, to: number) {
-  const left = nextLine(from + GRID)
-  return { left, day: Math.max(2 * GRID, Math.floor((to - left) / 7 / GRID) * GRID) }
+  const left = nextLine(from + 24, 24)
+  return { left, day: Math.max(48, Math.floor((to - left) / 7 / 24) * 24) }
 }
 
 /** 終日と続く予定の帯。start・end は、本当の始まり・終わりがこの7日の中にあるか(角を丸くする) */
@@ -55,6 +55,8 @@ type Input = {
   plansOn: (date: DateStr) => PlanEvent[]
   tasks: readonly Task[]
   now: Date
+  /** 方眼の1マス。奇数なら1時間が半端になるので、面と線の上下は四捨五入して整数に置く(時の線は4時間ごとなので、いつも方眼の線の上) */
+  cell: number
 }
 
 /** その日の何時か。夜中の0:00〜3:59 は24〜28時 */
@@ -103,7 +105,7 @@ function spread(list: Omit<Block, 'at' | 'of'>[]): Block[] {
   return out
 }
 
-export function timetable({ days, plansOn, tasks, now }: Input): Timetable {
+export function timetable({ days, plansOn, tasks, now, cell }: Input): Timetable {
   const plans = days.map(plansOn)
   const timed = plans.flatMap((list, col) =>
     list.filter((e) => e.kind === 'timed').map((event) => ({ event, col, start: hourOf(event.start!, days[col]), end: hourOf(event.end ?? event.start!, days[col]) })),
@@ -114,8 +116,8 @@ export function timetable({ days, plansOn, tasks, now }: Input): Timetable {
     return col < 0 ? [] : [{ col, hour: hourOf(dueInstant(t.due!, t.due_time!).getTime(), days[col]), color: dueColor(t, today) }]
   })
   const { from, to } = spanOf([...timed, ...dues.map((d) => ({ start: d.hour, end: d.hour }))])
-  const height = (to - from) * HOUR_PX
-  const y = (hour: number) => Math.round((hour - from) * HOUR_PX)
+  const y = (hour: number) => Math.round(((hour - from) * cell) / CELL_HOURS)
+  const height = y(to)
 
   const blocks = days.flatMap((_, col) =>
     spread(

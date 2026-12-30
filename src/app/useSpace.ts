@@ -1,6 +1,7 @@
 // 表(カレンダーと week の時間割)を置ける幅と窓の高さ。タブを切り替えてすべっている途中でも、動きの分を含まない。
 import { useLayoutEffect, useState, type RefObject } from 'react'
 import { ASIDE, matches, SIDE } from '../ui/media'
+import { gridNow } from './placeGrid'
 
 /** ページの左の端から見た本来の位置(動きの分を含まない) */
 function pageLeft(el: HTMLElement) {
@@ -12,7 +13,7 @@ function pageLeft(el: HTMLElement) {
 const measure = (el: HTMLElement | null) => {
   const side = matches(SIDE)
   const from = el ? pageLeft(el) : side ? 72 : 0
-  return { from, to: el ? from + el.clientWidth : innerWidth, height: innerHeight, side, aside: matches(ASIDE) }
+  return { from, to: el ? from + el.clientWidth : innerWidth, height: innerHeight, side, aside: matches(ASIDE), grid: gridNow() }
 }
 
 export function useSpace(ref: RefObject<HTMLElement | null>) {

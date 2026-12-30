@@ -16,9 +16,9 @@ const timed = (id: string, start: string, end: string): PlanEvent => {
 }
 const allday = (id: string, date: DateStr): PlanEvent => ({ id, title: id, kind: 'allday', first: date, last: date })
 const long = (id: string, first: DateStr, last: DateStr): PlanEvent => ({ id, title: id, kind: 'long', first, last })
-const see = (events: PlanEvent[] = [], tasks: Task[] = [], now = NOW) => {
+const see = (events: PlanEvent[] = [], tasks: Task[] = [], now = NOW, cell = 24) => {
   const today = logicalDate(now)
-  return timetable({ days: Array.from({ length: 7 }, (_, i) => addDays(today, i)), plansOn: makeBook(events).plansOn, tasks, now })
+  return timetable({ days: Array.from({ length: 7 }, (_, i) => addDays(today, i)), plansOn: makeBook(events).plansOn, tasks, now, cell })
 }
 const span = (events: PlanEvent[], tasks: Task[] = []) => {
   const t = see(events, tasks)
@@ -85,6 +85,30 @@ describe('面の位置', () => {
   })
   it('字は28px から折り返す', () => {
     expect([12, 27, 28, 41, 42, 48].map(linesOf)).toEqual([1, 1, 2, 2, 3, 3])
+  })
+})
+
+describe('1マスが24px でないとき(スマホ)', () => {
+  const EVENTS = [timed('a', `${TODAY}T17:00`, `${TODAY}T21:00`), timed('b', `${D}T15:30`, `${D}T18:00`), timed('c', `${N}T21:00`, `${N}T22:40`)]
+  it('25px: 時の線は全部25の倍数。面の上下は整数(Figma の幅390px と同じ)', () => {
+    const t = see(EVENTS, [], NOW, 25)
+    expect([t.height, t.hours.map((h) => h.top)]).toEqual([200, [0, 50, 100, 150, 200]])
+    expect(t.blocks.map((b) => [b.top, b.height])).toEqual([[113, 50], [94, 31], [163, 20]])
+  })
+  it('20〜28px のどれでも、広げた週も、線は1マスの倍数で、面・締切・今の線は整数で高さの中', () => {
+    const wide = [...EVENTS, timed('d', `${D}T05:10`, `${D}T06:20`), timed('e', `${N}T23:10`, '2026-12-27T01:50')]
+    const tasks = [task({ due: D, due_time: '11:15' }), task({ due: N, due_time: '23:59' })]
+    for (let cell = 20; cell <= 28; cell++)
+      for (const events of [EVENTS, wide]) {
+        const t = see(events, tasks, NOW, cell)
+        expect(t.height).toBe(((t.to - t.from) / 2) * cell)
+        expect(t.hours.filter((h) => h.top % cell !== 0)).toEqual([])
+        for (const b of t.blocks) {
+          expect(Number.isInteger(b.top) && Number.isInteger(b.height)).toBe(true)
+          expect(b.top >= 0 && b.height >= 12 && b.top + b.height <= t.height).toBe(true)
+        }
+        expect([...t.dues.map((d) => d.top), t.now!.top].every(Number.isInteger)).toBe(true)
+      }
   })
 })
 

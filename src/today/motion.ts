@@ -1,7 +1,8 @@
 // 今日画面の動き(仕様書「今日画面の動きと色」、試作「task-hub 今日画面の動き」の値)。
 // 操作したときだけ動く。端末の「視差効果を減らす」がオンなら何も動かさない。
 
-import { GRID } from '../app/gridLine'
+import { nextLine } from '../app/gridLine'
+import { gridNow } from '../app/placeGrid'
 import { motionOK } from '../ui/motion'
 
 export { motionOK }
@@ -52,7 +53,7 @@ export function attachFxCanvas(el: HTMLCanvasElement | null) {
   }
 }
 
-/** 箱の中の方眼の線(太さ line)を描き、grad が通す所だけ残す。方眼は画面の左と上の端から24pxごとで、動かない(list.css の .grid-layer) */
+/** 箱の中の方眼の線(太さ line)を描き、grad が通す所だけ残す。線の場所は後ろの方眼(list.css の .grid-layer)と同じ */
 function lit(x0: number, y0: number, x1: number, y1: number, color: string, alpha: number, grad: CanvasGradient, line = 1) {
   if (!ctx || !sctx || !scratch) return
   x0 = Math.max(0, Math.floor(x0))
@@ -67,8 +68,9 @@ function lit(x0: number, y0: number, x1: number, y1: number, color: string, alph
   sctx.fillStyle = color
   // 太い線も方眼の1pxの線の真ん中にそろえる
   const d = (line - 1) / 2
-  for (let x = Math.ceil(x0 / GRID) * GRID; x < x1; x += GRID) sctx.fillRect(x - d, y0, line, h)
-  for (let y = Math.ceil(y0 / GRID) * GRID; y < y1; y += GRID) sctx.fillRect(x0, y - d, w, line)
+  const { cell, first } = gridNow()
+  for (let x = first + nextLine(x0 - first, cell); x < x1; x += cell) sctx.fillRect(x - d, y0, line, h)
+  for (let y = nextLine(y0, cell); y < y1; y += cell) sctx.fillRect(x0, y - d, w, line)
   sctx.globalCompositeOperation = 'destination-in'
   sctx.fillStyle = grad
   sctx.fillRect(x0, y0, w, h)

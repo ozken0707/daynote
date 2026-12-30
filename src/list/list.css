@@ -5,7 +5,7 @@
   /* 状態表示の帯で押し下げたぶん短くする(帯が出ただけでスクロールできるようにしない) */
   min-height: calc(100dvh - var(--band-h, 0px));
 }
-/* 方眼は画面に止めて動かさない(線は画面の左と上の端から24pxごと)。下は、スマホで端を越えて引いたときに切れ目が出ないよう余らせる */
+/* 方眼は画面に止めて動かさない(線の場所は app/placeGrid.ts)。下は、スマホで端を越えて引いたときに切れ目が出ないよう余らせる */
 .grid-layer {
   position: fixed;
   inset: 0 0 -48px;
@@ -96,10 +96,11 @@
 .row.slidable {
   touch-action: pan-y pinch-zoom;
 }
-/* スライドで出る do・progress。行の右端の外(スマホでは画面の外)に置いておき、動いている間だけ見せる */
+/* スライドで出る do・progress。行の右端の外(スマホでは画面の外)に置いておき、動いている間だけ見せる。
+   --edge は行の右の端から画面の右の端まで(week とカレンダーは week.css が決める) */
 .row-acts {
   position: absolute;
-  left: calc(100% + 20px);
+  left: calc(100% + var(--edge, 20px));
   /* 高さは2行目や折り返しの有無によらず 32px。行の上下の真ん中に置く */
   top: 50%;
   height: 32px;
@@ -124,7 +125,7 @@
 }
 /* 動いている間は、右は画面の端まで、左は画面の外へ */
 .row[data-slid] {
-  clip-path: inset(0 -20px 0 -100vw);
+  clip-path: inset(0 calc(-1 * var(--edge, 20px)) 0 -100vw);
 }
 .row[data-slid] .row-acts {
   visibility: visible;
