@@ -128,6 +128,39 @@
   padding-left: 20px;
 }
 
+/* task と repeat で替わる項目(useModeSwap.ts)。消える項目の写しは、並びから外して同じ所に重ねる */
+.add-swap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.add-swap.add-kind {
+  gap: 8px;
+}
+.add-rows,
+.add-inner {
+  position: relative;
+}
+.add-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.add-inner > .add-ghost {
+  left: 20px;
+}
+/* すべっている欄は、間(14px)の半分ずつまで地の色で塗って、下の項目を隠す */
+.add-line.sliding {
+  position: relative;
+  background: var(--bg);
+  box-shadow: 0 0 0 7px var(--bg);
+}
+/* すべっている途中の欄や写しがはみ出しても、シートの送れる長さを変えない(送った位置が後から動かないように) */
+.sheet-column:has(> .add) {
+  overflow: clip;
+}
+
 /* repeat */
 .add-hint {
   font: 400 11px/15px var(--font-ja);

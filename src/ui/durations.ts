@@ -33,6 +33,12 @@ export const SELECT_CLOSE_MS = 140
 /** 消すとき(メモ・focus の行・テーマ・繰り返し): 0.2秒で薄くなる */
 export const FADE_OUT_MS = 200
 
+/** 追加シートの task と repeat: 残る欄がすべる・消える項目・新しい項目(少し待ってから) */
+export const SWAP_MOVE_MS = 240
+export const SWAP_OUT_MS = 100
+export const SWAP_IN_DELAY_MS = 60
+export const SWAP_IN_MS = 140
+
 /** 日を決めて行の日付が変わってから、並び直すまで(仕様書「進める日」の約0.9秒) */
 export const PICK_SETTLE_MS = 900
 

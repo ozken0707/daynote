@@ -157,14 +157,15 @@ export function AreaThemeLine({ form, setForm, engine, withKind }: FieldProps & 
         )}
 
         {withKind && kindAllowed(form.area) && (
-          <>
+          // 追加シートで task と repeat を替えたとき、ほかの項目と同じく薄くなって入れ替わる(useModeSwap.ts)
+          <div className="add-swap add-kind">
             <p className="add-inner-name">kind</p>
             <div className="add-chips">
               {KINDS.map((k: Kind) => (
                 <Chip key={k} on={form.kind === k} onClick={() => setForm((f) => ({ ...f, kind: toggle(f.kind, k) }))} label={k} />
               ))}
             </div>
-          </>
+          </div>
         )}
       </div>
     </Line>

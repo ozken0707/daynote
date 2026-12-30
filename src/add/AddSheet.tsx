@@ -22,6 +22,7 @@ import {
 } from './form'
 import { AreaThemeLine, DateLines, MemoLine, RepeatFields } from './fields'
 import { Chip, Line } from './parts'
+import { useModeSwap } from './useModeSwap'
 import './add.css'
 
 type Props = {
@@ -60,6 +61,8 @@ function TaskSheet({ engine, today, initialDo, prefill, eventDate, onClose }: Om
   const modesRef = useRef<HTMLDivElement>(null)
   const lineRef = useRef<HTMLSpanElement>(null)
   useModeLine(modesRef, lineRef, form.mode)
+  const rowsRef = useRef<HTMLDivElement>(null)
+  const pressMode = useModeSwap(rowsRef, form.mode)
   const sending = useRef(false)
 
   useEffect(() => {
@@ -96,7 +99,10 @@ function TaskSheet({ engine, today, initialDo, prefill, eventDate, onClose }: Om
               className={`add-mode${form.mode === m ? ' on' : ''}`}
               role="tab"
               aria-selected={form.mode === m}
-              onClick={() => setForm((f) => ({ ...f, mode: m }))}
+              onClick={() => {
+                pressMode()
+                setForm((f) => ({ ...f, mode: m }))
+              }}
             >
               {m}
             </button>
@@ -130,23 +136,25 @@ function TaskSheet({ engine, today, initialDo, prefill, eventDate, onClose }: Om
         </button>
       </div>
 
-      <div className="add-rows">
-        {form.mode === 'repeat' && <RepeatFields form={form} setForm={setForm} />}
+      <div className="add-rows" ref={rowsRef}>
+        {/* 替わる項目は1つの箱にまとめ、替えるたびに作り直す(動きは useModeSwap.ts) */}
+        <div key={form.mode} className="add-swap">
+          {form.mode === 'repeat' ? (
+            <RepeatFields form={form} setForm={setForm} />
+          ) : (
+            <>
+              <DateLines form={form} setForm={setForm} today={today} />
 
-        {form.mode === 'task' && (
-          <>
-        <DateLines form={form} setForm={setForm} today={today} />
-
-        <Line icon="layers" name="priority">
-          <div className="add-chips">
-            {PRIORITIES.map((p: Priority) => (
-              <Chip key={p} on={form.priority === p} onClick={() => setForm((f) => pickPriority(f, p))} label={p} />
-            ))}
-          </div>
-        </Line>
-
-          </>
-        )}
+              <Line icon="layers" name="priority">
+                <div className="add-chips">
+                  {PRIORITIES.map((p: Priority) => (
+                    <Chip key={p} on={form.priority === p} onClick={() => setForm((f) => pickPriority(f, p))} label={p} />
+                  ))}
+                </div>
+              </Line>
+            </>
+          )}
+        </div>
 
         <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind={form.mode === 'task'} />
         <MemoLine form={form} setForm={setForm} />
