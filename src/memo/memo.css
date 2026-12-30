@@ -140,15 +140,54 @@
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
+  /* 線の長さは1(pathLength)。ずらす量を 1.02 から 0 にすると、左から右へ書かれる(list.css の .check と同じ) */
+  stroke-dasharray: 1.02 2;
+  stroke-dashoffset: 1.02;
+  opacity: 0;
+}
+.md-box.on svg {
+  stroke-dashoffset: 0;
+  opacity: 1;
 }
 .md-task-text {
   min-width: 0;
   padding: 4px 0;
 }
-/* 済みの行は字だけ薄く線を引く(四角と、下の段の字には付けない) */
-.md-done > .md-task-row > .md-task-text {
+/* 済みの行は字だけ薄く線を引く(四角と、下の段の字には付けない)。線は一覧の行(list.css)と同じ背景の線 */
+.md-task-ink {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
+}
+.md-done > .md-task-row > .md-task-text > .md-task-ink {
   color: var(--faint);
-  text-decoration: line-through;
+  background-size: 100% 1px;
+}
+/* 押した行だけ動かす(印の moving は Markdown.tsx)。順番と時間は一覧の行と同じ: 塗る → チェックを書く → 線を引く → 字の色 */
+.md-task.moving > .md-task-row .md-box {
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    transform 0.14s;
+}
+.md-task.moving > .md-task-row svg {
+  transition: stroke-dashoffset 0.1s ease-in, opacity 0s 0.1s;
+}
+.md-task.moving > .md-task-row .md-box.on svg {
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.4, 0, 0.5, 1);
+}
+.md-task.moving > .md-task-row .md-task-ink {
+  transition: background-size 0.24s ease-in, color 0.2s;
+}
+.md-task.md-done.moving > .md-task-row .md-task-ink {
+  transition: background-size 0.34s 0.12s cubic-bezier(0.5, 0.05, 0.3, 1), color 0.3s 0.46s;
+}
+/* 押している間は四角が少し小さくなる(一覧の行と同じ)。方眼の輪は出さない */
+@media (prefers-reduced-motion: no-preference) {
+  .md-box {
+    transition: transform 0.14s;
+  }
+  button.md-check:active .md-box {
+    transform: scale(0.88);
+  }
 }
 .md-h {
   color: var(--ink);

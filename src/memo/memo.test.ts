@@ -241,7 +241,7 @@ describe('Markdown を出す(React の要素で組み、HTML として埋め込�
   it('チェックは四角で出す。押したときの受け手が無ければ(設定の例)、押せない四角にする', () => {
     const out = html('- [ ] まだの字\n- [x] 済みの字')
     expect(out).not.toMatch(/<input|<button|aria-pressed|\[ \]|\[x\]/)
-    expect(out).toMatch(/aria-label="まだ"><span class="md-box"><\/span>/)
+    expect(out).toMatch(/aria-label="まだ"><span class="md-box"><svg/)
     expect(out).toMatch(/aria-label="済み"><span class="md-box on"><svg/)
   })
 

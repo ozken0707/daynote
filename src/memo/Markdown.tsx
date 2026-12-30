@@ -1,5 +1,8 @@
 // メモ本文を Markdown で出す。HTML として埋め込まず、React の要素で組むので、本文に書いたタグは字のまま出る。
-import { Fragment, type ReactNode } from 'react'
+import { Fragment, useEffect, useState, type ReactNode } from 'react'
+import { MEMO_CHECK_MS } from '../ui/durations'
+import { motionOK } from '../ui/motion'
+import { isMarked, pressCheck, type CheckMark } from './checkMark'
 import { inlineText, parseInline, parseMarkdown, type Inline, type ListBlock, type ListItem } from './mdParse'
 
 function inline(list: Inline[]): ReactNode {
@@ -40,11 +43,10 @@ export type OnCheck = (line: number, task: string) => void
 function CheckBox({ item, onCheck }: { item: ListItem; onCheck?: OnCheck }) {
   const box = (
     <span className={item.checked ? 'md-box on' : 'md-box'}>
-      {item.checked && (
-        <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden>
-          <path d="M3.2 6.8L5.6 9.2L9.9 3.9" />
-        </svg>
-      )}
+      {/* まだのときも描いておき、線をずらして隠す(memo.css) */}
+      <svg width="13" height="13" viewBox="0 0 13 13" fill="none" aria-hidden>
+        <path d="M3.2 6.8L5.6 9.2L9.9 3.9" pathLength={1} />
+      </svg>
     </span>
   )
   if (!onCheck)
@@ -70,6 +72,35 @@ function CheckBox({ item, onCheck }: { item: ListItem; onCheck?: OnCheck }) {
   )
 }
 
+/** チェックの行。四角を押したら、動き終わるまで印(moving)を付ける */
+function TaskItem({ item, onCheck, kids }: { item: ListItem; onCheck?: OnCheck; kids: ReactNode }) {
+  const [mark, setMark] = useState<CheckMark>(null)
+  // 保存してから済みに替わるので、替わった所から数え直す。描き始めが遅れても切れないように、少し長く残す
+  useEffect(() => {
+    if (!mark) return
+    const id = setTimeout(() => setMark(null), MEMO_CHECK_MS + 100)
+    return () => clearTimeout(id)
+  }, [mark, item.checked])
+  const press: OnCheck | undefined =
+    onCheck &&
+    ((line, task) => {
+      setMark(pressCheck(task, motionOK()))
+      onCheck(line, task)
+    })
+  return (
+    <li className={`md-task${item.checked ? ' md-done' : ''}${isMarked(mark, item.text) ? ' moving' : ''}`}>
+      <div className="md-task-row">
+        <CheckBox item={item} onCheck={press} />
+        <span className="md-task-text">
+          {/* 線は inline の箱の背景に引く(折り返しても1行目から順に伸びる) */}
+          <span className="md-task-ink">{inline(item.inl)}</span>
+        </span>
+      </div>
+      {kids}
+    </li>
+  )
+}
+
 function List({ list, onCheck }: { list: ListBlock; onCheck?: OnCheck }) {
   const items = list.items.map((it) => {
     const kids = it.kids?.map((k, j) => <List key={j} list={k} onCheck={onCheck} />)
@@ -80,15 +111,7 @@ function List({ list, onCheck }: { list: ListBlock; onCheck?: OnCheck }) {
           {kids}
         </li>
       )
-    return (
-      <li key={it.line} className={it.checked ? 'md-task md-done' : 'md-task'}>
-        <div className="md-task-row">
-          <CheckBox item={it} onCheck={onCheck} />
-          <span className="md-task-text">{inline(it.inl)}</span>
-        </div>
-        {kids}
-      </li>
-    )
+    return <TaskItem key={it.line} item={it} onCheck={onCheck} kids={kids} />
   })
   return list.type === 'ul' ? <ul>{items}</ul> : <ol start={list.start}>{items}</ol>
 }

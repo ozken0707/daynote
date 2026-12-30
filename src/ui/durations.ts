@@ -42,5 +42,8 @@ export const SWAP_IN_MS = 140
 /** 日を決めて行の日付が変わってから、並び直すまで(仕様書「進める日」の約0.9秒) */
 export const PICK_SETTLE_MS = 900
 
+/** メモのチェックの四角: 押してから字の色が変わり終わるまで(0.46秒待って0.3秒)。それぞれの時間は memo.css に書く */
+export const MEMO_CHECK_MS = 760
+
 /** 趣味の時間を足したとき、一覧の行で数字が数え上がり棒が伸びる時間 */
 export const COUNT_MS = 600
