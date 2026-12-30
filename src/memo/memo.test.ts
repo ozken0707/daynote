@@ -191,6 +191,17 @@ describe('本文の Markdown', () => {
     expect(parseInline('\\*字\\*')).toEqual([{ t: 'text', v: '*字*' }])
   })
 
+  it('太字の中の斜体・斜体の中の太字(***)。今日画面の focus は前からの出し方のまま', () => {
+    const t = (v: string) => ({ t: 'text', v })
+    expect(parseInline('***字***')).toEqual([{ t: 'b', c: [{ t: 'i', c: [t('字')] }] }])
+    expect(parseInline('**太*字***')).toEqual([{ t: 'b', c: [t('太'), { t: 'i', c: [t('字')] }] }])
+    expect(parseInline('***太*字**')).toEqual([{ t: 'b', c: [{ t: 'i', c: [t('太')] }, t('字')] }])
+    expect(parseInline('***太**字*')).toEqual([{ t: 'i', c: [{ t: 'b', c: [t('太')] }, t('字')] }])
+    expect(parseInline('*字**太***')).toEqual([{ t: 'i', c: [t('字'), { t: 'b', c: [t('太')] }] }])
+    expect(parseInline('**a***')).toEqual([{ t: 'b', c: [t('a')] }, t('*')])
+    expect(parseInline('***字***', { plainStars: true })).toEqual([{ t: 'b', c: [t('*字')] }, t('*')])
+  })
+
   it('リンクは http・https だけ。ほかは字だけ出す', () => {
     expect(parseInline('[記事](https://example.com/a)')).toEqual([{ t: 'a', href: 'https://example.com/a', c: [{ t: 'text', v: '記事' }] }])
     expect(parseInline('[悪い](javascript:alert(1))')).toEqual([{ t: 'text', v: '悪い' }, { t: 'text', v: ')' }])

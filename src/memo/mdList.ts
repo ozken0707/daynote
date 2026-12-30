@@ -13,13 +13,17 @@ const headOf = (line: string) => {
   return { tabs, spaces: head.length - tabs }
 }
 
+/** 空白が何個で1段か: かたまりの中でいちばん浅い空白の字下げ(2〜4)。2個ずつでも4個ずつでも同じ段になるように */
+export const spacesPerLevel = (lines: readonly string[]) => Math.min(4, ...lines.map((l) => headOf(l).spaces).filter((n) => n >= 2))
+
 /**
  * 続いている箇条書き・番号の行(1つのかたまり)の、書いてある深さ。タブ1つ、または空白2〜4個で1段。
- * 空白が何個で1段かは、かたまりの中でいちばん浅い空白の字下げに合わせる(2個ずつでも4個ずつでも同じ段になるように)。
  * ここでは書いてあるまま数える。上の項目より何段も深いときに1段だけ深く見せるのは、並べる側でする
  */
 export function writtenLevels(lines: readonly string[]): number[] {
-  const heads = lines.map(headOf)
-  const unit = Math.min(4, ...heads.map((h) => h.spaces).filter((n) => n >= 2))
-  return heads.map(({ tabs, spaces }) => tabs + (spaces < 2 ? 0 : Math.max(1, Math.round(spaces / unit))))
+  const unit = spacesPerLevel(lines)
+  return lines.map((l) => {
+    const { tabs, spaces } = headOf(l)
+    return tabs + (spaces < 2 ? 0 : Math.max(1, Math.round(spaces / unit)))
+  })
 }

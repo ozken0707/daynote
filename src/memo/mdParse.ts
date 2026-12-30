@@ -22,9 +22,9 @@ export type Block =
   | { type: 'hr' }
 
 const H = /^(#{1,6})\s+(.*?)\s*#*\s*$/
-const HR = /^\s*([-*_])(\s*\1){2,}\s*$/
+export const HR = /^\s*([-*_])(\s*\1){2,}\s*$/
 const QUOTE = /^\s*>\s?(.*)$/
-const FENCE = /^\s*(```|~~~)/
+export const FENCE = /^\s*(```|~~~)/
 
 /** リンクにしてよい先(http・https だけ) */
 const safeHref = (u: string) => (/^https?:\/\/[^\s]+$/i.test(u) ? u : null)
@@ -125,14 +125,52 @@ function parseList(lines: string[], from: number): ListBlock[] {
   return root
 }
 
+/** 飾りの場所。from〜to は記号ごと、open〜close は中の字 */
+export type Span = { t: 'b' | 'i' | 's' | 'code' | 'a'; from: number; open: number; close: number; to: number }
+
+type InlineOptions = {
+  /** 飾りを見つけるたびに呼ぶ(場所は at からの位置) */
+  onSpan?: (s: Span) => void
+  at?: number
+  /** ***字***(太字の中の斜体)を読み分けない。今日画面の focus は前からの出し方のままにする */
+  plainStars?: boolean
+}
+
+/** 太字と斜体が重なって始まる所(***)は、先に閉じる方が内側。次の * の続きが2つなら太字が内側 */
+const italicOutside = (rest: string) => /^\*\*\*[^*]+\*\*(?!\*)/.test(rest)
+
+/** 閉じる記号の場所(無ければ -1)。太字の中の斜体・斜体の中の太字の記号を、外側の閉じと取り違えない */
+function closeOf(s: string, from: number, mark: string): number {
+  const first = s.indexOf(mark, from)
+  if (first < 0) return first
+  if (mark === '**') {
+    // 中に閉じていない * が残っていれば、*** の1つ目はその閉じ
+    const open = (s.slice(from, first).split('*').length - 1) % 2 === 1
+    return open && s[first + 2] === '*' ? first + 1 : first
+  }
+  if (mark === '*') {
+    for (let j = from; ; ) {
+      const k = s.indexOf('*', j)
+      if (k < 0) return first
+      if (s[k + 1] !== '*') return k
+      const pair = s.indexOf('**', k + 2)
+      if (pair < 0) return first
+      j = pair + 2
+    }
+  }
+  return first
+}
+
 /** 行の中の飾り。閉じていない記号はそのまま字として出す */
-export function parseInline(s: string): Inline[] {
+export function parseInline(s: string, options: InlineOptions = {}): Inline[] {
+  const { onSpan, at = 0, plainStars = false } = options
   const out: Inline[] = []
   let text = ''
   const flush = () => {
     if (text) out.push({ t: 'text', v: text })
     text = ''
   }
+  const inside = (from: number, to: number) => parseInline(s.slice(from, to), { ...options, at: at + from })
   let i = 0
   while (i < s.length) {
     const rest = s.slice(i)
@@ -146,6 +184,7 @@ export function parseInline(s: string): Inline[] {
       const end = s.indexOf('`', i + 1)
       if (end > i + 1) {
         flush()
+        onSpan?.({ t: 'code', from: at + i, open: at + i + 1, close: at + end, to: at + end + 1 })
         out.push({ t: 'code', v: s.slice(i + 1, end) })
         i = end + 1
         continue
@@ -154,9 +193,11 @@ export function parseInline(s: string): Inline[] {
     const link = /^\[([^\]]+)\]\(([^)\s]+)\)/.exec(rest)
     if (link) {
       const href = safeHref(link[2])
+      const label = i + 1 + link[1].length
       flush()
-      if (href) out.push({ t: 'a', href, c: parseInline(link[1]) })
-      else out.push(...parseInline(link[1]))
+      if (href) onSpan?.({ t: 'a', from: at + i, open: at + i + 1, close: at + label, to: at + i + link[0].length })
+      if (href) out.push({ t: 'a', href, c: inside(i + 1, label) })
+      else out.push(...inside(i + 1, label))
       i += link[0].length
       continue
     }
@@ -167,16 +208,18 @@ export function parseInline(s: string): Inline[] {
       i += url[0].length
       continue
     }
-    const mark = /^(\*\*|__|~~|\*|_)/.exec(rest)?.[1]
+    const mark = !plainStars && italicOutside(rest) ? '*' : /^(\*\*|__|~~|\*|_)/.exec(rest)?.[1]
     if (mark) {
-      const end = s.indexOf(mark, i + mark.length)
+      const open = i + mark.length
+      const end = plainStars ? s.indexOf(mark, open) : closeOf(s, open, mark)
       // 中身が空・空白で始まる/終わるものは飾りにしない。_ は語の途中(snake_case)では飾りにしない
-      const inner = end > 0 ? s.slice(i + mark.length, end) : ''
+      const inner = end > 0 ? s.slice(open, end) : ''
       const wordy = mark[0] === '_' && ((i > 0 && /\w/.test(s[i - 1])) || /\w/.test(s[end + mark.length] ?? ''))
       if (end > 0 && inner.trim() === inner && inner && !wordy) {
         flush()
         const t = mark === '~~' ? 's' : mark.length === 2 ? 'b' : 'i'
-        out.push({ t, c: parseInline(inner) })
+        onSpan?.({ t, from: at + i, open: at + open, close: at + end, to: at + end + mark.length })
+        out.push({ t, c: inside(open, end) })
         i = end + mark.length
         continue
       }

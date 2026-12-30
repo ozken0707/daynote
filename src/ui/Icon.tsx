@@ -42,6 +42,21 @@ import refreshCw from '../assets/icons/refresh-cw.svg'
 import listFilter from '../assets/icons/list-filter.svg'
 import history from '../assets/icons/history.svg'
 import listChecks from '../assets/icons/list-checks.svg'
+import list from '../assets/icons/list.svg'
+import listOrdered from '../assets/icons/list-ordered.svg'
+import listTodo from '../assets/icons/list-todo.svg'
+import heading from '../assets/icons/heading.svg'
+import bold from '../assets/icons/bold.svg'
+import link from '../assets/icons/link.svg'
+import italic from '../assets/icons/italic.svg'
+import strikethrough from '../assets/icons/strikethrough.svg'
+import code from '../assets/icons/code.svg'
+import textQuote from '../assets/icons/text-quote.svg'
+import squareCode from '../assets/icons/square-code.svg'
+import minus from '../assets/icons/minus.svg'
+import listIndentIncrease from '../assets/icons/list-indent-increase.svg'
+import listIndentDecrease from '../assets/icons/list-indent-decrease.svg'
+import ellipsis from '../assets/icons/ellipsis.svg'
 
 // 書き出したときの大きさ(SVG の width/height)
 const ICONS = {
@@ -103,12 +118,29 @@ const ICONS = {
   'refresh-cw': { src: refreshCw, size: 16 },
   // 終えたタスクの一覧で、古い月を読んでいる間
   'refresh-cw-small': { src: refreshCw, size: 14 },
+  // Markdown のボタン。名前は Lucide のもの
+  list: { src: list, size: 20 },
+  'list-ordered': { src: listOrdered, size: 20 },
+  'list-todo': { src: listTodo, size: 20 },
+  heading: { src: heading, size: 20 },
+  bold: { src: bold, size: 20 },
+  link: { src: link, size: 20 },
+  italic: { src: italic, size: 20 },
+  strikethrough: { src: strikethrough, size: 20 },
+  code: { src: code, size: 20 },
+  'text-quote': { src: textQuote, size: 20 },
+  'square-code': { src: squareCode, size: 20 },
+  minus: { src: minus, size: 20 },
+  'list-indent-increase': { src: listIndentIncrease, size: 20 },
+  'list-indent-decrease': { src: listIndentDecrease, size: 20 },
+  ellipsis: { src: ellipsis, size: 20 },
 } as const
 
 export type IconName = keyof typeof ICONS
 
-export function Icon({ name, color, className }: { name: IconName; color: string; className?: string }) {
-  const { src, size } = ICONS[name]
+/** size: 書き出したときと違う大きさで出すとき(設定の行の、今の4つ) */
+export function Icon({ name, color, className, size = ICONS[name].size }: { name: IconName; color: string; className?: string; size?: number }) {
+  const { src } = ICONS[name]
   return (
     <span
       aria-hidden

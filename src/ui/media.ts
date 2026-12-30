@@ -5,6 +5,8 @@
 // - 900px 以上: 左のタブの列、2列(メモは3列)
 // - カレンダー画面だけは 1120px 以上で、表の右に一覧を置く
 
+import { useSyncExternalStore } from 'react'
+
 /** 左のタブの列(72px)にする */
 export const SIDE = '(min-width: 600px)'
 /** 2列(今日・すべて)、メモは3列 */
@@ -16,3 +18,16 @@ export const MOUSE = '(hover: hover) and (pointer: fine)'
 
 /** 今その形か */
 export const matches = (q: string) => typeof matchMedia === 'function' && matchMedia(q).matches
+
+/** 今その形か。幅が変わったら描き直す */
+export function useMatches(q: string): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = matchMedia(q)
+      m.addEventListener('change', cb)
+      return () => m.removeEventListener('change', cb)
+    },
+    () => matches(q),
+    () => false,
+  )
+}

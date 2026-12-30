@@ -1,6 +1,6 @@
 // パソコンのキー操作: 一覧の Control+N・T・W・A・M と、シートの ⌘(Ctrl)+Enter
 import { describe, expect, it } from 'vitest'
-import { confirmKey, isSaveKey, isTypingTarget, KEY_GUIDE, listKey, saveKeyPresses, type KeyLike } from './keys'
+import { confirmKey, isSaveKey, isTypingTarget, KEY_GUIDE, listKey, mdKey, saveKeyPresses, type KeyLike } from './keys'
 
 const key = (k: string, o: Partial<KeyLike> = {}): KeyLike => ({
   key: k,
@@ -41,6 +41,21 @@ describe('一覧のキー', () => {
   it('日本語入力がオンで key が字でなくても、キーの場所(KeyN)で読む', () => {
     expect(listKey(key('ｎ', { ctrlKey: true, code: 'KeyN' }), free)).toBe('add')
     expect(listKey(key('Process', { ctrlKey: true, code: 'KeyM' }), free)).toBe('memo')
+  })
+})
+
+describe('打つ欄の記法のキー', () => {
+  it('Mac は ⌘B・⌘I・⌘K だけ。Control では受けない', () => {
+    expect(['b', 'i', 'k', 'u'].map((k) => mdKey(key(k, { metaKey: true }), true))).toEqual(['bold', 'italic', 'link', null])
+    expect(mdKey(key('b', { ctrlKey: true }), true)).toBeNull()
+    expect(mdKey(key('b', { ctrlKey: true, metaKey: true }), true)).toBeNull()
+  })
+  it('Mac 以外は Ctrl', () => {
+    expect(mdKey(key('k', { ctrlKey: true }), false)).toBe('link')
+    expect(mdKey(key('k', { metaKey: true }), false)).toBeNull()
+  })
+  it('shift・option が一緒、変換中、押しっぱなしでは反応しない', () => {
+    for (const o of [{ shiftKey: true }, { altKey: true }, { isComposing: true }, { keyCode: 229 }, { repeat: true }]) expect(mdKey(key('b', { metaKey: true, ...o }), true)).toBeNull()
   })
 })
 
@@ -85,10 +100,11 @@ describe('字を打てる所', () => {
   })
 })
 
-it('設定の keys のページ: lists(一覧の画面)と sheets(シートの中)に分けて並べる', () => {
+it('設定の keys のページ: lists(一覧の画面)・sheets(シートの中)・writing(打つ欄)に分けて並べる', () => {
   expect(KEY_GUIDE.map((g) => [g.heading, g.keys.map((k) => `${k.keys} ${k.name}`)])).toEqual([
     ['lists', ['⌃N add', '⌃T today', '⌃W week', '⌃A all', '⌃M memo']],
     ['sheets', ['⌘↩ save', 'esc close']],
+    ['writing', ['⌘B bold', '⌘I italic', '⌘K link', '⇥ indent', '⇧⇥ outdent']],
   ])
 })
 

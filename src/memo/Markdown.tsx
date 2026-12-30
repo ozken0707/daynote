@@ -123,5 +123,5 @@ export function Markdown({ text, className, onCheck }: { text: string; className
 
 /** 1行の中の飾りだけ(focus の行など)。太字・斜体・取り消し線・コード・リンク */
 export function InlineMarkdown({ text }: { text: string }) {
-  return <>{inline(parseInline(text))}</>
+  return <>{inline(parseInline(text, { plainStars: true }))}</>
 }

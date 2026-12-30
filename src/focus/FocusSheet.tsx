@@ -15,6 +15,10 @@ import { dropIn, fadeOutGhost, motionOK } from '../ui/motion'
 import { fromRows, isHeading, isRowEnter, move, toRows } from './rows'
 import { takeSettle, useReorder } from '../list/reorder'
 import { useDiscardGuard } from '../ui/discardGuard'
+import { MdBar } from '../ui/MdBar'
+import { FOCUS_ACTIONS } from '../ui/mdNames'
+import { useMdTools } from '../ui/mdTools'
+import { SIDE, useMatches } from '../ui/media'
 import { DiscardConfirm, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import './focus-sheet.css'
@@ -61,6 +65,11 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
   const [draft, setDraft] = useState('')
   const listRef = useRef<HTMLDivElement>(null)
   const draftRef = useRef<HTMLInputElement>(null)
+  // 飾りの5つのボタン: 600px 以上は足す欄の上にいつも、スマホは行か足す欄を打つ間だけ下の段の左に
+  const rootRef = useRef<HTMLDivElement>(null)
+  const tools = useMdTools(rootRef)
+  const wide = useMatches(SIDE)
+  const bar = <MdBar tools={tools} items={FOCUS_ACTIONS} />
 
   // 書く行。足す欄に打ったままの字も一番上の行として残す
   const texts = () => {
@@ -137,10 +146,11 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
     })
 
   return (
-    <div className="fs">
+    <div className="fs" ref={rootRef}>
       <SheetHead className="fs" kicker="focus" onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
       <p className="fs-note">今日の一番上に出る、目標・常に意識したいこと。完了はありません。</p>
+      {wide && <div className="md-focus">{bar}</div>}
 
       <div className="fs-add">
         <input
@@ -148,6 +158,7 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
           className="fs-add-input"
           placeholder="focusを足す(# で見出し)"
           aria-label="add focus"
+          data-md="focus"
           enterKeyHint="done"
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
@@ -193,7 +204,7 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
           </div>
         ))}
       </div>
-      <SheetFoot onSave={onSave} />
+      <SheetFoot onSave={onSave} bar={!wide && tools.field && bar} />
     </div>
   )
 }
@@ -213,6 +224,7 @@ function RowText({ value, onChange }: { value: string; onChange: (v: string) => 
       className="fs-text"
       rows={1}
       aria-label="focus"
+      data-md="focus"
       value={value}
       onChange={(e) => onChange(e.target.value)}
       onKeyDown={(e) => {

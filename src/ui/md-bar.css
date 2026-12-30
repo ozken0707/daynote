@@ -1,0 +1,132 @@
+/* Markdown のボタンの列と ⋯ の一覧。値は Figma「Markdown のボタン 実装前」から */
+.md-bar {
+  display: flex;
+}
+/* 44×44。効いているときは真ん中に32の黒い四角 */
+.md-button {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.md-button[aria-disabled='true'] {
+  cursor: default;
+}
+/* 黒い四角はアイコンの下に敷く */
+.md-button.on,
+.md-item.on {
+  position: relative;
+  isolation: isolate;
+}
+.md-button.on::after,
+.md-item.on::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  left: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  background: var(--ink);
+}
+
+/* ⋯ の一覧: 600px 未満は3列、以上は4列 */
+.md-more {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 6px 8px;
+  background: var(--bg);
+}
+.md-item {
+  min-width: 0;
+  height: 44px;
+  padding: 0 6px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 400 12px/16px var(--font-ja);
+  color: var(--ink);
+  white-space: nowrap;
+  text-align: left;
+}
+
+/* シートの下の段の左(スマホ): 段の高さを変えずに44のボタンを置く。一覧は段のすぐ上 */
+.sheet-foot-left.md {
+  margin: -4px 0 -4px -12px;
+}
+.sheet-foot > .md-more,
+.md-dock > .md-more {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 100%;
+  border-top: 1px solid var(--line);
+}
+.sheet-foot > .md-more {
+  /* 段の上の線の上に開く */
+  bottom: calc(100% + 1px);
+}
+
+/* キーボードのすぐ上(スマホの新しいメモ)。下のタブと + より上に出す */
+.md-dock {
+  position: fixed;
+  z-index: 25;
+  /* タブの高さ(list.css の .tabs)。キーボードが出ていれば、その高さに替える(MdBar.tsx) */
+  bottom: calc(48px + var(--tabs-bottom));
+  left: 0;
+  right: 0;
+  height: 45px;
+  padding: 0 8px;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+
+/* 開いたメモ(600px 以上): 欄のすぐ上。長い本文でも見えるよう、シートの上に張り付ける */
+.md-top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0 -12px;
+  background: var(--bg);
+}
+.md-top > .md-more {
+  padding: 6px 0 7px;
+}
+/* 上へ動かしたカーソルが、張り付いた列の下に隠れないようにする */
+.sheet:has(.md-top) {
+  scroll-padding-top: 52px;
+}
+/* 新しいメモ(600px 以上): 欄のすぐ下 */
+.md-under {
+  margin: 0 -12px;
+}
+.md-under > .md-more {
+  padding: 6px 0;
+  background: none;
+}
+/* focus(600px 以上): 説明の文と足す欄の間 */
+.md-focus {
+  margin: -8px -12px -4px;
+}
+
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
+  .md-more {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+/* カーソルを置いたときの名前は、ボタンの下(下の段では上) */
+.md-button[data-tip]::before {
+  left: 6px;
+  top: 100%;
+}
+.sheet-foot .md-button[data-tip]::before,
+.md-dock .md-button[data-tip]::before {
+  left: 6px;
+  top: auto;
+  bottom: 100%;
+}

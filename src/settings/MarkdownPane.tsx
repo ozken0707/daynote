@@ -22,7 +22,7 @@ export function MarkdownPane({ onBack, onClose }: Props) {
         </button>
       </div>
       <div className="md-guide">
-        <p className="md-note">メモ本文は下の形がすべて使えます。focus は「行の中の飾り」だけです。メモの1行目(題名)は飾らず、打ったまま出ます。</p>
+        <p className="md-note">メモ本文は下の形がすべて使えます。focus は「行の中の飾り」だけです。タスクのメモでは使えません。メモの1行目(題名)は飾らず、打ったまま出ます。</p>
         <Examples label="行の中の飾り(メモ本文・focus)" list={MD_INLINE} />
         <Examples label="行の形(メモ本文だけ)" list={MD_BLOCKS} />
       </div>

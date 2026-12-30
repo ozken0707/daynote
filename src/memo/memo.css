@@ -191,8 +191,15 @@
   }
 }
 
+/* 字下げはタブの字で書くので、幅を箇条書きの1段くらいにする */
+.memo-field,
+.memo-sheet-body {
+  tab-size: 3;
+}
+
 /* 開いたシートの本文(詳細シートのメモ欄と同じ箱) */
 .memo-sheet-body {
+  display: block;
   min-height: 160px;
 }
 

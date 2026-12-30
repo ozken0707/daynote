@@ -1,7 +1,7 @@
 // メモ画面(Figma「メモ画面 決定版」、決まりは仕様書「メモ画面」)。
 // 一番上に入力欄(1行目が題名)。一覧は新しい順で日付で区切り、全文を出す。パソコンは3列。
 // メモを押すと開いて、題名と本文を直す・消す(MemoSheet)。
-import { COLS, matches, SIDE } from '../ui/media'
+import { COLS, matches, SIDE, useMatches } from '../ui/media'
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
@@ -20,6 +20,10 @@ import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
 import { MemoSheet } from './MemoSheet'
 import { Icon } from '../ui/Icon'
+import { keepScroll } from '../ui/caret'
+import { MdBar, MdDock, MdMore } from '../ui/MdBar'
+import { useMdTools } from '../ui/mdTools'
+import { useMdFour } from '../settings/mdButtons'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
 import { groupMemos, memoBody, packColumns, splitMemo, toggledCheck } from './build'
 import { Markdown } from './Markdown'
@@ -183,18 +187,24 @@ function MemoItem({ memo, onOpen, onCheck }: { memo: Memo; onOpen: () => void; o
   )
 }
 
-/** 入力欄。1行目が題名で、本文は複数行。↑ で送る */
+/** 入力欄。1行目が題名で、本文は複数行。↑ で送る。打つ間だけ記法のボタンを出す(スマホはキーボードのすぐ上、600px 以上は欄のすぐ下) */
 function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: string) => void }) {
   const [text, setText] = useState('')
   const ref = useRef<HTMLTextAreaElement>(null)
   const body = memoBody(text)
+  const rootRef = useRef<HTMLDivElement>(null)
+  const tools = useMdTools(rootRef)
+  const four = useMdFour()
+  const wide = useMatches(SIDE)
 
   // 打った分だけ高くなる
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
-    el.style.height = 'auto'
-    el.style.height = `${el.scrollHeight}px`
+    keepScroll(el, () => {
+      el.style.height = 'auto'
+      el.style.height = `${el.scrollHeight}px`
+    })
   }, [text])
 
   // 同じタブをもう一度押したとき: 一番上へなめらかに戻り、入力欄にカーソル
@@ -210,11 +220,12 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
     ref.current?.focus({ preventScroll: true })
   }
 
-  return (
-    <div className="memo-input">
+  const input = (
+    <div className="memo-input" ref={rootRef}>
       <textarea
         ref={ref}
         className="memo-field"
+        data-md="memo-new"
         rows={1}
         placeholder="メモを書く（1行目が題名）"
         aria-label="memo"
@@ -234,5 +245,24 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
         </span>
       </button>
     </div>
+  )
+  const bar = <MdBar tools={tools} items={four} more />
+  const more = <MdMore tools={tools} items={four} />
+  return (
+    <>
+      {input}
+      {tools.field &&
+        (wide ? (
+          <div className="md-under">
+            {bar}
+            {more}
+          </div>
+        ) : (
+          <MdDock>
+            {more}
+            {bar}
+          </MdDock>
+        ))}
+    </>
   )
 }

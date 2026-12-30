@@ -21,6 +21,9 @@ import { motionOK } from '../ui/motion'
 import { showNotice } from '../ui/notice'
 import { APPEARANCES, getAppearance, setAppearance, type Appearance } from './appearance'
 import { lastSyncText, logoutKeptText, versionText } from './text'
+import { ButtonsPane } from './ButtonsPane'
+import { useMdFour } from './mdButtons'
+import { MD_NAMES } from '../ui/mdNames'
 import { MarkdownPane } from './MarkdownPane'
 import { ThemesPane } from './ThemesPane'
 import './settings.css'
@@ -33,9 +36,9 @@ import { useRestore } from './useRestore'
 import { place } from '../app/place'
 
 type Props = { open: boolean; engine: SyncEngine; onClose: () => void }
-type Pane = 'main' | 'themes' | 'markdown' | 'keys' | 'backup' | 'restore'
+type Pane = 'main' | 'themes' | 'buttons' | 'markdown' | 'keys' | 'backup' | 'restore'
 /** 右へ入っていく深さ。浅いほうへ行くときは「戻る」動き */
-const DEPTH: Record<Pane, number> = { main: 0, themes: 1, markdown: 1, keys: 1, backup: 1, restore: 2 }
+const DEPTH: Record<Pane, number> = { main: 0, themes: 1, buttons: 1, markdown: 1, keys: 1, backup: 1, restore: 2 }
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
 
@@ -131,13 +134,15 @@ export function SettingsSheet({ open, engine, onClose }: Props) {
 
   const render = (p: Pane) =>
     p === 'main' ? (
-      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} onBackup={() => go('backup')} />
+      <MainPane engine={engine} onClose={onClose} onThemes={() => go('themes')} onButtons={() => go('buttons')} onMarkdown={() => go('markdown')} onKeys={() => go('keys')} onBackup={() => go('backup')} />
     ) : p === 'backup' ? (
       <BackupPane today={today} restore={restore} onBack={() => go('main')} onClose={onClose} onRestore={() => go('restore')} />
     ) : p === 'restore' ? (
       <RestorePane control={restore} onBack={() => go('backup')} onClose={onClose} />
     ) : p === 'keys' ? (
       <KeysPane onBack={() => go('main')} onClose={onClose} />
+    ) : p === 'buttons' ? (
+      <ButtonsPane onBack={() => go('main')} onClose={onClose} />
     ) : p === 'markdown' ? (
       <MarkdownPane onBack={() => go('main')} onClose={onClose} />
     ) : (
@@ -186,8 +191,9 @@ function EventsGroup() {
   )
 }
 
-type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onMarkdown: () => void; onKeys: () => void; onBackup: () => void }
-function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys, onBackup }: MainProps) {
+type MainProps = { engine: SyncEngine; onClose: () => void; onThemes: () => void; onButtons: () => void; onMarkdown: () => void; onKeys: () => void; onBackup: () => void }
+function MainPane({ engine, onClose, onThemes, onButtons, onMarkdown, onKeys, onBackup }: MainProps) {
+  const four = useMdFour()
   const [appearance, setLocal] = useState<Appearance>(getAppearance)
   const [busy, setBusy] = useState(false)
   const [logoutError, setLogoutError] = useState<string | undefined>()
@@ -242,6 +248,17 @@ function MainPane({ engine, onClose, onThemes, onMarkdown, onKeys, onBackup }: M
       </section>
       <section className="st-group">
         <p className="st-label">markdown</p>
+        <button className="st-row press" onClick={onButtons}>
+          <span className="st-row-text">ボタンに出す4つ</span>
+          <span className="st-row-end">
+            <span className="st-four" role="img" aria-label={four.map((a) => MD_NAMES[a].name).join('・')}>
+              {four.map((a) => (
+                <Icon key={a} name={MD_NAMES[a].icon} color="sub" size={16} />
+              ))}
+            </span>
+            <Icon name="chevron-right-thin" color="sub" />
+          </span>
+        </button>
         <button className="st-row press" onClick={onMarkdown}>
           <span className="st-row-text">書ける形の例</span>
           <span className="st-row-end">

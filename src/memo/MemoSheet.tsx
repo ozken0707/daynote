@@ -11,6 +11,11 @@ import { Sheet } from '../ui/Sheet'
 import { editedMemoBody, memoError, splitMemo } from './build'
 import { useDiscardGuard } from '../ui/discardGuard'
 import { MEMO_DELETE } from '../ui/deleteText'
+import { keepScroll } from '../ui/caret'
+import { MdBar, MdMore } from '../ui/MdBar'
+import { useMdTools } from '../ui/mdTools'
+import { SIDE, useMatches } from '../ui/media'
+import { useMdFour } from '../settings/mdButtons'
 import { DeleteConfirm, DiscardConfirm, FieldError, SheetFoot, SheetHead } from '../ui/SheetParts'
 import '../add/add.css'
 import '../detail/detail.css'
@@ -70,6 +75,12 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
   const [tried, setTried] = useState(false)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   useLayoutEffect(() => grow(bodyRef.current), [])
+  const rootRef = useRef<HTMLDivElement>(null)
+  const tools = useMdTools(rootRef)
+  const four = useMdFour()
+  const wide = useMatches(SIDE)
+  const bar = <MdBar tools={tools} items={four} more />
+  const more = <MdMore tools={tools} items={four} />
   const error = memoError(form.title, form.rest)
   const discard = useDiscardGuard(form.title !== initial.title || form.rest !== initial.rest)
   const [deleting, setDeleting] = useState(false)
@@ -90,7 +101,7 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
   }
 
   return (
-    <div className="add detail">
+    <div className="add detail" ref={rootRef}>
       <SheetHead kicker="memo" onClose={onClose} />
       <DiscardConfirm open={discard.asking} onCancel={discard.cancel} onDiscard={discard.discard} />
       <DeleteConfirm
@@ -121,19 +132,30 @@ function MemoDetail({ memo, engine, guardRef, onClose, onSaved, onDelete }: Deta
       </div>
       <FieldError text={tried ? error : undefined} />
 
-      <textarea
-        ref={bodyRef}
-        className="add-memo memo-sheet-body"
-        aria-label="body"
-        placeholder="本文"
-        value={form.rest}
-        onChange={(e) => {
-          setForm((f) => ({ ...f, rest: e.target.value }))
-          grow(e.currentTarget)
-        }}
-      />
+      {/* 記法のボタン: 600px 以上は欄のすぐ上にいつも。スマホは本文を打つ間だけ、下の段の左をゴミ箱から替える */}
+      <div>
+        {wide && (
+          <div className="md-top">
+            {bar}
+            {more}
+          </div>
+        )}
+        <textarea
+          ref={bodyRef}
+          className="add-memo memo-sheet-body"
+          aria-label="body"
+          placeholder="本文"
+          data-md="memo"
+          value={form.rest}
+          onChange={(e) => {
+            setForm((f) => ({ ...f, rest: e.target.value }))
+            const el = e.currentTarget
+            keepScroll(el, () => grow(el))
+          }}
+        />
+      </div>
 
-      <SheetFoot onSave={onSave} onDelete={() => setDeleting(true)} />
+      <SheetFoot onSave={onSave} onDelete={() => setDeleting(true)} bar={!wide && tools.field && bar} more={!wide && more} />
     </div>
   )
 }

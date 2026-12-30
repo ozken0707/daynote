@@ -8,8 +8,10 @@ describe('設定の markdown(書ける形の例)', () => {
   })
 
   it('行の形の例は、それぞれの形として読める', () => {
-    expect(MD_BLOCKS.map((s) => parseMarkdown(s).map((b) => b.type).join(','))).toEqual(['h', 'ul', 'ol', 'ul', 'quote', 'code', 'p,hr,p'])
-    const tasks = parseMarkdown(MD_BLOCKS[3])[0]
+    expect(MD_BLOCKS.map((s) => parseMarkdown(s).map((b) => b.type).join(','))).toEqual(['h', 'ul', 'ul', 'ol', 'ul', 'quote', 'code', 'p,hr,p'])
+    const nested = parseMarkdown(MD_BLOCKS[2])[0]
+    expect(nested.type === 'ul' && nested.items.map((i) => i.kids?.length)).toEqual([1])
+    const tasks = parseMarkdown(MD_BLOCKS[4])[0]
     expect(tasks.type === 'ul' && tasks.items.map((i) => i.checked)).toEqual([false, true])
   })
 })

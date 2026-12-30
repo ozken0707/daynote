@@ -25,19 +25,26 @@ export function SheetHead({ kicker, onClose, className = 'add', beforeClose }: {
 /**
  * 一番下の段。中身が長くてもいつも見えるよう画面の下に固定する(キーボードが出ている間はそのすぐ上)。
  * delete はゴミ箱の印だけで、左端に置いて save から離す(押したら呼ぶ側が窓で聞く)。children(done・dropped・pause)は delete の右に並ぶ。
- * save は ⌘(Ctrl)+Enter でも押せる(Sheet.tsx)
+ * save は ⌘(Ctrl)+Enter でも押せる(Sheet.tsx)。
+ * bar: 打つ間だけ、左を Markdown のボタンの列に替える(スマホ)。more: その ⋯ の一覧で、段のすぐ上に開く
  */
-export function SheetFoot({ onSave, onDelete, children }: { onSave: () => void; onDelete?: () => void; children?: ReactNode }) {
+type FootProps = { onSave: () => void; onDelete?: () => void; children?: ReactNode; bar?: ReactNode; more?: ReactNode }
+export function SheetFoot({ onSave, onDelete, children, bar, more }: FootProps) {
   return (
     <div className="sheet-foot">
-      <div className="sheet-foot-left">
-        {onDelete && (
-          <button className="detail-state sheet-delete" aria-label="delete" data-tip="delete" onClick={onDelete}>
-            <Icon name="trash" color="sub" />
-          </button>
-        )}
-        {children}
-      </div>
+      {more}
+      {bar ? (
+        <div className="sheet-foot-left md">{bar}</div>
+      ) : (
+        <div className="sheet-foot-left">
+          {onDelete && (
+            <button className="detail-state sheet-delete" aria-label="delete" data-tip="delete" onClick={onDelete}>
+              <Icon name="trash" color="sub" />
+            </button>
+          )}
+          {children}
+        </div>
+      )}
       <button className="sheet-save" data-save onClick={onSave}>
         save
       </button>

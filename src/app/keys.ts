@@ -1,6 +1,7 @@
 // パソコンのキー操作(仕様書の決まりは本人の依頼 2026-12-21)。
 // 一覧の画面: Control+N で追加シート、Control+T・W・A・M で今日・week・すべて・メモ(タブを押したときと同じ)。
 // シート: ⌘(Ctrl)+Enter で save を押したのと同じ(必須の欄が欠けていれば赤い字)。
+// メモと focus を打つ欄: ⌘B・⌘I・⌘K で太字・斜体・リンク(mdTools)。
 // どれも日本語の変換中は反応しない。一覧のキーは、字を打てる所にカーソルがあるとき・シートが開いているとき・押しっぱなしの2回目以降も反応しない。
 import type { Tab } from '../list/tabOrder'
 
@@ -39,6 +40,16 @@ export function listKey(e: KeyLike, ctx: { typing: boolean; sheetOpen: boolean }
   return LIST_KEYS[letterOf(e)] ?? null
 }
 
+/**
+ * メモと focus を打つ欄の、行の中の記法のキー。Mac は ⌘ だけで受け、Control では受けない
+ * (Control+B・K は Mac の入力欄で前から、カーソルを戻す・行の残りを消す働きがある)。Mac 以外は Ctrl
+ */
+export function mdKey(e: KeyLike, mac: boolean): 'bold' | 'italic' | 'link' | null {
+  const [on, other] = mac ? [e.metaKey, e.ctrlKey] : [e.ctrlKey, e.metaKey]
+  if (!on || other || e.altKey || e.shiftKey || e.repeat || composing(e)) return null
+  return ({ b: 'bold', i: 'italic', k: 'link' } as const)[letterOf(e)] ?? null
+}
+
 /** シートの save: ⌘ か Control を押しながら Enter(メモ欄と同じ)。変換中と押しっぱなしの2回目以降は反応しない */
 export function isSaveKey(e: KeyLike) {
   return e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.altKey && !e.repeat && !composing(e)
@@ -73,7 +84,7 @@ export function isTypingTarget(el: Element | null): boolean {
   return (el as HTMLElement).isContentEditable === true
 }
 
-/** 設定の keys のページに並べる(パソコンだけ)。lists は一覧の画面、sheets はシートの中で効く */
+/** 設定の keys のページに並べる(パソコンだけ)。lists は一覧の画面、sheets はシートの中、writing はメモと focus を打つ欄で効く(字下げはメモだけ) */
 export const KEY_GUIDE: { heading: string; keys: { keys: string; name: string }[] }[] = [
   {
     heading: 'lists',
@@ -90,6 +101,16 @@ export const KEY_GUIDE: { heading: string; keys: { keys: string; name: string }[
     keys: [
       { keys: '⌘↩', name: 'save' },
       { keys: 'esc', name: 'close' },
+    ],
+  },
+  {
+    heading: 'writing',
+    keys: [
+      { keys: '⌘B', name: 'bold' },
+      { keys: '⌘I', name: 'italic' },
+      { keys: '⌘K', name: 'link' },
+      { keys: '⇥', name: 'indent' },
+      { keys: '⇧⇥', name: 'outdent' },
     ],
   },
 ]
