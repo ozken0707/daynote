@@ -1,15 +1,32 @@
 // メモ画面の並び(仕様書「メモ画面」): 新しい順で、日付(朝4時の決まり)で区切る。
+import { composing, type KeyLike } from '../app/keys'
 import { logicalDate, parseDateTime } from '../model/dates'
-import { titleText } from '../model/files'
+import { titleText, typedTitle } from '../model/files'
 import type { DateStr, Memo } from '../model/types'
 import { parseMarkdown, type Block, type ListItem } from './mdParse'
 
 export type MemoGroup = { date: DateStr; label: string; memos: Memo[] }
 
-/** 送るときの形: 前後の空白・空行を落とす。空なら null(送れない) */
-export function memoBody(text: string): string | null {
+/** 入力欄の字: まだ送れない / 「# 題名」の1行だけ(本文のシートへ移る) / そのままメモにする(body はファイルに書く字) */
+export type NewMemo = { kind: 'none' } | { kind: 'title'; title: string } | { kind: 'memo'; body: string }
+
+/**
+ * 入力欄の字を読む。前後の空白・空行は落とす。
+ * 1行目が # 1つで始まれば、# を外して題名にする。無ければ題名なしのメモで、1行目を空にして2行目から全部を本文にする
+ */
+export function readNewMemo(text: string): NewMemo {
   const t = text.replace(/\r\n?/g, '\n').replace(/^\s*\n/, '').trimEnd()
-  return t.trim() ? t : null
+  if (!t.trim()) return { kind: 'none' }
+  const [first, ...rest] = t.split('\n')
+  const title = typedTitle(first)
+  if (title === null) return { kind: 'memo', body: `\n${t}` }
+  if (rest.length) return { kind: 'memo', body: [title, ...rest].join('\n') }
+  return title ? { kind: 'title', title } : { kind: 'none' }
+}
+
+/** 入力欄の Enter で本文のシートへ移るか(変換を確定する Enter と、⇧Enter の改行では移らない) */
+export function entersTitle(e: KeyLike, text: string): boolean {
+  return e.key === 'Enter' && !e.shiftKey && !e.altKey && !composing(e) && readNewMemo(text).kind === 'title'
 }
 
 /** 題名(1行目。「# 」などの記号は外す)と本文(2行目から)。本文の前後の空行は落とす */

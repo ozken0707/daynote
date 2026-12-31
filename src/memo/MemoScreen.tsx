@@ -1,11 +1,13 @@
 // メモ画面(Figma「メモ画面 決定版」、決まりは仕様書「メモ画面」)。
-// 一番上に入力欄(1行目が題名)。一覧は新しい順で日付で区切り、全文を出す。パソコンは3列。
+// 一番上に入力欄(「# 題名」と書くと本文のシートへ移り、# が無ければ題名なしのメモ)。一覧は新しい順で日付で区切り、全文を出す。パソコンは3列。
 // メモを押すと開いて、題名と本文を直す・消す(MemoSheet)。
 import { COLS, matches, SIDE, useMatches } from '../ui/media'
+import { flushSync } from 'react-dom'
 import { useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AddSheet } from '../add/AddSheet'
 import { useOpenOnSeq } from '../add/useOpenOnSeq'
 import { defaultDo } from '../add/form'
+import { composing } from '../app/keys'
 import { useEngine } from '../app/sync'
 import { MovingItems } from '../list/Rows'
 import { useNow } from '../list/useNow'
@@ -18,14 +20,14 @@ import { motionOK } from '../today/motion'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
-import { MemoSheet } from './MemoSheet'
+import { MemoSheet, NewMemoSheet } from './MemoSheet'
 import { Icon } from '../ui/Icon'
 import { keepScroll } from '../ui/caret'
 import { MdBar, MdDock, MdMore } from '../ui/MdBar'
 import { useMdTools } from '../ui/mdTools'
 import { useMdFour } from '../settings/mdButtons'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
-import { groupMemos, memoBody, packColumns, splitMemo, toggledCheck } from './build'
+import { entersTitle, groupMemos, packColumns, readNewMemo, splitMemo, toggledCheck } from './build'
 import { InlineMarkdown, Markdown } from './Markdown'
 import './memo.css'
 
@@ -46,6 +48,10 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
   const columns = useColumnCount()
   const [openId, setOpenId] = useState<string | null>(null)
   const closeMemo = useCallback(() => setOpenId(null), [])
+  // 入力欄に「# 題名」と書いて移ったシートの題名。閉じている間は null
+  const [newTitle, setNewTitle] = useState<string | null>(null)
+  const closeNew = useCallback(() => setNewTitle(null), [])
+  const [clearSeq, setClearSeq] = useState(0)
   const undo = useUndo()
   const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
   const [adding, setAdding] = useState(false)
@@ -60,7 +66,13 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
         </header>
         {introSeq > 0 && (
           <div className="memo-list">
-            <MemoInput focusSeq={focusSeq} onSend={(body) => send(body)} />
+            <MemoInput
+              focusSeq={focusSeq}
+              clearSeq={clearSeq}
+              onSend={(body) => send(body)}
+              // 押したその流れの中で描き、本文の欄にカーソルを移す
+              onTitle={(title) => flushSync(() => setNewTitle(title))}
+            />
             {groups.map((g) => (
               <section key={g.date} className="memo-day">
                 <h2 className="heading">{g.label}</h2>
@@ -76,6 +88,15 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
       </button>
       <UndoBar item={undo.item} onDone={undo.clear} />
       <MemoSheet memoId={openId} engine={engine} onClose={closeMemo} onDelete={onDelete} />
+      <NewMemoSheet
+        title={newTitle}
+        onClose={closeNew}
+        onSave={(body) => {
+          closeNew()
+          setClearSeq((n) => n + 1)
+          send(body, SHEET_CLOSE_MS)
+        }}
+      />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('memo')} />
     </div>
   )
@@ -101,12 +122,12 @@ export default function MemoScreen({ focusSeq, addSeq = 0 }: Props) {
     )
   }
 
-  function send(body: string) {
+  function send(body: string, delay = 0) {
     const memo = addMemo(engine, body)
     memo
       .then((m) => {
         // 追加したタスクと同じく、少し上から落ちて止まる
-        expectDrop(`memo:${m.id}`, 0)
+        expectDrop(`memo:${m.id}`, delay)
         return engine.push()
       })
       .catch((e) => console.error(e))
@@ -180,22 +201,35 @@ function MemoItem({ memo, onOpen, onCheck }: { memo: Memo; onOpen: () => void; o
       <span className="memo-dash" aria-hidden>
         —
       </span>
-      {/* 題名を空にして本文だけ残したメモは、題名の行を出さない */}
+      {/* 題名なしのメモは、題名の行を出さない */}
       {title.trim() && (
         <p className="memo-title md-title">
           <InlineMarkdown text={title} plainLinks />
         </p>
       )}
-      {rest && <Markdown className="memo-body" text={rest} onCheck={(line, task) => onCheck(memo, line, task)} />}
+      {rest && <Markdown className={title.trim() ? 'memo-body' : 'memo-body untitled'} text={rest} onCheck={(line, task) => onCheck(memo, line, task)} />}
     </article>
   )
 }
 
-/** 入力欄。1行目が題名で、本文は複数行。↑ で送る。打つ間だけ記法のボタンを出す(スマホはキーボードのすぐ上、600px 以上は欄のすぐ下) */
-function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: string) => void }) {
+/** 入力欄。「# 題名」の1行だけなら Enter か ↑ で本文のシートへ移り(onTitle)、ほかは ↑ で送る。打つ間だけ記法のボタンを出す(スマホはキーボードのすぐ上、600px 以上は欄のすぐ下) */
+type InputProps = {
+  focusSeq: number
+  /** 増えたら欄を空にする(移った先のシートで save したとき。× で閉じたら字は残る) */
+  clearSeq: number
+  onSend: (body: string) => void
+  onTitle: (title: string) => void
+}
+function MemoInput({ focusSeq, clearSeq, onSend, onTitle }: InputProps) {
   const [text, setText] = useState('')
+  const [cleared, setCleared] = useState(clearSeq)
+  if (cleared !== clearSeq) {
+    setCleared(clearSeq)
+    setText('')
+  }
   const ref = useRef<HTMLTextAreaElement>(null)
-  const body = memoBody(text)
+  const memo = readNewMemo(text)
+  const empty = memo.kind === 'none'
   const rootRef = useRef<HTMLDivElement>(null)
   const tools = useMdTools(rootRef)
   const four = useMdFour()
@@ -218,8 +252,9 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
   }, [focusSeq])
 
   const send = () => {
-    if (body === null) return
-    onSend(body)
+    if (memo.kind === 'none') return
+    if (memo.kind === 'title') return onTitle(memo.title)
+    onSend(memo.body)
     setText('')
     ref.current?.focus({ preventScroll: true })
   }
@@ -231,21 +266,25 @@ function MemoInput({ focusSeq, onSend }: { focusSeq: number; onSend: (body: stri
         className="memo-field"
         data-md="memo-new"
         rows={1}
-        placeholder="メモを書く（1行目が題名）"
+        placeholder="メモを書く（# で題名）"
         aria-label="memo"
         value={text}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
-          // Enter は改行。⌘/Ctrl+Enter は幅に関係なくいつでも送れる(変換を確定する Enter では送らない)
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+          // Enter は改行。ただし「# 題名」の1行だけなら本文のシートへ移る。
+          // ⌘/Ctrl+Enter は幅に関係なくいつでも送れる(変換を確定する Enter では送らない)
+          const cmd = e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !composing(e.nativeEvent)
+          if (cmd || entersTitle(e.nativeEvent, text)) {
             e.preventDefault()
+            // 移った先のシートが、同じ ⌘+Enter を save として受けないように
+            e.stopPropagation()
             send()
           }
         }}
       />
-      <button className="memo-send" aria-label="add memo" disabled={body === null} onClick={send}>
+      <button className="memo-send" aria-label="add memo" disabled={empty} onClick={send}>
         <span className="memo-send-box">
-          <Icon name="up" color={body === null ? 'faint' : 'onink'} />
+          <Icon name="up" color={empty ? 'faint' : 'onink'} />
         </span>
       </button>
     </div>

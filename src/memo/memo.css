@@ -84,6 +84,19 @@
   font: 400 13px/20px var(--font-ja);
   color: var(--sub);
 }
+/* 題名なしのメモ: 本文を ink にし、横棒を本文の1行目の高さに合わせる */
+.memo-body.untitled {
+  color: var(--ink);
+}
+.memo-dash:has(+ .untitled) {
+  top: 10px;
+}
+.memo-dash:has(+ .untitled > ul:first-child > .md-task:first-child) {
+  top: 14px;
+}
+.memo-dash:has(+ .untitled > pre:first-child) {
+  top: 16px;
+}
 
 /* 値は src/ui/media.ts の SIDE と同じ */
 @media (min-width: 600px) {

@@ -7,7 +7,7 @@ import { revealCaret } from './caret'
 import { watchKeyboard } from './keyboard'
 import { matches, SIDE } from './media'
 
-/** memo: 開いたメモの本文、memo-new: 新しいメモ(1行目は題名)、focus: 1行ずつの欄(Enter と Tab は続けない) */
+/** memo: 開いたメモの本文、memo-new: 新しいメモ(1行目が # で始まれば題名)、focus: 1行ずつの欄(Enter と Tab は続けない) */
 export type MdField = 'memo' | 'memo-new' | 'focus'
 type FieldEl = HTMLTextAreaElement | HTMLInputElement
 

@@ -1,6 +1,7 @@
 // Markdown の記法を足す・外す・続ける(仕様書「Markdown のボタンとキー」)。
 // 今の字と選んでいる範囲から、書き換える範囲・新しい字・終わったあとに選ぶ範囲を出すだけで、画面には触らない(書くのは mdTools)。
 import { isListLine, spacesPerLevel, writtenLevels } from '../memo/mdList'
+import { typedTitle } from '../model/files'
 import { FENCE, HR, parseInline, type Span } from '../memo/mdParse'
 
 /** 設定の一覧と ⋯ の中に並べる順 */
@@ -488,9 +489,10 @@ export function activeActions(f: Field): MdAction[] {
   return out
 }
 
-/** 新しいメモの題名(1行目)にカーソルがあるか。送るときに前の空行を落とすので、字のある最初の行までを題名とみなす */
+/** 新しいメモの題名(# 1つで始まる1行目)にカーソルがあるか。送るときに前の空行を落とすので、字のある最初の行までを題名とみなす */
 export function inTitleLine(f: Field): boolean {
   const top = /^\s*\n/.exec(f.text)?.[0].length ?? 0
+  if (typedTitle(f.text.slice(top).split('\n', 1)[0]) === null) return false
   const end = f.text.indexOf('\n', top)
   return end < 0 || f.start <= end
 }

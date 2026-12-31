@@ -351,9 +351,10 @@ export function typedTitle(line: string): string | null {
   return /^\s*#(?!#)\s*(.*?)\s*$/.exec(line)?.[1] ?? null
 }
 
-/** 本文の1行目が題名 */
+/** 本文の1行目が題名。題名なしのメモ(1行目が空)は、本文の最初の行を代わりに使う */
 export function memoTitle(m: Memo): string {
-  return titleText(m.body.split('\n')[0] ?? '')
+  const lines = m.body.split('\n')
+  return titleText(lines[0].trim() ? lines[0] : (lines.find((l) => l.trim()) ?? ''))
 }
 
 // ---- focus ----

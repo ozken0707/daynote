@@ -271,11 +271,14 @@ describe('Tab', () => {
 })
 
 describe('新しいメモの題名の行', () => {
-  it('字のある最初の行までが題名', () => {
-    expect(inTitleLine(field('|'))).toBe(true)
-    expect(inTitleLine(field('- 題|\n- a'))).toBe(true)
-    expect(inTitleLine(field('題\n|'))).toBe(false)
-    expect(inTitleLine(field('\n題|\na'))).toBe(true)
-    expect(inTitleLine(field('‹題\na›'))).toBe(true)
+  it('# 1つで始まる1行目だけが題名', () => {
+    expect(inTitleLine(field('# 題|\n- a'))).toBe(true)
+    expect(inTitleLine(field('#題|'))).toBe(true)
+    expect(inTitleLine(field('# 題\n|'))).toBe(false)
+    expect(inTitleLine(field('\n# 題|\na'))).toBe(true)
+    expect(inTitleLine(field('‹# 題\na›'))).toBe(true)
+  })
+  it('# の無い1行目と ## の行は題名ではない(ボタン・Enter・Tab が効く)', () => {
+    for (const s of ['|', '- 題|\n- a', '題|', '## 題|', '題\n# a|']) expect(inTitleLine(field(s))).toBe(false)
   })
 })

@@ -7,7 +7,7 @@ import { addMemo, deleteMemo, memosOf, restoreMemo, saveMemo } from '../sync/ops
 import { MemoryStore } from '../sync/store'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { dateLabel, editedMemoBody, groupMemos, memoBody, memoError, packColumns, splitMemo, toggledCheck } from './build'
+import { dateLabel, editedMemoBody, entersTitle, groupMemos, memoError, packColumns, readNewMemo, splitMemo, toggledCheck } from './build'
 import { InlineMarkdown, Markdown } from './Markdown'
 import { inlineText, parseInline, parseMarkdown, type ListBlock } from './mdParse'
 
@@ -30,11 +30,60 @@ describe('メモを送る', () => {
     expect(memosOf(e)).toHaveLength(1)
   })
 
-  it('前後の空白と空行は落とす。空白だけなら送れない', () => {
-    expect(memoBody('\n\n  題名\n本文\n\n')).toBe('  題名\n本文')
-    expect(memoBody(' \n \n')).toBeNull()
-    expect(memoBody('')).toBeNull()
-    expect(memoBody('a\r\nb')).toBe('a\nb')
+  it('# が無ければ題名なし。前後の空行は落とし、1行目を空にして全部を本文にする', () => {
+    expect(readNewMemo('\n\n  一\n二\n\n')).toEqual({ kind: 'memo', body: '\n  一\n二' })
+    expect(readNewMemo('1行だけ')).toEqual({ kind: 'memo', body: '\n1行だけ' })
+    expect(readNewMemo('a\r\nb')).toEqual({ kind: 'memo', body: '\na\nb' })
+    expect(readNewMemo('- 牛乳\n- 卵')).toEqual({ kind: 'memo', body: '\n- 牛乳\n- 卵' })
+    expect(readNewMemo('## 見出し')).toEqual({ kind: 'memo', body: '\n## 見出し' })
+    expect(splitMemo('\n- 牛乳\n- 卵')).toEqual({ title: '', rest: '- 牛乳\n- 卵' })
+  })
+
+  it('空白だけ・# だけなら送れない', () => {
+    for (const s of ['', ' \n \n', '#', '# \n']) expect(readNewMemo(s)).toEqual({ kind: 'none' })
+  })
+
+  it('「# 題名」の1行だけなら本文のシートへ移る。後ろの空白は無くてもよい', () => {
+    expect(readNewMemo('# 旅行')).toEqual({ kind: 'title', title: '旅行' })
+    expect(readNewMemo('\n #旅行 \n')).toEqual({ kind: 'title', title: '旅行' })
+  })
+
+  it('# の1行目の下に本文もあれば、# を外してそのままメモにする', () => {
+    expect(readNewMemo('# 旅行\n\n# 持ち物\n- 傘')).toEqual({ kind: 'memo', body: '旅行\n\n# 持ち物\n- 傘' })
+    expect(readNewMemo('#旅行\n傘')).toEqual({ kind: 'memo', body: '旅行\n傘' })
+  })
+
+  it('Enter で移るのは「# 題名」の1行だけのとき。変換を確定する Enter・⇧Enter では移らない', () => {
+    const enter = { key: 'Enter', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false }
+    expect(entersTitle(enter, '# 旅行')).toBe(true)
+    expect(entersTitle({ ...enter, metaKey: true }, '#旅行')).toBe(true)
+    expect(entersTitle({ ...enter, isComposing: true }, '# 旅行')).toBe(false)
+    expect(entersTitle({ ...enter, keyCode: 229 }, '# 旅行')).toBe(false)
+    expect(entersTitle({ ...enter, shiftKey: true }, '# 旅行')).toBe(false)
+    for (const s of ['旅行', '## 旅行', '# 旅行\n傘', '#', '']) expect(entersTitle(enter, s)).toBe(false)
+  })
+
+  it('移ったシートの save: 本文は空でもよい。題名を消して本文だけなら題名なし', () => {
+    expect(editedMemoBody('', '旅行', '')).toBe('旅行')
+    expect(editedMemoBody('', '旅行', '- 傘')).toBe('旅行\n- 傘')
+    expect(editedMemoBody('', '', '- 傘')).toBe('\n- 傘')
+  })
+
+  it('題名なしを書いて読むと、1行目が空のまま。前からあるメモの1行目は題名のまま', async () => {
+    const e = new SyncEngine(new MemoryStore(), new FakeDrive(), { now: () => NOW })
+    await e.init()
+    await e.sync()
+    const old = await addMemo(e, '前の題名\n本文', NOW)
+    const before = e.getDoc(`memo:${old.id}`)!.text
+    const m = readNewMemo('- [ ] 一\n二')
+    const made = await addMemo(e, m.kind === 'memo' ? m.body : '', new Date('2026-12-18T10:05:00+09:00'))
+    await e.sync()
+    const read = parseMemo(e.getDoc(`memo:${made.id}`)!.text!)
+    expect(read.body).toBe('\n- [ ] 一\n二')
+    expect(toggledCheck(read.body, read.body, 0, '一')).toBe('\n- [x] 一\n二')
+    expect(memoTitle(read)).toBe('- [ ] 一')
+    expect(e.getDoc(`memo:${old.id}`)!.text).toBe(before)
+    expect(memoTitle(old)).toBe('前の題名')
   })
 
   it('1行目が題名、2行目からが本文', () => {
