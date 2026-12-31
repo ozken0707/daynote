@@ -1,6 +1,6 @@
 // 追加シートの中身の決まり(仕様書「追加シート」「タスクの項目」)。画面から切り離して試せるようにする。
 import { addDays } from '../model/dates'
-import type { Area, DateStr, Kind, Priority, Section, Themes, Tier, TimeStr, Weekday } from '../model/types'
+import type { Area, DateStr, Kid, Kind, Priority, Section, Themes, Tier, TimeStr, Weekday } from '../model/types'
 import { WEEKDAYS } from '../model/types'
 import { toggleDate } from '../model/progress'
 import { kindAllowed } from '../model/kind'
@@ -37,6 +37,9 @@ export type TaskForm = {
   goal: string
   /** hobbies だけ。必須。最初は main */
   tier: Tier
+  /** 繰り返しの詳細だけ。子タスクと、「子タスクを追加」に打ちかけの字 */
+  kids?: Kid[]
+  kidText?: string
 }
 
 /**

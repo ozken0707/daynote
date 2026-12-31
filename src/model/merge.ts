@@ -1,10 +1,11 @@
 // 2台がオフラインで直したときの合わせ方(仕様書「繰り返しの完了」「状態表示」)。
 // - タスク・繰り返しの定義・メモ: updated が後のほうを丸ごと残す。ただしタスクの進めた日(progressed)だけは両方残す
 // - 趣味の時間: log を両方残す。片方で取り消した分は、前に合わせた時点(base)と比べて消す
+// - 繰り返しの途中まで: 終えた子を両方残す。片方で外した子は、同じく base と比べて外す
 import { parseDateTime } from './dates'
-import { serializeMemo, serializeRepeat, serializeRepeatDone, serializeTask } from './files'
+import { serializeMemo, serializeRepeat, serializeRepeatDone, serializeRepeatPartial, serializeTask } from './files'
 import { mergeDates } from './progress'
-import type { LogEntry, Memo, Repeat, RepeatDone, Task } from './types'
+import type { Kid, LogEntry, Memo, Repeat, RepeatDone, RepeatPartial, Task } from './types'
 
 function laterOf<T extends { updated: string }>(a: T, b: T, serialize: (x: T) => string): T {
   const ta = parseDateTime(a.updated).getTime()
@@ -77,4 +78,21 @@ export function mergeRepeatDone(a: RepeatDone, b: RepeatDone, base?: RepeatDone)
   const merged: RepeatDone = { ...main }
   if (a.log || b.log) merged.log = mergeLogs(a.log ?? [], b.log ?? [], base?.log)
   return merged
+}
+
+/** 終えた子を合わせる。base にあって片方から消えている子は、その端末で外したものとして外す(log と同じ)。並びと名前は a を先に使う */
+export function mergeKids(a: readonly Kid[], b: readonly Kid[], base: readonly Kid[] = []): Kid[] {
+  const has = (list: readonly Kid[], id: string) => list.some((k) => k.id === id)
+  const removed = base.filter((k) => !has(a, k.id) || !has(b, k.id))
+  return [...a, ...b.filter((k) => !has(a, k.id))].filter((k) => !has(removed, k.id))
+}
+
+/** 同じ繰り返し・同じ日の途中までを合わせる。kids が空になったら(全部外されたら)、呼ぶ側でファイルを消す */
+export function mergeRepeatPartial(a: RepeatPartial, b: RepeatPartial, base?: RepeatPartial): RepeatPartial {
+  if (a.repeat !== b.repeat || a.date !== b.date) {
+    throw new Error(`違う途中までは合わせられません: ${a.repeat}_${a.date} / ${b.repeat}_${b.date}`)
+  }
+  // 時刻を持たないので、名前・並びは、どちらの端末でも同じほうが選ばれるよう中身の文字で決める
+  const [main, other] = serializeRepeatPartial(a) >= serializeRepeatPartial(b) ? [a, b] : [b, a]
+  return { ...main, kids: mergeKids(main.kids, other.kids, base?.kids) }
 }

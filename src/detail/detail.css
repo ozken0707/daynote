@@ -98,6 +98,29 @@
   background-size: 100% 1px;
 }
 
+/* 繰り返しの子: 名前の欄と、右の端の ×(見た目16px、押せる範囲44px)。save で効く */
+.detail-kid-name {
+  flex: 1 0 0;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 14px/20px var(--font-ja);
+  outline: none;
+}
+.detail-kid-remove {
+  flex-shrink: 0;
+  width: 44px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: -14px;
+}
+
 /* 子タスクを追加 + ↑ */
 .detail-add-kid {
   display: flex;
@@ -115,6 +138,15 @@
   color: var(--ink);
   font: 400 14px/21px var(--font-ja);
   outline: none;
+}
+/* 繰り返しの子の欄: 送ったとき、下の段(61px)とキーボードに隠れない所で止める */
+.detail-kid-name,
+.detail-add-kid.of-repeat .detail-add-kid-input {
+  scroll-margin-bottom: calc(69px + var(--kb, 0px) + env(safe-area-inset-bottom, 0px));
+}
+/* 繰り返しでは details の印が無い。欄の幅はタスクの子と同じにする */
+.detail-add-kid.of-repeat .detail-add-kid-input {
+  margin-right: 36px;
 }
 .detail-add-kid-input::placeholder {
   color: var(--faint);

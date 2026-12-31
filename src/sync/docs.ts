@@ -5,6 +5,7 @@ import {
   parseMemo,
   parseRepeat,
   parseRepeatDone,
+  parseRepeatPartial,
   parseTask,
   parseThemes,
   repeatDoneFileName,
@@ -12,7 +13,7 @@ import {
 import { parseRepeatOrder, REPEAT_ORDER_FILE } from '../model/repeatOrder'
 import { parseTaskOrder, TASK_ORDER_FILE } from '../model/taskOrder'
 
-export type DocKind = 'task' | 'repeat' | 'repeatDone' | 'memo' | 'focus' | 'themes' | 'repeatOrder' | 'taskOrder'
+export type DocKind = 'task' | 'repeat' | 'repeatDone' | 'repeatPartial' | 'memo' | 'focus' | 'themes' | 'repeatOrder' | 'taskOrder'
 
 /** 目次の1行: ドライブのどのファイルか */
 export type RemoteRef = {
@@ -24,7 +25,7 @@ export type RemoteRef = {
 }
 
 export type Doc = {
-  /** 例 task:20261217-1030-a3f9、repeatDone:<repeat>_<date>、focus */
+  /** 例 task:20261217-1030-a3f9、repeatDone:<repeat>_<date>、repeatPartial:<repeat>_<date>、focus */
   key: string
   kind: DocKind
   /** 手元の中身。null は消した(まだドライブのゴミ箱へ送っていない) */
@@ -56,6 +57,7 @@ export function keyFromPath(path: string): { key: string; kind: DocKind } | null
   if (parts.length === 3 && parts[0] === 'done' && /^\d{4}-\d{2}$/.test(parts[1])) {
     return DONE_FILE.test(name) ? { key: `repeatDone:${id}`, kind: 'repeatDone' } : { key: `task:${id}`, kind: 'task' }
   }
+  if (parts.length === 3 && parts[0] === 'partial' && /^\d{4}-\d{2}$/.test(parts[1]) && DONE_FILE.test(name)) return { key: `repeatPartial:${id}`, kind: 'repeatPartial' }
   return null
 }
 
@@ -73,6 +75,10 @@ export function pathFor(kind: DocKind, text: string): string {
     case 'repeatDone': {
       const d = parseRepeatDone(text)
       return `done/${monthOf(d.date)}/${repeatDoneFileName(d.repeat, d.date)}`
+    }
+    case 'repeatPartial': {
+      const p = parseRepeatPartial(text)
+      return `partial/${monthOf(p.date)}/${repeatDoneFileName(p.repeat, p.date)}`
     }
     case 'memo':
       return `memos/${parseMemo(text).id}.md`
@@ -93,6 +99,7 @@ export function check(kind: DocKind, text: string): void {
     task: parseTask,
     repeat: parseRepeat,
     repeatDone: parseRepeatDone,
+    repeatPartial: parseRepeatPartial,
     memo: parseMemo,
     focus: parseFocus,
     themes: parseThemes,

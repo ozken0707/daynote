@@ -1,23 +1,27 @@
 // 手元とドライブの両方で変わっていたときに、どちらを残すか(仕様書・本人の答え 2026-12-17)。
 // - タスク・繰り返し・メモ: updated が後のほう(タスクの進めた日 progressed は両方残す)
 // - 趣味の時間(繰り返しの完了): log を両方残す
+// - 繰り返しの途中まで: 終えた子を両方残し、片方で外した子は外す(手元かドライブで全部外して消していても、同じように数える)
 // - focus.md・themes.yaml・repeat-order.yaml・task-order.yaml: ファイル全体で後から直したほう
 // - 消したのと足した・直したのがぶつかったら、足した・直したほう
 import {
   parseMemo,
   parseRepeat,
   parseRepeatDone,
+  parseRepeatPartial,
   parseTask,
   serializeMemo,
   serializeRepeat,
   serializeRepeatDone,
+  serializeRepeatPartial,
   serializeTask,
 } from '../model/files'
-import { mergeMemo, mergeRepeat, mergeRepeatDone, mergeTask } from '../model/merge'
+import { mergeMemo, mergeKids, mergeRepeat, mergeRepeatDone, mergeRepeatPartial, mergeTask } from '../model/merge'
 import type { Doc } from './docs'
 
 /** 戻り値 null は「消す」 */
 export function resolve(local: Doc, remoteText: string, remoteModified: string): string | null {
+  if (local.kind === 'repeatPartial') return resolvePartial(local, remoteText)
   // 手元で消した間に、ドライブで直されていた → 直したほうを残す
   if (local.text === null) return remoteText
   const lt = local.text
@@ -43,4 +47,20 @@ export function resolve(local: Doc, remoteText: string, remoteModified: string):
       return localAt > Date.parse(remoteModified) ? lt : remoteText
     }
   }
+}
+
+function resolvePartial(local: Doc, remoteText: string): string | null {
+  const theirs = parseRepeatPartial(remoteText)
+  const base = local.base ? parseRepeatPartial(local.base) : undefined
+  // 手元で全部外していたら、前に合わせたあとで別の端末が終えた子だけが残る
+  const merged = local.text === null ? { ...theirs, kids: mergeKids(theirs.kids, [], base?.kids) } : mergeRepeatPartial(parseRepeatPartial(local.text), theirs, base)
+  return merged.kids.length ? serializeRepeatPartial(merged) : null
+}
+
+/** ドライブで消されていた途中まで(別の端末で全部外した)に、手元で足した子だけを残す。何も残らなければ null */
+export function partialAfterRemoved(doc: Doc): string | null {
+  if (doc.text === null) return null
+  const mine = parseRepeatPartial(doc.text)
+  const kids = mergeKids(mine.kids, [], doc.base ? parseRepeatPartial(doc.base).kids : [])
+  return kids.length ? serializeRepeatPartial({ ...mine, kids }) : null
 }

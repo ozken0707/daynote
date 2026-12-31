@@ -101,7 +101,7 @@ export function withoutTopFolder<T extends { path: string }>(files: readonly T[]
   if (!top || ROOT_NAMES.has(top) || !files.every((f) => f.path.startsWith(`${top}/`))) return [...files]
   return files.map((f) => ({ ...f, path: f.path.slice(top.length + 1) }))
 }
-const ROOT_NAMES = new Set(['tasks', 'done', 'repeats', 'memos', 'inbox'])
+const ROOT_NAMES = new Set(['tasks', 'done', 'partial', 'repeats', 'memos', 'inbox'])
 
 /**
  * 保存先を選べる端末か: Mac の Chrome だけ。Android の Chrome にも同じ機能があり、iPad は Mac と名乗るので、

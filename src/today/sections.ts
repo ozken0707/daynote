@@ -18,7 +18,7 @@ import {
   weekdayOf,
   type DueColor,
 } from '../model/dates'
-import type { DateStr, FocusLine, Repeat, RepeatDone, Task, Tier } from '../model/types'
+import type { DateStr, FocusLine, Repeat, RepeatDone, RepeatPartial, Task, Tier } from '../model/types'
 import { copyKey } from '../list/rowKey'
 import { subText, type SubParts } from '../list/subFit'
 
@@ -121,7 +121,8 @@ export function rowDue(t: Task, real: DateStr, farTime = false): RowDue | undefi
 
 export type TaskRow = {
   key: string
-  kind: 'task' | 'repeat'
+  /** repeatKid: 繰り返しの子(id は kidRowId) */
+  kind: 'task' | 'repeat' | 'repeatKid'
   id: string
   title: string
   /** 2行目 */
@@ -151,6 +152,10 @@ export type TaskRow = {
    */
   range?: string
 }
+
+/** 繰り返しの子の行の id。子の id は繰り返しをまたぐと重なるので、親の id と合わせる */
+export const kidRowId = (repeatId: string, kidId: string) => `${repeatId}/${kidId}`
+export const splitKidRowId = (id: string) => ({ repeatId: id.slice(0, id.lastIndexOf('/')), kidId: id.slice(id.lastIndexOf('/') + 1) })
 
 export type HobbyRow = {
   key: string
@@ -190,6 +195,8 @@ export type TodayInput = {
   tasks: Task[]
   repeats: Repeat[]
   repeatDones: RepeatDone[]
+  /** 繰り返しの子だけを終えた分 */
+  repeatPartials?: RepeatPartial[]
   focus: FocusLine[]
   /** repeat-order.yaml の並び。無ければ作った順 */
   repeatOrder?: RepeatOrder
@@ -453,10 +460,10 @@ export function allDayKey(t: Task) {
 const minutesOn = (dones: RepeatDone[], id: string, from: DateStr, to: DateStr) =>
   dones.filter((d) => d.repeat === id && d.date >= from && d.date <= to).reduce((sum, d) => sum + (d.log ?? []).reduce((s, l) => s + l.min, 0), 0)
 
-/** その日の一覧から、休止で外れるか。休んでいても、その日のチェック(hobbies はその日の時間)があれば残す */
-export function restsOn(r: Repeat, date: DateStr, dones: RepeatDone[]): boolean {
+/** その日の一覧から、休止で外れるか。休んでいても、その日のチェック(hobbies はその日の時間)か、途中まで終えた子があれば残す */
+export function restsOn(r: Repeat, date: DateStr, dones: RepeatDone[], partials: RepeatPartial[] = []): boolean {
   if (!pauseOn(r, date)) return false
-  return r.section === 'hobbies' ? !minutesOn(dones, r.id, date, date) : !dones.some((d) => d.repeat === r.id && d.date === date)
+  return r.section === 'hobbies' ? !minutesOn(dones, r.id, date, date) : ![...dones, ...partials].some((d) => d.repeat === r.id && d.date === date)
 }
 
 /** date の一覧。今日なら今日の見出し、ほかの日ならその日の見出し */
@@ -525,20 +532,35 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
   const wd = weekdayOf(date)
   const byOrder = compareRepeats(input.repeatOrder)
   // 並びは repeat-order.yaml の順(完了したものは一番下)。2行目はテーマ(無ければエリア)、どちらも無ければ1行
+  const partials = input.repeatPartials ?? []
+  const kidsDone = new Map(partials.filter((p) => p.date === date).map((p) => [p.repeat, new Set(p.kids.map((k) => k.id))]))
+  /** 親の下に出す子。親が完了なら全部完了の形。終えた子は一番下、並びは kids の順で、動かせるのは未完了どうし・完了どうし */
+  const kidRows = (r: Repeat): TaskRow[] => {
+    const rows = (r.kids ?? []).map((k): TaskRow => {
+      const id = kidRowId(r.id, k.id)
+      const done = doneOn.has(r.id) || !!kidsDone.get(r.id)?.has(k.id)
+      return { key: `repeatKid:${id}`, kind: 'repeatKid', id, title: k.title, done, checkable, child: true, parent: `repeat:${r.id}`, range: `kids:${r.id}|${done ? 'done' : 'todo'}` }
+    })
+    const count = (range?: string) => rows.filter((x) => x.range === range).length
+    return rows.map((x) => (count(x.range) > 1 ? x : { ...x, range: undefined })).sort((a, b) => Number(a.done) - Number(b.done))
+  }
   const repeatRows = (list: Repeat[]): TaskRow[] =>
     [...list]
       .sort((a, b) => Number(doneOn.has(a.id)) - Number(doneOn.has(b.id)) || byOrder(a, b))
-      .map((r) => ({
-        key: `repeat:${r.id}`,
-        kind: 'repeat' as const,
-        id: r.id,
-        title: r.title,
-        sub: r.theme ?? r.area,
-        done: doneOn.has(r.id),
-        checkable,
-      }))
+      .flatMap((r) => [
+        {
+          key: `repeat:${r.id}`,
+          kind: 'repeat' as const,
+          id: r.id,
+          title: r.title,
+          sub: r.theme ?? r.area,
+          done: doneOn.has(r.id),
+          checkable,
+        },
+        ...kidRows(r),
+      ])
 
-  const ofSection = (s: Repeat['section']) => input.repeats.filter((r) => r.section === s && !restsOn(r, date, input.repeatDones))
+  const ofSection = (s: Repeat['section']) => input.repeats.filter((r) => r.section === s && !restsOn(r, date, input.repeatDones, partials))
   const everyday = repeatRows(ofSection('everyday'))
   const weekly = repeatRows(ofSection('weekly').filter((r) => r.days?.includes(wd)))
   const other = repeatRows(ofSection('other'))
@@ -628,18 +650,20 @@ export const settled = (r: TaskRow) => r.done || r.progress === 'done'
 /**
  * row を完了にした・進めたときの方眼の光り方。その日の最後の1件(タスクとして数え、写しを二重に数えない)なら day、
  * 終わりの形になる行の見出しのどれかが全部終わるなら section、ほかは check(進めたときは薄く小さい progress)の輪だけ。
+ * 繰り返しの子は、押したときは輪だけで、day・section にも数えない(親だけで数える)。
  * 進めた行もその日の分は終わりと数える。essential と do today の両方に出ているものは、do today の側で進めたら終わり
  */
 export function glowOf(v: TodayView, row: TaskRow, how: 'done' | 'progress' = 'done'): 'day' | 'section' | 'check' | 'progress' {
+  if (row.kind === 'repeatKid') return 'check'
   const all = groupsOf(v)
     .flatMap(([, rows]) => rows)
-    .filter((o) => o.checkable)
+    .filter((o) => o.checkable && o.kind !== 'repeatKid')
   const others = all.filter((o) => !sameItem(o, row))
   if (others.every((o) => settled(o) || all.some((x) => sameItem(x, o) && settled(x)))) return 'day'
   // 進めたときに形が変わるのは、押した行だけ(essential の側はそのまま)
   const mine = (o: TaskRow) => (how === 'progress' ? o.key === row.key : sameItem(o, row))
   const places = placesOf(v, row).filter((p) => mine(p.row))
-  if (places.some((p) => p.rows.every((o) => mine(o) || settled(o) || !o.checkable))) return 'section'
+  if (places.some((p) => p.rows.every((o) => mine(o) || settled(o) || !o.checkable || o.kind === 'repeatKid'))) return 'section'
   return how === 'progress' ? 'progress' : 'check'
 }
 

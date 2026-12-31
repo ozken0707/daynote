@@ -12,7 +12,7 @@ import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind,
 import type { Remote, RemoteFile } from './remote'
 import { mapPool, READ_AT_ONCE } from './pool'
 import { guardShared, readTask } from './readTask'
-import { resolve } from './resolve'
+import { partialAfterRemoved, resolve } from './resolve'
 import { replaceThemeLine } from './themeLine'
 import type { DocStore } from './store'
 
@@ -102,12 +102,12 @@ export type ThemeRename = {
 }
 
 /**
- * ある繰り返しの、done/ の1か月分(記録の表と棒に使う)。days はやった日 → その日の分の合計。
+ * ある繰り返しの、done/ と partial/ の1か月分(記録の表と棒に使う)。days はやった日 → その日の分の合計、partials は子だけ途中までやった日(minutes のときは読まない)。
  * - read: 全部分かっている(今月と先月は手元の写し、それより前は読み終えたもの)
  * - unread・reading・failed: まだ読んでいない・読んでいる途中・読めなかった。days は手元に写しがあればそれ
  */
-export type DoneMonth = { state: 'read' | 'unread' | 'reading' | 'failed'; days: Map<DateStr, number>; offline?: boolean }
-type OldMonth = { state: 'read' | 'reading' | 'failed'; days: Map<DateStr, number>; offline?: boolean; job: Promise<void> }
+export type DoneMonth = { state: 'read' | 'unread' | 'reading' | 'failed'; days: Map<DateStr, number>; partials: Set<DateStr>; offline?: boolean }
+type OldMonth = { state: 'read' | 'reading' | 'failed'; days: Map<DateStr, number>; partials: Set<DateStr>; offline?: boolean; job: Promise<void> }
 
 /**
  * done/ の1か月分のタスク(終えたタスクの一覧に使う)。tasks は state が read のときだけ入る。
@@ -134,6 +134,8 @@ class StaleRead extends Error {}
 const oldMonthKey = (repeatId: string, month: string, minutes: boolean) => `${repeatId} ${month} ${minutes}`
 const totalOf = (log: LogEntry[] = []) => log.reduce((sum, l) => sum + l.min, 0)
 
+type PartialFolders = { roots: string[]; months: Record<string, string[]> }
+
 type Options = {
   now?: () => Date
   log?: (msg: string) => void
@@ -145,6 +147,11 @@ export class SyncEngine {
   private docs = new Map<string, Doc>()
   /** フォルダのパス('' は daynote、'tasks'、'done/2026-12' など)→ id */
   private folders: Record<string, string> = {}
+  /**
+   * partial/ のフォルダの id。最初に書くときに作るので、2台がそれぞれ作って同じ名前のものが2つあることがある。
+   * 読むときは全部、書くときは folders にあるほう
+   */
+  private partialFolders: PartialFolders = { roots: [], months: {} }
   private state: SyncState = { syncing: false, unreadable: [] }
   private listeners = new Set<() => void>()
   private rename: ThemeRename | null = null
@@ -176,6 +183,7 @@ export class SyncEngine {
   async init() {
     for (const d of await this.store.loadAll()) this.docs.set(d.key, d)
     this.folders = (await this.store.getMeta<Record<string, string>>('folders')) ?? {}
+    this.partialFolders = (await this.store.getMeta<PartialFolders>('partialFolders')) ?? { roots: [], months: {} }
     this.state.lastSync = await this.store.getMeta<string>('lastSync')
     this.state.unreadable = (await this.store.getMeta<Unreadable[]>('unreadable')) ?? []
     this.rename = (await this.store.getMeta<ThemeRename>('themeRename')) ?? null
@@ -230,6 +238,22 @@ export class SyncEngine {
       .sort()[0]
   }
 
+  /** 記録で戻れる一番古い月(done/ か partial/ にある一番古い月) */
+  oldestLogMonth(): string | undefined {
+    const partial = Object.keys(this.partialFolders.months).filter((m) => DONE_MONTH.test(m))
+    return [this.oldestDoneMonth(), ...partial].filter((m) => m !== undefined).sort()[0]
+  }
+
+  /** その月の partial/ のフォルダ。今月と先月は手元にあるので空 */
+  private oldPartials(month: string): string[] {
+    return doneMonthsToLoad(this.now()).includes(month) ? [] : (this.partialFolders.months[month] ?? [])
+  }
+
+  /** 記録のために読みに行く月か */
+  private needsLog(month: string, minutes: boolean): boolean {
+    return !!this.oldFolder(month) || (!minutes && this.oldPartials(month).length > 0)
+  }
+
   /** その月のフォルダの id。今月と先月(いつも手元にある)と、フォルダの無い月は読まなくてよいので undefined */
   private oldFolder(month: string): string | undefined {
     return doneMonthsToLoad(this.now()).includes(month) ? undefined : this.folders[`done/${month}`]
@@ -237,28 +261,36 @@ export class SyncEngine {
 
   /** その月にやった日。minutes: 時間も要る(hobbies)。読みに行くのは readDoneMonth */
   doneMonth(repeatId: string, month: string, minutes: boolean): DoneMonth {
-    const old = this.oldFolder(month) ? this.oldMonths.get(oldMonthKey(repeatId, month, minutes)) : undefined
+    const needs = this.needsLog(month, minutes)
+    const old = needs ? this.oldMonths.get(oldMonthKey(repeatId, month, minutes)) : undefined
     const read = old?.state === 'read'
     const days = new Map(read ? old.days : [])
+    const partials = new Set(read ? old.partials : [])
     const prefix = `repeatDone:${repeatId}_${month}-`
+    const partialPrefix = `repeatPartial:${repeatId}_${month}-`
     for (const d of this.docs.values()) {
       // 読み終えた月では、まだ送っていない手元の直しだけを重ねる
-      if (!d.key.startsWith(prefix) || (read && !d.dirty)) continue
+      const partial = d.key.startsWith(partialPrefix)
+      if (!(partial || d.key.startsWith(prefix)) || (read && !d.dirty)) continue
       const date = d.key.slice(-10)
+      if (partial) {
+        if (d.text === null) partials.delete(date)
+        else if (!minutes) partials.add(date)
+        continue
+      }
       if (d.text === null) days.delete(date)
       else days.set(date, totalOf(parseRepeatDone(d.text).log))
     }
-    return { state: this.oldFolder(month) ? (old?.state ?? 'unread') : 'read', days, offline: old?.offline }
+    return { state: needs ? (old?.state ?? 'unread') : 'read', days, partials, offline: old?.offline }
   }
 
   /**
    * 先月より前の1か月分を、ある繰り返しの分だけ読む。読み終えた月と読んでいる途中の月は読みに行かず、読めなかった月は読み直す。
-   * everyday・weekly・other はファイルの名前で日が分かるので一覧だけ、minutes(hobbies)のときはその繰り返しのファイルの中身も読む。
+   * everyday・weekly・other はファイルの名前で日が分かるので一覧だけ(partial/ も。どちらか片方でも読めなければ、読めなかった月)、minutes(hobbies)のときはその繰り返しのファイルの中身も読む。
    * 同期の順番待ちには入れない(足した時間を送るのを待たせない)。同期の失敗としても数えない
    */
   readDoneMonth(repeatId: string, month: string, minutes: boolean): Promise<void> {
-    const folder = this.oldFolder(month)
-    if (!folder) return Promise.resolve()
+    if (!this.needsLog(month, minutes)) return Promise.resolve()
     const months = this.oldMonths
     const key = oldMonthKey(repeatId, month, minutes)
     const before = months.get(key)
@@ -269,20 +301,33 @@ export class SyncEngine {
       Object.assign(entry, m)
       this.emit()
     }
-    const job = this.readOldMonth(folder, repeatId, month, minutes).then(
-      (days) => put({ state: 'read', days }),
+    const job = Promise.all([this.readOldMonth(this.oldFolder(month), repeatId, month, minutes), minutes ? new Set<DateStr>() : this.readOldPartials(repeatId, month)]).then(
+      ([days, partials]) => put({ state: 'read', days, partials }),
       (e) => {
         this.log(`${month} の記録を読めませんでした: ${(e as Error).message}`)
-        put({ state: 'failed', days: new Map(), offline: classifyError(e).kind === 'network' })
+        put({ state: 'failed', days: new Map(), partials: new Set(), offline: classifyError(e).kind === 'network' })
       },
     )
-    const entry: OldMonth = { state: 'reading', days: new Map(), job }
+    const entry: OldMonth = { state: 'reading', days: new Map(), partials: new Set(), job }
     months.set(key, entry)
     this.emit()
     return job
   }
 
-  private async readOldMonth(folder: string, repeatId: string, month: string, minutes: boolean): Promise<Map<DateStr, number>> {
+  /** その月の途中までの日。ファイルの名前だけで決める */
+  private async readOldPartials(repeatId: string, month: string): Promise<Set<DateStr>> {
+    const prefix = `repeatPartial:${repeatId}_${month}-`
+    const lists = await Promise.all(this.oldPartials(month).map((id) => this.remote.list(id)))
+    return new Set(
+      lists.flat().flatMap((f) => {
+        const key = f.folder ? undefined : keyFromPath(`partial/${month}/${f.name}`)?.key
+        return key?.startsWith(prefix) ? [key.slice(-10)] : []
+      }),
+    )
+  }
+
+  private async readOldMonth(folder: string | undefined, repeatId: string, month: string, minutes: boolean): Promise<Map<DateStr, number>> {
+    if (!folder) return new Map()
     const prefix = `repeatDone:${repeatId}_${month}-`
     const files = (await this.remote.list(folder)).flatMap((f) => {
       const key = f.folder ? undefined : keyFromPath(`done/${month}/${f.name}`)?.key
@@ -304,7 +349,7 @@ export class SyncEngine {
 
   /** 手元で直した月は、次に開いたときに読み直す */
   private forgetOldMonth(docKey: string) {
-    const [id, date] = docKey.slice('repeatDone:'.length).split('_')
+    const [id, date] = docKey.slice(docKey.indexOf(':') + 1).split('_')
     for (const minutes of [true, false]) this.oldMonths.delete(oldMonthKey(id, date.slice(0, 7), minutes))
   }
 
@@ -457,7 +502,7 @@ export class SyncEngine {
     for (const c of changes) {
       if (c.text !== null) check(c.kind, c.text)
       const d: Doc = this.docs.get(c.key) ?? { key: c.key, kind: c.kind, text: null, base: null, remote: null, dirty: false }
-      if (c.kind === 'repeatDone') this.forgetOldMonth(c.key)
+      if (c.kind === 'repeatDone' || c.kind === 'repeatPartial') this.forgetOldMonth(c.key)
       if (c.kind === 'task') this.forgetOldTask(c.key)
       d.text = c.text
       d.dirty = true
@@ -479,6 +524,7 @@ export class SyncEngine {
       this.oldMonths = new Map()
       this.oldTasks = new Map()
       this.folders = {}
+      this.partialFolders = { roots: [], months: {} }
       this.rename = null
       this.state = { syncing: false, unreadable: [] }
       await this.store.clear()
@@ -659,7 +705,9 @@ export class SyncEngine {
     if (!this.isSynced()) throw new NotSyncedError()
     const loaded = new Set(doneMonthsToLoad(this.now()))
     const isOld = (month: string) => DONE_MONTH.test(month) && !loaded.has(month)
-    const months = (await this.remote.list(this.folders.done)).filter((m) => m.folder && isOld(m.name))
+    const tops = [{ name: 'done', id: this.folders.done }, ...this.partialFolders.roots.map((id) => ({ name: 'partial', id }))]
+    const inTops = await Promise.all(tops.map((t) => this.remote.list(t.id)))
+    const months = tops.flatMap((t, i) => inTops[i].filter((m) => m.folder && isOld(m.name)).map((m) => ({ id: m.id, path: `${t.name}/${m.name}` })))
     const lists = await mapPool(months, READ_AT_ONCE, (m) => this.remote.list(m.id))
 
     // 古い月のファイル。同じものが2つあれば、後から直されたほう
@@ -667,7 +715,7 @@ export class SyncEngine {
     const old = new Map<string, Old>()
     months.forEach((m, i) => {
       for (const file of lists[i]) {
-        const path = `done/${m.name}/${file.name}`
+        const path = `${m.path}/${file.name}`
         const k = file.folder ? null : keyFromPath(path)
         if (!k) continue
         const other = old.get(k.key)
@@ -705,7 +753,7 @@ export class SyncEngine {
         continue
       }
       if (d.text === null || !d.remote) continue
-      const month = /^done\/([^/]+)\//.exec(d.remote.path)?.[1]
+      const month = /^(?:done|partial)\/([^/]+)\//.exec(d.remote.path)?.[1]
       if (month && isOld(month)) continue // 古い月は、ドライブの一覧にあるものだけ
       old.delete(d.key)
       if (broken.has(d.remote.path)) continue
@@ -800,8 +848,25 @@ export class SyncEngine {
       for (const f of monthLists[i]) if (!f.folder) files.push({ path: `done/${m.name}/${f.name}`, file: f, parentId: m.id })
     })
     for (const m of months) listed.add(`done/${m}`)
+    // partial/ は最初に書くときに作るので、無ければ作らない。同じ名前のものが2つあれば両方見る(書くのは id の小さいほう)
+    const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1)
+    const partial: PartialFolders = { roots: rootItems.filter((x) => x.folder && x.name === 'partial').sort(byId).map((x) => x.id), months: {} }
+    if (partial.roots.length) folders.partial = partial.roots[0]
+    const partialMonths = (await Promise.all(partial.roots.map((id) => this.remote.list(id)))).flat().filter((m) => m.folder).sort(byId)
+    for (const m of partialMonths) {
+      ;(partial.months[m.name] ??= []).push(m.id)
+      folders[`partial/${m.name}`] ??= m.id
+    }
+    const loadPartials = partialMonths.filter((m) => months.has(m.name))
+    const partialLists = await Promise.all(loadPartials.map((m) => this.remote.list(m.id)))
+    loadPartials.forEach((m, i) => {
+      for (const f of partialLists[i]) if (!f.folder) files.push({ path: `partial/${m.name}/${f.name}`, file: f, parentId: m.id })
+    })
+    for (const m of months) listed.add(`partial/${m}`)
     this.folders = folders
+    this.partialFolders = partial
     await this.store.setMeta('folders', folders)
+    await this.store.setMeta('partialFolders', partial)
 
     // 2) 目次と比べ、変わったものだけ中身を取る(6件ずつ同時に)
     const byKey = new Map<string, { kind: DocKind; entries: typeof files }>()
@@ -898,7 +963,10 @@ export class SyncEngine {
       if (byKey.has(doc.key) || !doc.remote) continue
       if (!listed.has(dirname(doc.remote.path))) continue // 見ていないフォルダ(先々月より前の done/ など)
       if (unreadable.some((u) => u.path === doc.remote!.path)) continue
-      if (doc.dirty && doc.text !== null) {
+      // 途中までは、別の端末で全部外したもの。手元で足した子だけを残す
+      const left = doc.kind === 'repeatPartial' ? partialAfterRemoved(doc) : doc.text
+      if (doc.dirty && left !== null) {
+        doc.text = left
         // ドライブで消されたが、手元で直していた → 直したほうを残す(作り直す)
         doc.remote = null
         doc.base = null
@@ -936,11 +1004,16 @@ export class SyncEngine {
 
   private async folderFor(path: string): Promise<string> {
     if (path in this.folders) return this.folders[path]
-    const m = /^done\/(\d{4}-\d{2})$/.exec(path)
-    if (!m || !this.folders.done) throw new Error(`フォルダが分かりません: ${path}`)
-    const f = await this.remote.createFolder(m[1], this.folders.done)
+    const m = /^(done|partial)\/(\d{4}-\d{2})$/.exec(path)
+    // partial/ だけは、最初に書くときに作る
+    const parent = path === 'partial' ? this.folders[''] : m?.[1] === 'partial' ? await this.folderFor('partial') : m && this.folders.done
+    if (!parent) throw new Error(`フォルダが分かりません: ${path}`)
+    const f = await this.remote.createFolder(basename(path), parent)
     this.folders[path] = f.id
+    if (path === 'partial') this.partialFolders.roots.push(f.id)
+    else if (m![1] === 'partial') (this.partialFolders.months[m![2]] ??= []).push(f.id)
     await this.store.setMeta('folders', this.folders)
+    await this.store.setMeta('partialFolders', this.partialFolders)
     return f.id
   }
 

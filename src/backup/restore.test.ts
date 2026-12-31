@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { parseTask, serializeTask } from '../model/files'
 import { SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
-import { addMemo, addRepeat, addSubtask, addTask, addTheme, closeTask, deleteMemo, deleteRepeat, deleteTheme, focusOf, memosOf, reopenTask, repeatsOf, saveFocus, saveMemo, saveTask, saveTaskOrder, setTaskDo, tasksOf, themesOf } from '../sync/ops'
+import { toggleKid, addMemo, addRepeat, addSubtask, addTask, addTheme, closeTask, deleteMemo, deleteRepeat, deleteTheme, focusOf, memosOf, reopenTask, repeatsOf, saveFocus, saveMemo, saveRepeat, saveTask, saveTaskOrder, setTaskDo, tasksOf, themesOf } from '../sync/ops'
 import { MemoryStore } from '../sync/store'
 import type { DiffRow } from './diff'
 import { FakeFolder, FakeStore, fakeLock } from './fakeFolder'
@@ -589,4 +589,43 @@ it('くらべるだけなら、ドライブに1回も書かない', async () => 
   const writes = d.drive.writes
   await d.open()
   expect(d.drive.writes).toBe(writes)
+})
+
+describe('繰り返しの途中まで', () => {
+  const fill = async (e: SyncEngine) => {
+    await addRepeat(e, { title: '筋トレ', section: 'everyday' }, clock.now, 'r1')
+    await saveRepeat(e, { ...repeatsOf(e)[0], kids: [{ id: '0a01', title: '腕立て' }, { id: '0a02', title: '腹筋' }] }, clock.now)
+  }
+  it('先月より前の分も zip に入り、消えていたら同じ中身で戻る。undo で元どおり', async () => {
+    const [now, old] = ['partial/2026-12/r1_2026-12-24.md', 'partial/2026-09/r1_2026-09-03.md']
+    const d = await saved(async (e, drive) => {
+      await fill(e)
+      await toggleKid(e, 'r1', '0a01', '2026-12-24')
+      await e.push()
+      drive.put(old, '---\nrepeat: r1\ntitle: 筋トレ\ndate: 2026-09-03\nkids:\n  - id: 0a02\n    title: 腹筋\n---\n')
+    })
+    const zip = (await readZip(await readBytes(d.folder, DEC24))).map((f) => f.path)
+    expect(zip).toEqual(expect.arrayContaining([now, old]))
+    await toggleKid(d.e, 'r1', '0a01', '2026-12-24')
+    await d.e.push()
+    await d.drive.trash(d.drive.find(old)!.id)
+    await d.e.sync()
+    const r = await ok(d.restore())
+    expect(files(d.drive)).toEqual(d.original)
+    await r.undo()
+    expect(d.drive.paths().filter((p) => p.startsWith('partial/'))).toEqual([])
+  })
+  it('partial/ の無い古い zip から戻しても、今の途中までは消えない', async () => {
+    const d = await saved(async (e) => {
+      await fill(e)
+      await addMemo(e, 'メモ', clock.now)
+    })
+    await deleteMemo(d.e, memosOf(d.e)[0].id)
+    await toggleKid(d.e, 'r1', '0a02', '2026-12-25')
+    await d.e.push()
+    const text = d.drive.find('partial/2026-12/r1_2026-12-25.md')!.text
+    await ok(d.restore())
+    expect(memosOf(d.e)).toHaveLength(1)
+    expect(d.drive.find('partial/2026-12/r1_2026-12-25.md')!.text).toBe(text)
+  })
 })

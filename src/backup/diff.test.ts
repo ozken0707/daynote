@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { serializeMemo, serializeRepeat, serializeTask } from '../model/files'
+import { serializeMemo, serializeRepeat, serializeRepeatPartial, serializeTask } from '../model/files'
 import type { Task } from '../model/types'
 import type { Snapshot } from '../sync/engine'
 import { keyFromPath, pathFor } from '../sync/docs'
@@ -184,4 +184,19 @@ it('Finder で作り直した zip(1段深い・濁点の組み方が違う)も�
   const z = { path: `daynote-2027-03-15/${a.path}`.normalize('NFD'), text: a.text }
   expect(diff([z], [a]).count).toBe(0)
   expect(diff([z], [{ ...a, path: a.path.normalize('NFD') }])).toMatchObject({ count: 0, added: 0 })
+})
+
+describe('繰り返しの子と途中まで', () => {
+  const part = (...titles: string[]): F => ({ path: 'partial/2027-03/r_2027-03-10.md', text: serializeRepeatPartial({ repeat: 'r', title: '筋トレ', date: '2027-03-10', kids: titles.map((title, i) => ({ id: `000${i}`, title })), body: '' }) })
+  const rep = (...titles: string[]): F => ({ path: 'repeats/r.md', text: serializeRepeat({ id: 'r', title: '筋トレ', section: 'everyday', kids: titles.map((title, i) => ({ id: `000${i}`, title })), created: OLD, updated: OLD, body: '' }) })
+  it('今は無い途中までは「3/10 の途中まで 2件」', () => {
+    expect(diff([part('腕立て', '腹筋')], []).sections[0]).toMatchObject({ kind: 'gone', rows: [{ title: '筋トレ', note: '3/10 の途中まで 2件' }] })
+  })
+  it('子の違いは名前を「・」でつなぐ', () => {
+    expect(diff([part('腕立て', '腹筋')], [part('腕立て')]).sections[0].rows[0].fields).toEqual([{ label: 'kids', now: '腕立て', then: '腕立て・腹筋' }])
+    expect(diff([rep('腕立て', '腹筋')], [rep()]).sections[0].rows[0].fields).toEqual([{ label: 'kids', now: 'なし', then: '腕立て・腹筋' }])
+  })
+  it('あとに足した途中までは数えない', () => {
+    expect(diff([], [part('腕立て')])).toMatchObject({ count: 0, added: 0 })
+  })
 })

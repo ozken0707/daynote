@@ -152,13 +152,13 @@ export function buildAll(input: AllInput): AllView {
 
 /**
  * 繰り返しの2行目: テーマ(無ければエリア) · その区分の補足。区分の名前は小見出しにあるので書かない。
- * 補足は weekly なら曜日、hobbies なら週の目標(2.5h/week)と区分。hobbies はエリアを書かない(テーマだけ)。何も無ければ1行
+ * 補足は weekly なら曜日、hobbies なら週の目標(2.5h/week)と区分。hobbies はエリアを書かない(テーマだけ)。子があれば最後に件数(hobbies では出さない)。何も無ければ1行
  */
 export function repeatSub(r: Repeat): string | undefined {
   const parts =
     r.section === 'hobbies'
       ? [r.theme, `${hours(r.target_min ?? 0)}h/week`, r.tier].filter(Boolean)
-      : [r.theme ?? r.area, ...(r.section === 'weekly' ? (r.days ?? []) : [])].filter(Boolean)
+      : [r.theme ?? r.area, ...(r.section === 'weekly' ? (r.days ?? []) : []), r.kids?.length && `子${r.kids.length}件`].filter(Boolean)
   return parts.length ? parts.join(' · ') : undefined
 }
 

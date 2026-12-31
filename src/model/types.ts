@@ -57,6 +57,9 @@ export type Task = {
 /** 休止した1つの期間。from は休み始めた日、to は再開の日(その日からまた出る)。to が無ければ決めずに休んでいる */
 export type Pause = { from: DateStr; to?: DateStr }
 
+/** 繰り返しの子タスク。id は4文字の小文字の16進数で、同じ繰り返しの中で重ならない。名前を変えても id は変えない */
+export type Kid = { id: string; title: string }
+
 export type Repeat = {
   id: string
   title: string
@@ -69,6 +72,8 @@ export type Repeat = {
   tier?: Tier
   /** 休止した期間(from の順)。休止中かどうかは model/pause.ts の pauseOn で決める */
   pauses?: Pause[]
+  /** 子タスク(並びの順)。hobbies では出さないが、消さずに持っておく */
+  kids?: Kid[]
   area?: Area
   theme?: string
   created: DateTimeStr
@@ -86,6 +91,17 @@ export type RepeatDone = {
   date: DateStr
   /** hobbies だけ */
   log?: LogEntry[]
+  body: string
+  extra?: Extra
+}
+
+/** partial/YYYY-MM/ の「繰り返しのid_日付.md」。親は完了にせず、子だけを終えた分 */
+export type RepeatPartial = {
+  repeat: string
+  title: string
+  date: DateStr
+  /** その日に自分で終えた子と、その時の名前 */
+  kids: Kid[]
   body: string
   extra?: Extra
 }

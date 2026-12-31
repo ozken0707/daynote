@@ -21,7 +21,7 @@ type Options = {
 
 export function runRepeatAction(engine: SyncEngine, id: string, action: RepeatAction, { show, hides }: Options) {
   const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
-  const fade = () => document.querySelectorAll<HTMLElement>(`.screen-main [data-key="repeat:${CSS.escape(id)}"], .tm-task[data-repeat="${CSS.escape(id)}"]`).forEach(fadeOutGhost)
+  const fade = () => document.querySelectorAll<HTMLElement>(`.screen-main [data-key="repeat:${CSS.escape(id)}"], .screen-main [data-key="kids:repeat:${CSS.escape(id)}"], .tm-task[data-repeat="${CSS.escape(id)}"]`).forEach(fadeOutGhost)
   setTimeout(
     () => {
       // 閉じる間に別の端末で消えていたら何もしない

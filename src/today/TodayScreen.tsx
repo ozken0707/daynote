@@ -20,16 +20,19 @@ import {
   closeTask,
   focusOf,
   repeatOrderOf,
+  saveKidOrder,
   saveRepeatOrder,
   taskOrderOf,
   removeHobbyTime,
   reopenTask,
   restoreTask,
   repeatDonesOf,
+  repeatPartialsOf,
   repeatsOf,
   setProgressed,
   switchClosed,
   tasksOf,
+  toggleKid,
   uncheckRepeat,
 } from '../sync/ops'
 import { COUNT_MS, SHEET_CLOSE_MS } from '../ui/durations'
@@ -64,7 +67,7 @@ import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { familiesOf, focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
+import { familiesOf, focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, splitKidRowId, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -123,6 +126,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
           tasks: tasksOf(engine),
           repeats: repeatsOf(engine),
           repeatDones: repeatDonesOf(engine),
+          repeatPartials: repeatPartialsOf(engine),
           focus: focusOf(engine),
           repeatOrder: repeatOrderOf(engine),
           taskOrder: taskOrderOf(engine),
@@ -155,6 +159,16 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
         .then((wrote) => (wrote ? engine.push() : undefined))
         .catch((e) => console.error(e))
     })
+  /** 繰り返しの子は、同じ親の中だけ。並びは repeats/ のファイルの kids に書く */
+  const reorderKid = (row: TaskRow) =>
+    row.range
+      ? reorder(row.range, row.key, (keys) => {
+          const ids = keys.map((k) => splitKidRowId(k.slice('repeatKid:'.length)))
+          saveKidOrder(engine, ids[0].repeatId, ids.map((x) => x.kidId))
+            .then((wrote) => (wrote ? engine.push() : undefined))
+            .catch((e) => console.error(e))
+        })
+      : undefined
   /** タスクは締切とやる日が同じ行(range)の中だけ、長押しで並べ替えられる。並びは task-order.yaml に書く(全部の画面に効く) */
   const taskReorder = taskReorderOf(engine, reorder)
   const [adding, setAdding] = useState(false)
@@ -298,9 +312,11 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
         ? willDone
           ? closeTask(engine, row.id, 'done')
           : reopenTask(engine, row.id)
-        : willDone
-          ? checkRepeat(engine, row, view.date)
-          : uncheckRepeat(engine, row.id, view.date)
+        : row.kind === 'repeatKid'
+          ? toggleKid(engine, splitKidRowId(row.id).repeatId, splitKidRowId(row.id).kidId, view.date)
+          : willDone
+            ? checkRepeat(engine, row, view.date)
+            : uncheckRepeat(engine, row.id, view.date)
     op.then(() => engine.push()).catch((e) => console.error(e))
   }
 
@@ -329,7 +345,9 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
               everyday={everyday}
               // 未完了どうし・完了どうしの中だけで動かす
               reorder={
-                r.kind === 'repeat'
+                r.kind === 'repeatKid'
+                  ? reorderKid(r)
+                  : r.kind === 'repeat'
                   ? isSection(name)
                     ? reorderOf(name, r.done ? 'done' : 'todo', r.key)
                     : undefined
@@ -338,7 +356,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
               onPickDay={(kind) => picking.start(r.id, kind)}
               select={selecting.row(r)}
               onToggle={(el) => toggle(r, el)}
-              onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
+              onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.kind === 'repeat' ? r.id : splitKidRowId(r.id).repeatId))}
             />
           )}
         />
@@ -484,7 +502,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
       <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
-      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine)) })} show={undo.show} />
+      <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine), repeatPartialsOf(engine)) })} show={undo.show} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} onSelect={(id) => picking.leave(() => selecting.start(id))} onDecideMany={(p) => picking.decideMany(p, selecting.end, settleRows)} />
       <DetailSheet taskId={detailId} engine={engine} today={today} onClose={closeDetail} onStatus={onDetailStatus} onDelete={(id) => removeTask(engine, id, undo.show)} show={undo.show} />
     </div>

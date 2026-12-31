@@ -18,6 +18,7 @@ import { showSaved, type Show } from '../ui/changed'
 import { Icon } from '../ui/Icon'
 import { Sheet } from '../ui/Sheet'
 import { applyRepeatForm, formFromRepeat, hasErrors, repeatErrors, sameForm } from './form'
+import { RepeatKids } from './RepeatKids'
 import { PauseSheet, type PauseAsk } from './PauseSheet'
 import { pausedLine } from './pauseText'
 import type { RepeatAction } from './repeatAction'
@@ -202,6 +203,7 @@ function RepeatDetail({ repeat, engine, saveRef, guardRef, onClose, onSaved, onL
         <RepeatFields form={form} setForm={setForm} errors={shownErrors} />
         <AreaThemeLine form={form} setForm={setForm} engine={engine} withKind={false} />
         <MemoLine form={form} setForm={setForm} />
+        {form.section !== 'hobbies' && <RepeatKids form={form} setForm={setForm} />}
       </div>
 
       <SheetFoot onSave={onSave} onDelete={() => setDeleting(true)}>

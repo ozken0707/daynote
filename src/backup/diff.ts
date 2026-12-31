@@ -1,11 +1,11 @@
 // バックアップの zip と今をくらべて、「戻す」の画面に並べる見出しと行を作る(仕様書「バックアップと戻す」の「戻す」)。
 // 親と子のまとまり・まとめて変わったもの・無視する違いは、ここだけで決める。画面にもドライブにも触らない。
 import { formatDateTime, logicalDate } from '../model/dates'
-import { memoTitle, parseFocus, parseMemo, parseRepeat, parseRepeatDone, parseTask, parseThemes, serializeFocus, serializeMemo, serializeRepeat, serializeRepeatDone, serializeTask, serializeThemes } from '../model/files'
+import { memoTitle, parseFocus, parseMemo, parseRepeat, parseRepeatDone, parseRepeatPartial, parseTask, parseThemes, serializeFocus, serializeMemo, serializeRepeat, serializeRepeatDone, serializeRepeatPartial, serializeTask, serializeThemes } from '../model/files'
 import { tidyProgress } from '../model/progress'
 import { parseRepeatOrder, serializeRepeatOrder } from '../model/repeatOrder'
 import { parseTaskOrder, serializeTaskOrder } from '../model/taskOrder'
-import type { DateStr, LogEntry, Task } from '../model/types'
+import type { DateStr, Kid, LogEntry, Task } from '../model/types'
 import { basename, check, keyFromPath, pathFor, type DocKind } from '../sync/docs'
 import type { Snapshot } from '../sync/engine'
 import { withoutTopFolder } from './plan'
@@ -181,8 +181,8 @@ export function compare(zip: readonly { path: string; text: string }[], snap: Sn
   ]
   const sections = all.filter((s) => s.rows.length)
 
-  // あとに足したもの。毎日の完了の記録(done/ の繰り返し)と、ファイルごと入れ替えるものは数えない
-  const added = snap.files.filter((f) => !inZip.has(same(f.key)) && f.kind !== 'repeatDone' && !isFile(f.kind)).length
+  // あとに足したもの。毎日の完了の記録(done/ の繰り返しと partial/)と、ファイルごと入れ替えるものは数えない
+  const added = snap.files.filter((f) => !inZip.has(same(f.key)) && f.kind !== 'repeatDone' && f.kind !== 'repeatPartial' && !isFile(f.kind)).length
   return { sections, count: rows.length, added, broken }
 }
 
@@ -226,6 +226,8 @@ function canonical(kind: DocKind, text: string, today: DateStr): string {
       return serializeMemo({ ...parseMemo(text), updated: '' })
     case 'repeatDone':
       return serializeRepeatDone(parseRepeatDone(text))
+    case 'repeatPartial':
+      return serializeRepeatPartial(parseRepeatPartial(text))
     case 'focus':
       return serializeFocus(parseFocus(text))
     case 'themes':
@@ -270,6 +272,10 @@ function describe({ kind, text }: RestoreItem): { title: string; note: string; b
       const d = parseRepeatDone(text)
       return { title: d.title, note: `${show(d.date)} の完了${d.log ? ` ${logText(d.log)}` : ''}`, body: d.body.trimEnd() || undefined }
     }
+    case 'repeatPartial': {
+      const p = parseRepeatPartial(text)
+      return { title: p.title, note: `${show(p.date)} の途中まで ${p.kids.length}件`, body: p.body.trimEnd() || undefined }
+    }
     default:
       return { title: FILE_TITLE[kind], note: 'ファイル', body: kind === 'focus' || kind === 'themes' ? text.trimEnd() || undefined : undefined }
   }
@@ -278,6 +284,8 @@ function describe({ kind, text }: RestoreItem): { title: string; note: string; b
 const DATE = /^\d{4}-(\d{2})-(\d{2})(?:T(\d{2}:\d{2}))?/
 const NONE = 'なし'
 const logText = (log: LogEntry[]) => `${log.length}回 ${log.reduce((n, e) => n + e.min, 0)}分`
+/** 繰り返しの子は、名前を「・」でつないで出す */
+const kidsText = (kids: Kid[] | undefined) => kids?.map((k) => k.title).join('・')
 const dueText = (t: Pick<Task, 'due' | 'due_time'>) => (t.due ? show(t.due) + (t.due_time ? ` ${t.due_time}` : '') : NONE)
 const shortTime = (s: string) => show(s)
 
@@ -304,7 +312,8 @@ function fieldsOf(kind: DocKind, nowText: string, thenText: string, today: DateS
       // 締切の日と時刻は1つに。完了の日時は、状態が違うときは状態だけを出す
       return { ...t, due: t.due && dueText(t), due_time: undefined }
     }
-    if (kind === 'repeat') return { ...parseRepeat(text) }
+    if (kind === 'repeat') return { ...parseRepeat(text), kids: kidsText(parseRepeat(text).kids) }
+    if (kind === 'repeatPartial') return { ...parseRepeatPartial(text), kids: kidsText(parseRepeatPartial(text).kids) }
     if (kind === 'memo') return { ...parseMemo(text) }
     const d = parseRepeatDone(text)
     return { ...d, log: d.log && logText(d.log) }

@@ -16,7 +16,9 @@ import {
   type Memo,
   type Pause,
   type Repeat,
+  type Kid,
   type RepeatDone,
+  type RepeatPartial,
   type Task,
   type Themes,
 } from './types'
@@ -202,6 +204,15 @@ function readPauses(r: Reader, updated: string): Pause[] | undefined {
   return tidyPauses(pauses)
 }
 
+function readKids(r: Reader, what: string): Kid[] | undefined {
+  return r.optList('kids')?.map((e, i): Kid => {
+    const kr = new Reader((e ?? {}) as Fields, `${what} の kids ${i + 1}件目`)
+    return { id: kr.text('id'), title: kr.text('title') }
+  })
+}
+
+const writeKids = (kids: Kid[] | undefined) => (kids?.length ? kids.map((k) => ({ id: k.id, title: k.title })) : undefined)
+
 export function parseRepeat(text: string): Repeat {
   const { fields, body } = splitFrontmatter(text)
   const r = new Reader(fields, '繰り返し')
@@ -219,6 +230,7 @@ export function parseRepeat(text: string): Repeat {
     goal: r.optText('goal'),
     tier: r.optOneOf('tier', TIERS),
     pauses: readPauses(r, updated),
+    kids: readKids(r, '繰り返し'),
     area: r.optOneOf('area', AREAS),
     theme: r.optText('theme'),
     created: r.dateTime('created'),
@@ -241,6 +253,7 @@ export function serializeRepeat(t: Repeat): string {
         goal: t.goal,
         tier: t.tier,
         pauses: tidyPauses(t.pauses),
+        kids: writeKids(t.kids),
         area: t.area,
         theme: t.theme,
         created: t.created,
@@ -292,6 +305,26 @@ export function serializeRepeatDone(d: RepeatDone): string {
     ),
     d.body,
   )
+}
+
+// ---- 繰り返しの途中まで(ファイルの名前は完了と同じ「繰り返しのid_日付.md」) ----
+
+export function parseRepeatPartial(text: string): RepeatPartial {
+  const { fields, body } = splitFrontmatter(text)
+  const r = new Reader(fields, '繰り返しの途中まで')
+  const partial: RepeatPartial = {
+    repeat: r.text('repeat'),
+    title: r.text('title'),
+    date: r.date('date'),
+    kids: readKids(r, '繰り返しの途中まで') ?? [],
+    body,
+  }
+  const extra = r.extra()
+  return extra ? { ...partial, extra } : partial
+}
+
+export function serializeRepeatPartial(p: RepeatPartial): string {
+  return joinFrontmatter(withExtra({ repeat: p.repeat, title: p.title, date: p.date, kids: writeKids(p.kids) }, p.extra), p.body)
 }
 
 // ---- メモ ----

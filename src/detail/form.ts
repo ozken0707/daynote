@@ -3,7 +3,8 @@ import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { canSubmit, emptyForm, targetMinutes, toNewRepeat, type TaskForm } from '../add/form'
 import { logicalDate } from '../model/dates'
 import { openProgress } from '../model/progress'
-import type { Area, Repeat, Task } from '../model/types'
+import type { Area, Kid, Repeat, Task } from '../model/types'
+import { newKidId } from '../sync/ops'
 import { kindAllowed } from '../model/kind'
 
 /** 開いたときの中身。追加シートと同じ形を使い、同じ部品で直す。過ぎた進める日は出さない */
@@ -73,13 +74,27 @@ export function formFromRepeat(r: Repeat): TaskForm {
     area: r.area,
     theme: r.theme,
     body: r.body,
+    kids: r.kids ?? [],
+    kidText: '',
   }
+}
+
+/** 「子タスクを追加」に打った字を子にして、欄を空にする。空白だけなら変えない */
+export function addKid(f: TaskForm, id = newKidId(f.kids ?? [])): TaskForm {
+  const title = f.kidText?.trim()
+  return title ? { ...f, kids: [...(f.kids ?? []), { id, title }], kidText: '' } : f
+}
+
+/** 残す子。名前を空にした子は外し、打ちかけの字も一緒に足す(hobbies では段が無いので足さない) */
+function kidsOf(f: TaskForm): Kid[] | undefined {
+  const kids = (f.section === 'hobbies' ? f : addKid(f)).kids?.flatMap((k) => (k.title.trim() ? [{ ...k, title: k.title.trim() }] : []))
+  return kids?.length ? kids : undefined
 }
 
 /**
  * 直した項目だけを入れた繰り返し。保存は必須の欄がそろっているときだけ(repeatErrors)。
  * 念のため、名前が空・見出しの決まりを満たさないときは、その所を前のまま残す(保存では起きない)。
- * 見出しに合わない項目は書かない。休止(pauses)は見出しを変えても残す
+ * 見出しに合わない項目は書かない。休止(pauses)と子(kids)は見出しを変えても残す
  */
 export function applyRepeatForm(r: Repeat, f: TaskForm): Repeat {
   const next: Repeat = {
@@ -88,6 +103,7 @@ export function applyRepeatForm(r: Repeat, f: TaskForm): Repeat {
     area: f.area,
     theme: f.theme || undefined,
     body: f.body.trim() ? f.body : '',
+    kids: f.kids ? kidsOf(f) : r.kids,
   }
   if (canSubmit({ ...f, mode: 'repeat', title: 'x' })) {
     const n = toNewRepeat({ ...f, title: 'x' })

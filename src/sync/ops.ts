@@ -9,6 +9,7 @@ import {
   parseMemo,
   parseRepeat,
   parseRepeatDone,
+  parseRepeatPartial,
   parseTask,
   parseThemes,
   repeatDoneFileName,
@@ -16,11 +17,12 @@ import {
   serializeMemo,
   serializeRepeatDone,
   serializeRepeat,
+  serializeRepeatPartial,
   serializeTask,
   serializeThemes,
 } from '../model/files'
 import { endPause, movePauseEnd, pauseOn, startPause } from '../model/pause'
-import type { Area, DateStr, FocusLine, Memo, Pause, Repeat, RepeatDone, Section, Status, Task, Themes } from '../model/types'
+import type { Area, DateStr, FocusLine, Kid, Memo, Pause, Repeat, RepeatDone, RepeatPartial, Section, Status, Task, Themes } from '../model/types'
 import { WEEKDAYS } from '../model/types'
 import { kindAllowed, withoutStrayKind } from '../model/kind'
 import type { Change, SyncEngine } from './engine'
@@ -41,6 +43,10 @@ export function repeatsOf(engine: SyncEngine): Repeat[] {
 
 export function repeatDonesOf(engine: SyncEngine): RepeatDone[] {
   return engine.liveDocs('repeatDone').map((d) => parseRepeatDone(d.text!))
+}
+
+export function repeatPartialsOf(engine: SyncEngine): RepeatPartial[] {
+  return engine.liveDocs('repeatPartial').map((d) => parseRepeatPartial(d.text!))
 }
 
 export function focusOf(engine: SyncEngine): FocusLine[] {
@@ -572,7 +578,9 @@ export async function restoreMemo(engine: SyncEngine, id: string, text: string) 
 
 const repeatDoneKey = (repeatId: string, date: DateStr) => `repeatDone:${repeatDoneFileName(repeatId, date).slice(0, -3)}`
 
-/** その日だけ型の繰り返しを、その日に完了にする(完了したときだけファイルを作る) */
+const repeatPartialKey = (repeatId: string, date: DateStr) => `repeatPartial:${repeatDoneFileName(repeatId, date).slice(0, -3)}`
+
+/** その日だけ型の繰り返しを、その日に完了にする(完了したときだけファイルを作る)。子の途中まで(partial/)には触らない */
 export async function checkRepeat(engine: SyncEngine, repeat: Pick<Repeat, 'id' | 'title'>, date: DateStr) {
   const key = repeatDoneKey(repeat.id, date)
   if (engine.getDoc(key)?.text) return
@@ -587,6 +595,49 @@ export async function uncheckRepeat(engine: SyncEngine, repeatId: string, date: 
   await engine.edit([{ key, kind: 'repeatDone', text: null }])
 }
 
+/**
+ * 繰り返しの子を、その日に終えた・外した。子だけの分は partial/ に書き、親は完了にしない(全部終えても)。
+ * 親が完了の日に外したら、親の完了を取り消し、外した子のほかを全部終えた形にする(書くのは1回)
+ */
+export async function toggleKid(engine: SyncEngine, repeatId: string, kidId: string, date: DateStr) {
+  const repeat = getRepeat(engine, repeatId)
+  const kids = repeat.kids ?? []
+  const kid = kids.find((k) => k.id === kidId)
+  if (!kid) return
+  const [doneKey, key] = [repeatDoneKey(repeatId, date), repeatPartialKey(repeatId, date)]
+  const text = engine.getDoc(key)?.text
+  const partial: RepeatPartial = text ? parseRepeatPartial(text) : { repeat: repeatId, title: repeat.title, date, kids: [], body: '' }
+  const rest = partial.kids.filter((k) => k.id !== kidId)
+  const parentDone = !!engine.getDoc(doneKey)?.text
+  // もう繰り返しから外した子の分は残すが、今ある子が1つも残らなければファイルごと消す
+  const gone = rest.filter((k) => !kids.some((x) => x.id === k.id))
+  const next = parentDone ? [...gone, ...kids.filter((k) => k.id !== kidId)] : rest.length === partial.kids.length ? [...rest, kid] : rest
+  const left = next.some((k) => kids.some((x) => x.id === k.id))
+  await engine.edit([
+    ...(parentDone ? [{ key: doneKey, kind: 'repeatDone' as const, text: null }] : []),
+    ...(left || text ? [{ key, kind: 'repeatPartial' as const, text: left ? serializeRepeatPartial({ ...partial, title: repeat.title, kids: next }) : null }] : []),
+  ])
+}
+
+/** 子の並びを書き換える。shown は画面で動かしたまとまり(未完了どうし・完了どうし)の新しい順で、ほかの子の場所は変えない。変わらなければ書かない */
+export async function saveKidOrder(engine: SyncEngine, repeatId: string, shown: string[], now = new Date()): Promise<boolean> {
+  const repeat = getRepeat(engine, repeatId)
+  const kids = repeat.kids ?? []
+  const queue = shown.flatMap((id) => kids.filter((k) => k.id === id))
+  const next = kids.map((k) => (shown.includes(k.id) ? queue.shift()! : k))
+  if (next.every((k, i) => k.id === kids[i].id)) return false
+  await engine.edit([repeatChange({ ...repeat, kids: next, updated: formatDateTime(now) })])
+  return true
+}
+
+/** 足す子の id。同じ繰り返しの中で重ならない4文字の16進数 */
+export function newKidId(kids: readonly Kid[], make = () => makeId(new Date()).slice(-4)): string {
+  for (;;) {
+    const id = make()
+    if (!kids.some((k) => k.id === id)) return id
+  }
+}
+
 // ---- 繰り返しの詳細 ----
 
 const repeatChange = (r: Repeat): Change => ({ key: `repeat:${r.id}`, kind: 'repeat', text: serializeRepeat(r) })
@@ -597,7 +648,7 @@ function getRepeat(engine: SyncEngine, id: string): Repeat {
   return parseRepeat(d.text)
 }
 
-const REPEAT_EDITABLE = ['title', 'section', 'days', 'target_min', 'goal', 'tier', 'area', 'theme', 'body'] as const
+const REPEAT_EDITABLE = ['title', 'section', 'days', 'target_min', 'goal', 'tier', 'kids', 'area', 'theme', 'body'] as const
 
 /** 詳細シートで直した繰り返しを残す。休止(pauses)はここでは変えず、ファイルの今の値を残す。何も変えていなければ書かず(updated も変えない)、null。書いたら元に戻す関数を返す */
 export async function saveRepeat(engine: SyncEngine, next: Repeat, now = new Date()): Promise<UndoSave | null> {
