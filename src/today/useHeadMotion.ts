@@ -3,7 +3,7 @@
 // 行は窓(.plans-window)の中に置く。窓を上へずらし、中を同じだけ下へ戻すと、行は止まったまま、窓の下の端だけが動く。
 // transform は、スクロールで縮む動き(TodayScreen)が使っているので触らない。
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
-import { PLANS_CLOSE_MS, PLANS_OPEN_MS, SHEET_CLOSE_EASE } from '../ui/durations'
+import { PLANS_MS, SHEET_CLOSE_EASE } from '../ui/durations'
 import { overScreen } from '../ui/seen'
 import { motionOK, MOVE_EASE } from './motion'
 
@@ -82,7 +82,7 @@ export function useHeadMotion(rootRef: RefObject<HTMLElement | null>, { open, cl
       if (closing) closed()
       return
     }
-    const opts: KeyframeAnimationOptions = closing ? { duration: PLANS_CLOSE_MS, easing: SHEET_CLOSE_EASE, fill: 'forwards' } : { duration: PLANS_OPEN_MS, easing: MOVE_EASE }
+    const opts: KeyframeAnimationOptions = closing ? { duration: PLANS_MS, easing: SHEET_CLOSE_EASE, fill: 'forwards' } : { duration: PLANS_MS, easing: MOVE_EASE }
     const slide = (el: Element, a: number, b: number) => running.current.push(el.animate([{ translate: `0 ${a}px` }, { translate: `0 ${b}px` }], opts))
     const now = [...root.querySelectorAll(BELOW)].map((el) => [el, el.getBoundingClientRect().top] as const)
     // 列の形では、窓は縮んだ日付の行の中にある。見た目で下のものと同じだけ動くように、縮んだ分を戻す

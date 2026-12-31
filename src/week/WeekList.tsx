@@ -6,7 +6,7 @@ import { FoldBody } from '../list/FoldBody'
 import { MovingItems } from '../list/Rows'
 import { glideTo, openScroll } from '../list/openScroll'
 import { pageTop, useColumns } from '../list/useColumns'
-import { useFold, useReportFold } from '../list/useFold'
+import { useFold, useReportFold, type Glide } from '../list/useFold'
 import { HeadDot } from '../pick/SelectParts'
 import type { HeadSelect } from '../pick/useSelect'
 import type { DateStr, Task } from '../model/types'
@@ -47,8 +47,11 @@ export function WeekList({ view, book, rowOf, introSeq, addRef, headOf, onFold, 
     const { bottom } = section.querySelector('.items')!.getBoundingClientRect()
     const by = openScroll({ headTop: top, bodyBottom: bottom, limit: addRef.current?.getBoundingClientRect().top ?? innerHeight, height: innerHeight })
     const to = scrollY + by
-    return (ms?: number) => {
-      if (by) glideTo(to, ms)
+    return {
+      by,
+      start: (ms?: number) => {
+        if (by) glideTo(to, ms)
+      },
     }
   }
   /** 時間割の日付を押したとき: 一覧のその日の日付が画面の上に来るまで送る */
@@ -96,7 +99,7 @@ export function WeekList({ view, book, rowOf, introSeq, addRef, headOf, onFold, 
  * 日の決まっていないタスク。件数の1行にたためる。閉じたかは端末ごとに覚え、初めての端末では2列(900px 以上)なら開き、狭ければ閉じている。
  * 0件なら見出しごと出さない。2列のときだけは右の列が空になるので、見出しを残して1行出す(出し分けは week.css)
  */
-function NoDay({ count, children, onOpened, onFold }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => (ms?: number) => void; onFold: Props['onFold'] }) {
+function NoDay({ count, children, onOpened, onFold }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => Glide; onFold: Props['onFold'] }) {
   const ref = useRef<HTMLElement>(null)
   const fold = useFold(NO_DAY_FOLD_KEY, { closedByDefault: !matches(COLS), onOpened: () => (ref.current ? onOpened(ref.current) : undefined), glides: true })
   useReportFold(NO_DAY, fold.closed, onFold)

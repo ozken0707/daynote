@@ -9,9 +9,8 @@ export const SHEET_CLOSE_MS = 240
 export const SHEET_OPEN_EASE = 'cubic-bezier(.2,.8,.2,1)'
 export const SHEET_CLOSE_EASE = 'cubic-bezier(.4,0,1,1)'
 
-/** 今日画面の予定の開閉: 下にあるものがどいて、行が見えてくる */
-export const PLANS_OPEN_MS = 240
-export const PLANS_CLOSE_MS = 200
+/** 今日画面の予定の開閉: 下にあるものがどいて、行が見えてくる。開くときも閉じるときも同じ時間 */
+export const PLANS_MS = 240
 
 /**
  * たたむ・開く: 動く長さで時間を変える。FOLD_SHORT_PX までは FOLD_SHORT_MS、FOLD_LONG_PX からは FOLD_LONG_MS、間はまっすぐ増える(ui/seen.ts の foldMs)。

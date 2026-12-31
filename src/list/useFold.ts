@@ -62,10 +62,12 @@ type State = {
   /** 前の中身とたたんだ1行の、両方を出している間(閉じる途中と、そこから開き直した途中) */
   moving: boolean
 }
+/** by: 下へ送る量。start には伸びる動きの時間を渡す(動かないときは undefined) */
+export type Glide = { by: number; start: (ms?: number) => void }
 type Options = {
   closedByDefault?: boolean
-  /** 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ。返した関数には、伸びる動きの時間を渡す(動かないときは undefined) */
-  onOpened?: () => void | ((ms?: number) => void)
+  /** 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ。画面も一緒に送るなら、その量と始め方を返す */
+  onOpened?: () => Glide | void
   /** 覚えている形にかかわらず開いて始め、押しても端末に覚えない(絞り込みで someday を選んでいる間) */
   temporary?: boolean
   /** 開くのと一緒に画面が送られる(week の no day) */
@@ -108,8 +110,8 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
     }
   }
 
-  /** hold で覚えた形から、今の形まで動かす(描く前に呼ぶ)。返すのは動きの時間。動かないときは undefined */
-  const move = () => {
+  /** hold で覚えた形から、今の形まで動かす(描く前に呼ぶ)。返すのは動きの時間。動かないときは undefined。by は一緒に画面を送る量 */
+  const move = (by = 0) => {
     const el = bodyRef.current
     const from = look.current
     look.current = null
@@ -131,13 +133,15 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
       to = box.height
       if (to > from.height) top = box.top
     }
-    const [a, b] = seenSpan({ from: from.height, to, top, screen: innerHeight, floats: glides && !closed })
+    const floats = glides && !closed
+    const [a, b] = seenSpan({ from: from.height, to, top, screen: innerHeight, floats })
     const settle = () => setState((s) => (s.moving ? { ...s, moving: false } : s))
     if (a === b) {
       settle()
       return
     }
-    const ms = foldMs(a, b)
+    // 画面も送られるときは、送り終わりに見えている分で時間を決める(閉じるときと同じ長さになる)
+    const ms = foldMs(a, floats ? seenSpan({ from: a, to: b, top: top - by, screen: innerHeight })[1] : b)
     const opts: KeyframeAnimationOptions = { duration: ms, easing: 'ease', fill: 'forwards' }
     const height = el.animate([{ height: `${a}px` }, { height: `${b}px` }], opts)
     running.current = [height]
@@ -166,9 +170,9 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
     if (!look.current) return
     // 動いている途中の高さを、中身の高さと間違えないように
     stop()
-    const start = closed ? undefined : onOpened?.()
-    const ms = move()
-    start?.(ms)
+    const glide = closed ? undefined : onOpened?.()
+    const ms = move(glide?.by)
+    glide?.start(ms)
   })
   useLayoutEffect(() => changed(), [closed])
   useLayoutEffect(() => {
