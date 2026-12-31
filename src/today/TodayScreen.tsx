@@ -13,7 +13,7 @@ import { useEvents } from '../app/events'
 import { columnRest, nextTimed } from '../events/build'
 import { loginAndSync, useEngine } from '../app/sync'
 import { dayTone, logicalDate, weekDates, weekdayOf } from '../model/dates'
-import { SECTIONS, type DateStr, type FocusLine, type Section as RepeatSection } from '../model/types'
+import { SECTIONS, type DateStr, type Focus, type Section as RepeatSection } from '../model/types'
 import {
   addHobbyTime,
   checkRepeat,
@@ -67,7 +67,7 @@ import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { familiesOf, focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, splitKidRowId, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
+import { familiesOf, focusLines, focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, splitKidRowId, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -366,7 +366,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   const left = (
     <>
-      {view.focus && <FocusSection lines={view.focus} onOpen={() => setFocusOpen(true)} off={selecting.active} />}
+      {view.focus && <FocusSection focus={view.focus} onOpen={() => setFocusOpen(true)} off={selecting.active} />}
       {view.empty && (
         <div className="section" data-section="empty">
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
@@ -628,7 +628,8 @@ function Header({ today, selected, onPick, dateRef, weekRef, off, plans }: Heade
 }
 
 /** focus 欄。見出しの ▾ でたたみ、中身(0件の「focusを書く」も)を押すと編集シート。押せる印は付けない。off: まとめて選んでいる間は、たたむだけ */
-function FocusSection({ lines, onOpen, off }: { lines: FocusLine[]; onOpen: () => void; off: boolean }) {
+function FocusSection({ focus, onOpen, off }: { focus: Focus; onOpen: () => void; off: boolean }) {
+  const lines = focusLines(focus)
   const { closed, toggle, bodyRef } = useFold(FOCUS_CLOSED_KEY)
 
   return (
@@ -639,7 +640,7 @@ function FocusSection({ lines, onOpen, off }: { lines: FocusLine[]; onOpen: () =
       </button>
       <div className="focus-body" ref={bodyRef} inert={off} {...pressable(onOpen)}>
         {closed ? (
-          <p className="focus-summary">{lines.length ? focusSummary(lines) : 'focusを書く'}</p>
+          <p className="focus-summary">{lines.length ? focusSummary(focus) : 'focusを書く'}</p>
         ) : (
           <div className="focus-items">
             {lines.length === 0 && <p className="focus-empty">focusを書く</p>}

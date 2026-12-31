@@ -11,7 +11,6 @@ import {
   WEEKDAYS,
   type Area,
   type Extra,
-  type FocusLine,
   type LogEntry,
   type Memo,
   type Pause,
@@ -355,25 +354,6 @@ export function typedTitle(line: string): string | null {
 export function memoTitle(m: Memo): string {
   const lines = m.body.split('\n')
   return titleText(lines[0].trim() ? lines[0] : (lines.find((l) => l.trim()) ?? ''))
-}
-
-// ---- focus ----
-
-export function parseFocus(text: string): FocusLine[] {
-  return text
-    .replace(/^﻿/, '')
-    .replace(/\r\n?/g, '\n')
-    .split('\n')
-    .map((l) => l.trimEnd())
-    .filter((l) => l.trim() !== '')
-    .map((l) =>
-      l.startsWith('#') ? { heading: true, text: l.replace(/^#+\s*/, '') } : { heading: false, text: l },
-    )
-}
-
-export function serializeFocus(lines: FocusLine[]): string {
-  const out = lines.filter((l) => l.text.trim() !== '').map((l) => (l.heading ? `# ${l.text}` : l.text))
-  return out.length ? out.join('\n') + '\n' : ''
 }
 
 // ---- テーマ ----

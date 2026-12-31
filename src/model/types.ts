@@ -115,8 +115,9 @@ export type Memo = {
   extra?: Extra
 }
 
-/** focus.md の1行。# で始まる行は小見出し */
-export type FocusLine = { heading: boolean; text: string }
+/** focus.md。top は最初の題名より上の行(1行1つ、打った字のまま)、topics は題名とその中身(見出しは # から始まる) */
+export type Focus = { top: string[]; topics: FocusTopic[] }
+export type FocusTopic = { title: string; body: string }
 
 /** themes.yaml。エリアごとの名前の並び */
 export type Themes = Record<Area, string[]> & {

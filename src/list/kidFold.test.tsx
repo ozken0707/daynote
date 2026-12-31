@@ -1,4 +1,5 @@
 // 子タスクをたたむ(仕様書「子タスクをたたむ」): 件数と早い締切・今日とすべてで同じ状態・まとめて選ぶ・絞り込み
+import { NO_FOCUS } from '../model/focus'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildAll, filterAll, rowsOfGroup } from '../all/build'
@@ -20,7 +21,7 @@ function task(p: Partial<Task>): Task {
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
 const closed = { status: 'done' as const, closed: '2026-12-15T10:00:00+09:00' }
-const todayOf = (tasks: Task[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [] })
+const todayOf = (tasks: Task[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS })
 const familyIn = (rows: TaskRow[], title: string) => familiesOf(rows).find((f) => f.row.title === title)!
 const labelOf = (tasks: Task[], title = '親') => {
   const f = familyIn(todayOf(tasks).tasks.flatMap((s) => s.rows), title)
@@ -76,7 +77,7 @@ describe('親と子の分け方', () => {
     const p = task({ title: '親', do: '2026-12-17' })
     const k = task({ title: '子', parent: p.id })
     const alone = task({ title: '一人', parent: 'none', do: '2026-12-17' })
-    const v = buildDay({ now: NOW, tasks: [p, k, alone], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const v = buildDay({ now: NOW, tasks: [p, k, alone], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(familiesOf(v.tasks[0].rows).map((f) => [f.row.title, f.kids.length])).toEqual([['親', 1], ['一人', 0]])
   })
 

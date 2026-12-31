@@ -5,7 +5,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { isCommitEnter } from '../add/form'
 import { makeId } from '../model/dates'
-import type { FocusLine } from '../model/types'
+import type { Focus } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { focusOf, saveFocus } from '../sync/ops'
 import { MOVE_EASE, MOVE_MS } from '../today/motion'
@@ -52,7 +52,7 @@ let seq = 0
 const newKey = () => `f${++seq}-${makeId(new Date())}`
 
 type EditorProps = {
-  initial: FocusLine[]
+  initial: Focus
   engine: SyncEngine
   guardRef: React.RefObject<(go: () => void) => void>
   onClose: () => void
@@ -85,9 +85,12 @@ function FocusEditor({ initial, engine, guardRef, onClose, onSaved }: EditorProp
 
   // まとめて書いて閉じる(何も変えていなければ書かない)
   const onSave = () => {
-    saveFocus(engine, fromRows(texts()))
-      .then((wrote) => (wrote ? engine.push() : undefined))
-      .catch((e) => console.error(e))
+    // 行には中身の空の行が出ていないので、変えていないときは書かない
+    if (dirty) {
+      saveFocus(engine, fromRows(texts()))
+        .then((wrote) => (wrote ? engine.push() : undefined))
+        .catch((e) => console.error(e))
+    }
     onSaved()
   }
 

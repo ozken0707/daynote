@@ -34,6 +34,12 @@ describe('見出し', () => {
     // これからの進める日は違いに出す
     expect(diff([task('a', { progress: ['2027-03-21'] })], [task('a')]).sections[0].rows[0].fields).toEqual([{ label: 'progress', now: 'なし', then: '3/21' }])
   })
+  it('focus は読んだ中身でくらべる(前の版が書いた、空の行の無い zip でも、同じなら出さない)', () => {
+    const now = { path: 'focus.md', text: '上\n\n# 一\na\n\nb\n\n# 二\nc\n' }
+    expect(diff([{ path: 'focus.md', text: '上\n# 一\na\n\nb\n# 二\nc\n' }], [now]).count).toBe(0)
+    // 中身の空の行は、違いに数える
+    expect(diff([{ path: 'focus.md', text: '上\n# 一\na\nb\n# 二\nc\n' }], [now]).count).toBe(1)
+  })
   it('消えたもの・中身が違うもの・完了にしたもの・ファイルに分け、新しい順に並べる', () => {
     const zip = [
       task('dueが違う', { due: '2027-03-19' }),

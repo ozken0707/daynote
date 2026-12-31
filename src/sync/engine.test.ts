@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeFocus, serializeRepeatDone, serializeTask } from '../model/files'
+import { serializeFocus } from '../model/focus'
+import { parseMemo, parseRepeat, parseRepeatDone, parseTask, serializeRepeatDone, serializeTask } from '../model/files'
 import type { RepeatDone } from '../model/types'
 import { SyncEngine } from './engine'
 import { FakeDrive } from './fakeRemote'
@@ -330,11 +331,11 @@ describe('2台がオフラインで直したとき', () => {
     let clock = NOW
     const pc = (await device(drive, () => clock)).e
     await pc.sync()
-    await pc.edit([{ key: 'focus', kind: 'focus', text: serializeFocus([{ heading: false, text: '最初' }]) }])
+    await pc.edit([{ key: 'focus', kind: 'focus', text: serializeFocus({ top: ['最初'], topics: [] }) }])
     await pc.push()
     clock = new Date('2026-12-18T12:00:00+09:00') // ドライブの時計(2026-12-17 09:00 台)より後
-    await pc.edit([{ key: 'focus', kind: 'focus', text: serializeFocus([{ heading: false, text: 'PCで後から' }]) }])
-    drive.touch('focus.md', serializeFocus([{ heading: false, text: '先にほかで' }]))
+    await pc.edit([{ key: 'focus', kind: 'focus', text: serializeFocus({ top: ['PCで後から'], topics: [] }) }])
+    drive.touch('focus.md', serializeFocus({ top: ['先にほかで'], topics: [] }))
     await pc.sync()
     expect(drive.find('focus.md')!.text).toBe('PCで後から\n')
   })

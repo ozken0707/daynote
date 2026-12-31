@@ -1,7 +1,8 @@
 // バックアップの zip と今をくらべて、「戻す」の画面に並べる見出しと行を作る(仕様書「バックアップと戻す」の「戻す」)。
 // 親と子のまとまり・まとめて変わったもの・無視する違いは、ここだけで決める。画面にもドライブにも触らない。
 import { formatDateTime, logicalDate } from '../model/dates'
-import { memoTitle, parseFocus, parseMemo, parseRepeat, parseRepeatDone, parseRepeatPartial, parseTask, parseThemes, serializeFocus, serializeMemo, serializeRepeat, serializeRepeatDone, serializeRepeatPartial, serializeTask, serializeThemes } from '../model/files'
+import { memoTitle, parseMemo, parseRepeat, parseRepeatDone, parseRepeatPartial, parseTask, parseThemes, serializeMemo, serializeRepeat, serializeRepeatDone, serializeRepeatPartial, serializeTask, serializeThemes } from '../model/files'
+import { parseFocus, serializeFocus } from '../model/focus'
 import { tidyProgress } from '../model/progress'
 import { parseRepeatOrder, serializeRepeatOrder } from '../model/repeatOrder'
 import { parseTaskOrder, serializeTaskOrder } from '../model/taskOrder'

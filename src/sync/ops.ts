@@ -5,7 +5,6 @@ import { sortDates, tidyProgress } from '../model/progress'
 import { parseTaskOrder, reorderTasks, serializeTaskOrder, type TaskOrder } from '../model/taskOrder'
 import {
   emptyThemes,
-  parseFocus,
   parseMemo,
   parseRepeat,
   parseRepeatDone,
@@ -13,7 +12,6 @@ import {
   parseTask,
   parseThemes,
   repeatDoneFileName,
-  serializeFocus,
   serializeMemo,
   serializeRepeatDone,
   serializeRepeat,
@@ -21,8 +19,9 @@ import {
   serializeTask,
   serializeThemes,
 } from '../model/files'
+import { NO_FOCUS, parseFocus, sameFocus, serializeFocus } from '../model/focus'
 import { endPause, movePauseEnd, pauseOn, startPause } from '../model/pause'
-import type { Area, DateStr, FocusLine, Kid, Memo, Pause, Repeat, RepeatDone, RepeatPartial, Section, Status, Task, Themes } from '../model/types'
+import type { Area, DateStr, Focus, Kid, Memo, Pause, Repeat, RepeatDone, RepeatPartial, Section, Status, Task, Themes } from '../model/types'
 import { WEEKDAYS } from '../model/types'
 import { kindAllowed, withoutStrayKind } from '../model/kind'
 import type { Change, SyncEngine } from './engine'
@@ -49,15 +48,15 @@ export function repeatPartialsOf(engine: SyncEngine): RepeatPartial[] {
   return engine.liveDocs('repeatPartial').map((d) => parseRepeatPartial(d.text!))
 }
 
-export function focusOf(engine: SyncEngine): FocusLine[] {
+export function focusOf(engine: SyncEngine): Focus {
   const d = engine.getDoc('focus')
-  return d?.text ? parseFocus(d.text) : []
+  return d?.text ? parseFocus(d.text) : NO_FOCUS
 }
 
-/** focus.md を書き直す(行の順が並び順、空の行は落とす)。中身が同じなら書かない。書いたら true */
-export async function saveFocus(engine: SyncEngine, lines: FocusLine[]): Promise<boolean> {
-  const text = serializeFocus(lines)
-  if ((engine.getDoc('focus')?.text ?? '') === text) return false
+/** focus.md を書き直す(並びの順が並び順)。読んだ中身が同じなら、書き方が違っても書かない。書いたら true */
+export async function saveFocus(engine: SyncEngine, focus: Focus): Promise<boolean> {
+  const text = serializeFocus(focus)
+  if (sameFocus(engine.getDoc('focus')?.text ?? '', text)) return false
   await engine.edit([{ key: 'focus', kind: 'focus', text }])
   return true
 }

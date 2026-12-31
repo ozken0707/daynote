@@ -1,4 +1,5 @@
 // 日を選ぶシート: 日付の短い書き方、決めてから並び直すまでの一覧
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { datesText } from '../add/text'
 import { buildAll, rowsOfGroup, withPicked as withPickedAll, type AllView } from '../all/build'
@@ -17,7 +18,7 @@ const task = (p: Partial<Task>): Task => {
   n++
   return { id: `t${n}`, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const input = (tasks: Task[]) => ({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [] })
+const input = (tasks: Task[]) => ({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS })
 const shape = (v: TodayView) => v.tasks.map((s) => [s.name, ...s.rows.map((r) => r.title)])
 
 it('日付は2つまで出し、残りは +1', () => {

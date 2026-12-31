@@ -4,14 +4,12 @@ import {
   emptyThemes,
   fullAreaOrder,
   memoTitle,
-  parseFocus,
   parseMemo,
   parseRepeat,
   parseRepeatDone,
   parseTask,
   parseThemes,
   repeatDoneFileName,
-  serializeFocus,
   serializeMemo,
   serializeRepeat,
   serializeRepeatDone,
@@ -216,28 +214,6 @@ describe('メモ', () => {
     expect(parseMemo(serializeMemo(memo))).toEqual(memo)
     expect(memoTitle(memo)).toBe('題名')
     expect(serializeMemo(memo)).toBe('---\nid: 20261217-1100-1234\ncreated: 2026-12-17T11:00:05+09:00\nupdated: 2026-12-17T11:05:00+09:00\n---\n題名\n本文1\n本文2\n')
-  })
-})
-
-describe('focus', () => {
-  it('1行1つ、# で始まる行は小見出し、順を保つ', () => {
-    const text = '# 大学\n単位を落とさない\n# 趣味\n毎日ギター\n'
-    const lines = parseFocus(text)
-    expect(lines).toEqual([
-      { heading: true, text: '大学' },
-      { heading: false, text: '単位を落とさない' },
-      { heading: true, text: '趣味' },
-      { heading: false, text: '毎日ギター' },
-    ])
-    expect(serializeFocus(lines)).toBe(text)
-    expect(parseFocus(serializeFocus(lines))).toEqual(lines)
-  })
-  it('空の行は捨てる。0件なら空のファイル', () => {
-    expect(parseFocus('a\n\n  \nb')).toEqual([
-      { heading: false, text: 'a' },
-      { heading: false, text: 'b' },
-    ])
-    expect(serializeFocus([])).toBe('')
   })
 })
 

@@ -1,4 +1,5 @@
 // 進める日(progress): 今日画面・ほかの日・すべて画面での出し方、右下の日付、四角の意味、光り方
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { allRowDate, buildAll } from '../all/build'
 import { copyKey } from '../list/rowKey'
@@ -15,7 +16,7 @@ function task(p: Partial<Task>): Task {
   const id = `20261201-0000-${String(n).padStart(4, '0')}`
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const input = (tasks: Task[]) => ({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [] })
+const input = (tasks: Task[]) => ({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS })
 const today = (tasks: Task[]) => buildToday(input(tasks))
 const day = (tasks: Task[], date: string) => buildDay(input(tasks), date)
 const rowsIn = (v: TodayView, name: string) => v.tasks.find((s) => s.name === name)?.rows ?? []

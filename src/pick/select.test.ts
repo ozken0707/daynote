@@ -1,4 +1,5 @@
 // まとめて日を変えるときの選び方
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { buildAll, filterAll, rowsOfGroup } from '../all/build'
 import { NO_FILTER } from '../all/filter'
@@ -49,7 +50,7 @@ describe('見出し', () => {
 describe('見えているもの', () => {
   it('今日画面で2か所に出ているタスクは1件', () => {
     const tasks = [task('a', { priority: 'essential', do: TODAY, due: '2026-12-17' })]
-    const rows = buildDay({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [] }, TODAY).tasks.flatMap((s) => s.rows)
+    const rows = buildDay({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS }, TODAY).tasks.flatMap((s) => s.rows)
     expect(rows).toHaveLength(2)
     expect(visibleOf(rows, tasks).ids).toEqual(['a'])
     expect(pressOne(none, visibleOf(rows, tasks), 'a').size).toBe(1)
@@ -63,7 +64,7 @@ describe('見えているもの', () => {
   it('繰り返しと完了した行は選べない', () => {
     const repeats = [{ id: 'r', title: 'r', section: 'everyday' as const, created: '', updated: '', body: '' }]
     const tasks = [task('d', { do: TODAY, status: 'done', closed: '2026-12-15T09:00:00+09:00' }), task('t', { do: TODAY })]
-    const v = buildDay({ now: NOW, tasks, repeats, repeatDones: [], focus: [] }, TODAY)
+    const v = buildDay({ now: NOW, tasks, repeats, repeatDones: [], focus: NO_FOCUS }, TODAY)
     expect(v.everyday).toHaveLength(1)
     expect(idsOf([...v.tasks.flatMap((s) => s.rows), ...v.everyday])).toEqual(['t'])
   })

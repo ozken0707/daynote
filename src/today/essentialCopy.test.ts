@@ -1,4 +1,5 @@
 // essential でやる日が今日のタスクは、do today にも写しを出す(今日画面だけ)
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { reorderTasks } from '../model/taskOrder'
 import type { Task } from '../model/types'
@@ -14,7 +15,7 @@ function task(p: Partial<Task>): Task {
   const id = `20261201-0000-${String(n).padStart(4, '0')}`
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const today = (tasks: Task[], taskOrder?: string[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [], taskOrder })
+const today = (tasks: Task[], taskOrder?: string[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS, taskOrder })
 const rowsIn = (v: ReturnType<typeof today>, name: string) => v.tasks.find((s) => s.name === name)?.rows ?? []
 const titles = (rows: TaskRow[]) => rows.map((r) => r.title)
 
@@ -113,7 +114,7 @@ describe('essential でやる日が今日のものは do today にも出す', ()
 
   it('ほかの日の一覧は今のまま(写しは出さない)', () => {
     const e = task({ title: 'E', priority: 'essential', do: '2026-12-16' })
-    const v = buildDay({ now: NOW, tasks: [e], repeats: [], repeatDones: [], focus: [] }, '2026-12-16')
+    const v = buildDay({ now: NOW, tasks: [e], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-16')
     expect(v.tasks.map((s) => [s.name, titles(s.rows)])).toEqual([['do', ['E']]])
   })
 

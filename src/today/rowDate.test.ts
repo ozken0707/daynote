@@ -1,4 +1,5 @@
 // 行の右の日付: やる日の前の do、today・tomorrow、今日画面の essential の2段、do today の中では do を出さない
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { allRowDate } from '../all/build'
 import type { Task } from '../model/types'
@@ -13,7 +14,7 @@ function task(p: Partial<Task>): Task {
   const id = `20261201-0000-${String(n).padStart(4, '0')}`
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const today = (tasks: Task[], now = NOW) => buildToday({ now, tasks, repeats: [], repeatDones: [], focus: [] })
+const today = (tasks: Task[], now = NOW) => buildToday({ now, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS })
 const rowsIn = (v: ReturnType<typeof today>, name: string) => v.tasks.find((s) => s.name === name)?.rows ?? []
 const dateOf = (rows: TaskRow[], title: string) => rows.find((r) => r.title === title)?.date
 
@@ -44,7 +45,7 @@ describe('today・tomorrow', () => {
     expect(dateOf(rowsIn(today([task({ title: 'a', due: '2026-12-16', priority: 'essential' })], late), 'essential'), 'a')).toEqual({ main: 'tomorrow', color: 'accent' })
   })
   it('ほかの日を見ているときも、今日・明日は本当の今日から数える', () => {
-    const v = buildDay({ now: NOW, tasks: [task({ title: 'a', due: '2026-12-16', due_time: '18:00' }), task({ title: 'b', do: '2026-12-16' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-16')
+    const v = buildDay({ now: NOW, tasks: [task({ title: 'a', due: '2026-12-16', due_time: '18:00' }), task({ title: 'b', do: '2026-12-16' })], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-16')
     const rows = v.tasks.flatMap((s) => s.rows)
     expect(dateOf(rows, 'a')).toEqual({ main: 'tomorrow 18:00', color: 'accent' })
     // 見ている日のやる日は今どおり出さない
@@ -118,7 +119,7 @@ describe('2〜6日先は曜日', () => {
     expect(dateOf(rowsIn(v, 'essential'), 'b')).toEqual({ main: '12/22', doAt: 'main' })
   })
   it('ほかの日を見ていても本当の今日から数える', () => {
-    const v = buildDay({ now: NOW, tasks: [task({ title: 'a', do: '2026-12-19', due: '2026-12-20', due_time: '23:59' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-19')
+    const v = buildDay({ now: NOW, tasks: [task({ title: 'a', do: '2026-12-19', due: '2026-12-20', due_time: '23:59' })], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-19')
     expect(dateOf(v.tasks.flatMap((s) => s.rows), 'a')).toEqual({ main: 'sunday 23:59', color: 'accent' })
   })
   it('essential の2段とすべて画面も同じ(上 wednesday 23:59、下 do friday)', () => {

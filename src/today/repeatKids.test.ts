@@ -1,4 +1,5 @@
 // 今日・ほかの日の一覧の、繰り返しの子(仕様書「繰り返しの子タスク」)
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { repeatSub } from '../all/build'
 import { foldLabel } from '../list/kidFold'
@@ -16,7 +17,7 @@ const kids = [
 const rep = (id: string, o: Partial<Repeat> = {}): Repeat => ({ id, title: id, section: 'everyday', created: `2026-12-01T00:00:00+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', kids, ...o })
 const done = (repeat: string, date = DAY): RepeatDone => ({ repeat, title: repeat, date, body: '' })
 const part = (repeat: string, ids: string[], date = DAY): RepeatPartial => ({ repeat, title: repeat, date, kids: kids.filter((k) => ids.includes(k.id)), body: '' })
-const input = (repeats: Repeat[], repeatDones: RepeatDone[] = [], repeatPartials: RepeatPartial[] = [], now = NOW) => ({ now, tasks: [], repeats, repeatDones, repeatPartials, focus: [] })
+const input = (repeats: Repeat[], repeatDones: RepeatDone[] = [], repeatPartials: RepeatPartial[] = [], now = NOW) => ({ now, tasks: [], repeats, repeatDones, repeatPartials, focus: NO_FOCUS })
 const text = (rows: TaskRow[]) => rows.map((r) => `${r.child ? '-' : ''}${r.title}${r.done ? '✓' : ''}`).join(' ')
 
 describe('並べ方', () => {

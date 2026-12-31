@@ -1,3 +1,4 @@
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { parseRepeatDone } from '../model/files'
 import type { Repeat } from '../model/types'
@@ -105,7 +106,7 @@ describe('趣味の時間を足す・取り消す', () => {
     await addHobbyTime(e, GUITAR, '2026-12-13', 60, at('2026-12-13T20:00:00+09:00')) // 先週の日曜
     await addHobbyTime(e, GUITAR, '2026-12-14', 30, at('2026-12-15T02:00:00+09:00')) // 月曜(夜中は前の日)
     await addHobbyTime(e, GUITAR, '2026-12-17', 45, NOW)
-    const v = buildDay({ now: NOW, tasks: [], repeats: repeatsOf(e), repeatDones: repeatDonesOf(e), focus: [] }, '2026-12-17')
+    const v = buildDay({ now: NOW, tasks: [], repeats: repeatsOf(e), repeatDones: repeatDonesOf(e), focus: NO_FOCUS }, '2026-12-17')
     expect(v.hobbies[0].weekMin).toBe(75)
   })
 
@@ -113,7 +114,7 @@ describe('趣味の時間を足す・取り消す', () => {
     const e = await device(new FakeDrive())
     await addRepeat(e, { title: 'ギター', section: 'hobbies', target_min: 120, tier: 'main' }, NOW, 'r1')
     const r: Repeat = { ...repeatsOf(e)[0], pauses: [{ from: '2026-12-17' }] }
-    const v = buildDay({ now: NOW, tasks: [], repeats: [r], repeatDones: [], focus: [] }, '2026-12-17')
+    const v = buildDay({ now: NOW, tasks: [], repeats: [r], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(v.hobbies).toEqual([])
   })
 })

@@ -1,4 +1,5 @@
 // 今日画面の essential の範囲(締切が今日から6日先まで・過ぎた・締切なし)と「あとN件」
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { buildAll } from '../all/build'
 import type { Task } from '../model/types'
@@ -14,7 +15,7 @@ function task(p: Partial<Task>): Task {
   const id = `20261201-0000-${String(n).padStart(4, '0')}`
   return { id, title: `t${n}`, status: 'todo', priority: 'essential', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const input = (tasks: Task[], now = NOW) => ({ now, tasks, repeats: [], repeatDones: [], focus: [] })
+const input = (tasks: Task[], now = NOW) => ({ now, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS })
 const today = (tasks: Task[], now = NOW) => buildToday(input(tasks, now))
 const names = (v: TodayView) => Object.fromEntries(v.tasks.map((s) => [s.name, s.rows.map((r) => (r.child ? `>${r.title}` : r.title))]))
 /** 見出しごとの行と「あとN件」 */

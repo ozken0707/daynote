@@ -1,3 +1,4 @@
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import type { Repeat, RepeatDone, Task } from '../model/types'
 import { buildDay, buildToday, focusSummary, hours, md, selectedDay, withLinger, restsOn } from './sections'
@@ -16,7 +17,7 @@ function repeat(p: Partial<Repeat>): Repeat {
   return { id: `r${String(n).padStart(4, '0')}`, title: `r${n}`, section: 'everyday', created: '2026-12-01T00:00:00+09:00', updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
 const view = (p: { now?: Date; tasks?: Task[]; repeats?: Repeat[]; repeatDones?: RepeatDone[] }) =>
-  buildToday({ now: p.now ?? NOW, tasks: p.tasks ?? [], repeats: p.repeats ?? [], repeatDones: p.repeatDones ?? [], focus: [] })
+  buildToday({ now: p.now ?? NOW, tasks: p.tasks ?? [], repeats: p.repeats ?? [], repeatDones: p.repeatDones ?? [], focus: NO_FOCUS })
 const names = (v: ReturnType<typeof view>) => Object.fromEntries(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)]))
 
 describe('どの見出しに出すか', () => {
@@ -142,7 +143,7 @@ describe('繰り返し', () => {
       tasks: [],
       repeats: [a, b, c, m1, m2, s1],
       repeatDones: [{ repeat: c.id, title: 'c', date: '2026-12-15', body: '' }],
-      focus: [],
+      focus: NO_FOCUS,
       repeatOrder: { everyday: [c.id, b.id], weekly: [], hobbies: [s1.id, m2.id, m1.id], other: [] },
     })
     expect(v.everyday.map((r) => r.title)).toEqual(['b', 'a', 'c'])
@@ -185,14 +186,14 @@ describe('空のとき', () => {
   it('全部空なら empty', () => {
     expect(view({}).empty).toBe(true)
     expect(view({ repeats: [repeat({})] }).empty).toBe(false)
-    const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: [] }, '2026-12-14')
+    const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-14')
     expect(other.empty).toBe(true)
   })
 })
 
 describe('曜日で選んだ日', () => {
   const day = (date: string, p: { tasks?: Task[]; repeats?: Repeat[]; repeatDones?: RepeatDone[] }) =>
-    buildDay({ now: NOW, tasks: p.tasks ?? [], repeats: p.repeats ?? [], repeatDones: p.repeatDones ?? [], focus: [{ heading: false, text: 'f' }] }, date)
+    buildDay({ now: NOW, tasks: p.tasks ?? [], repeats: p.repeats ?? [], repeatDones: p.repeatDones ?? [], focus: { top: ['f'], topics: [] } }, date)
   it('見出しは deadline と do だけ。両方なら deadline。focus は出さない', () => {
     const v = day('2026-12-14', {
       tasks: [
@@ -247,15 +248,15 @@ describe('曜日で選んだ日', () => {
 describe('たたんだ focus', () => {
   it('小見出しを · でつなぎ、件数を足す', () => {
     expect(
-      focusSummary([
-        { heading: true, text: '冬休み' },
-        { heading: false, text: 'a' },
-        { heading: true, text: '毎日' },
-        { heading: false, text: 'b' },
-        { heading: false, text: 'c' },
-      ]),
+      focusSummary({
+        top: [],
+        topics: [
+          { title: '冬休み', body: 'a' },
+          { title: '毎日', body: 'b\n\nc' },
+        ],
+      }),
     ).toBe('冬休み · 毎日 · 3件')
-    expect(focusSummary([{ heading: false, text: 'a' }])).toBe('1件')
+    expect(focusSummary({ top: ['a'], topics: [] })).toBe('1件')
   })
 })
 
@@ -290,7 +291,7 @@ describe('やめた行を少しだけ残す', () => {
     const v0 = view({ tasks: [a] })
     const row = v0.tasks[0].rows[0]
     expect(withLinger(v0, [{ section: 'do today', row, index: 0 }])).toBe(v0)
-    const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const other = buildDay({ now: NOW, tasks: [], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(withLinger(other, [{ section: 'do today', row, index: 0 }])).toBe(other)
   })
 })
@@ -326,7 +327,7 @@ describe('子タスク', () => {
   })
   it('ほかの日を選んだときも、その日が日付の子を出す', () => {
     const p = task({ title: '親', priority: 'soon' })
-    const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id, do: '2026-12-17' }), task({ title: '子2', parent: p.id, due: '2026-12-17' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id, do: '2026-12-17' }), task({ title: '子2', parent: p.id, due: '2026-12-17' })], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(Object.fromEntries(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)]))).toEqual({ deadline: ['子2'], do: ['子'] })
   })
 })
@@ -365,7 +366,7 @@ describe('見出しの中の並び', () => {
     expect(names(view({ now: early, tasks: night('2026-12-15', '2026-12-16', 'essential') })).essential).toEqual(order)
     expect(names(view({ tasks: night('2026-12-10', '2026-12-11') })).overdue).toEqual(order)
     // ほかの日
-    const other = buildDay({ now: NOW, tasks: night('2026-12-17', '2026-12-18'), repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const other = buildDay({ now: NOW, tasks: night('2026-12-17', '2026-12-18'), repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(names(other).deadline).toEqual(order)
   })
   it('do today・carried over はやる日が古い順、同じなら作った順', () => {
@@ -440,7 +441,7 @@ describe('親が出ているときの子', () => {
   })
   it('ほかの日でも、親が出ていれば残っている子を親の下に出す', () => {
     const p = task({ title: '親', do: '2026-12-17' })
-    const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id }), task({ title: '子d', due: '2026-12-17', parent: p.id })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const v = buildDay({ now: NOW, tasks: [p, task({ title: '子', parent: p.id }), task({ title: '子d', due: '2026-12-17', parent: p.id })], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(v.tasks.map((s) => [s.name, s.rows.map((r) => r.title)])).toEqual([['deadline', ['親', '子d', '子']]])
   })
   it('完了した子は、まとまりの位置にも見出しにも数えない(完了した子が一番早い締切を持つとき)', () => {
@@ -488,7 +489,7 @@ describe('夜中0時ちょうどの締切', () => {
     expect(dateOf(t)).toEqual({ main: 'today 24:00', color: 'warn' })
     expect(t.due).toBe('2026-12-16')
     expect(t.due_time).toBe('00:00')
-    const later = buildDay({ now: NOW, tasks: [task({ due: '2026-12-18', due_time: '00:00' })], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const later = buildDay({ now: NOW, tasks: [task({ due: '2026-12-18', due_time: '00:00' })], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     // ほかの日を見ていても、today・tomorrow は本当の今日(12/15)から数える
     expect(later.tasks[0].rows[0].date).toEqual({ main: 'thursday 24:00', color: 'accent' })
     expect(dateOf(task({ due: '2026-12-13', due_time: '00:00' }))).toEqual({ main: '12/12', extra: '+3d', color: 'warn' })
@@ -508,7 +509,7 @@ describe('休止(4種類とも)', () => {
   const repeats = [e, w, h, o]
   const NOW = at('2026-12-16T12:00:00+09:00')
   const shown = (date: string, repeatDones: RepeatDone[] = []) => {
-    const v = buildDay({ now: NOW, tasks: [], repeats, repeatDones, focus: [] }, date)
+    const v = buildDay({ now: NOW, tasks: [], repeats, repeatDones, focus: NO_FOCUS }, date)
     return [...v.everyday, ...v.weekly, ...v.hobbies, ...v.other].map((r) => r.title)
   }
   const done = (r: Repeat, date: string, min?: number): RepeatDone => ({ repeat: r.id, title: r.title, date, log: min === undefined ? undefined : [{ at: `${date}T10:00:00+09:00`, min }], body: '' })
@@ -529,7 +530,7 @@ describe('休止(4種類とも)', () => {
   })
   it('件数は今日休んでいるもの全部(曜日でない weekly も、再開の日があるものも)。ほかの日は 0', () => {
     const mon = repeat({ title: 'mon', section: 'weekly', days: ['mon'], pauses: [{ from: '2026-12-01' }] })
-    const input = { now: NOW, tasks: [], repeats: [...repeats, mon, repeat({ title: 'x' })], repeatDones: [], focus: [] }
+    const input = { now: NOW, tasks: [], repeats: [...repeats, mon, repeat({ title: 'x' })], repeatDones: [], focus: NO_FOCUS }
     expect(buildDay(input, '2026-12-16').pausedCount).toBe(5)
     expect(buildDay(input, '2026-12-15').pausedCount).toBe(0)
     expect(buildDay({ ...input, repeats: [repeat({ title: 'x' })] }, '2026-12-16').pausedCount).toBe(0)

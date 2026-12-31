@@ -1,3 +1,4 @@
+import { NO_FOCUS } from '../model/focus'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { parseTask, serializeTask } from '../model/files'
 import { SyncEngine } from '../sync/engine'
@@ -70,7 +71,7 @@ describe('戻す', () => {
       await addTheme(e, 'study', '英語')
       const a = await addTask(e, { title: 'a', due: '2026-12-30', body: '手順' }, clock.now)
       const b = await addTask(e, { title: 'b', area: 'study', theme: '統計' }, clock.now)
-      await saveFocus(e, [{ heading: false, text: '早く寝る' }])
+      await saveFocus(e, { top: ['早く寝る'], topics: [] })
       await saveTaskOrder(e, [b.id, a.id])
     })
     const { e } = d
@@ -79,7 +80,7 @@ describe('戻す', () => {
     await saveTask(e, { ...task(e, 'a'), due: undefined, body: '' }, clock.now)
     await saveTask(e, { ...task(e, 'b'), area: undefined, theme: undefined }, clock.now)
     await deleteTheme(e, 'study', '英語')
-    await saveFocus(e, [])
+    await saveFocus(e, NO_FOCUS)
     await saveTaskOrder(e, [task(e, 'a').id, task(e, 'b').id])
     await e.push()
     expect((await d.open()).sections.map((s) => [s.kind, s.rows.length])).toEqual([['gone', 2], ['changed', 2], ['files', 3]])
@@ -89,10 +90,20 @@ describe('戻す', () => {
     expect((await d.open()).count).toBe(0)
     const other = await device(d.drive)
     expect(memosOf(other).map((m) => m.body)).toEqual(['メモ1\n中身'])
-    expect(focusOf(other)).toHaveLength(1)
+    expect(focusOf(other)).toEqual({ top: ['早く寝る'], topics: [] })
     expect(task(other, 'a')).toMatchObject({ due: '2026-12-30', body: '手順', updated: '2026-12-25T21:30:00+09:00' })
     // 作った日・id は変わらない
     expect(task(other, 'a').created).toBe('2026-12-24T12:00:00+09:00')
+  })
+
+  it('focus の題名の中身は、空の行と字下げも戻る', async () => {
+    const focus = { top: ['上'], topics: [{ title: '一', body: '# 見出し\n\n- a\n\t- b\n\n最後' }] }
+    const d = await saved((e) => saveFocus(e, focus))
+    await saveFocus(d.e, { top: ['上'], topics: [{ title: '一', body: '# 見出し\n- a' }] })
+    await d.e.push()
+    await ok(d.restore())
+    expect(focusOf(await device(d.drive))).toEqual(focus)
+    expect(files(d.drive)).toEqual(d.original)
   })
 
   it('完了 → 未完了: done/ から tasks/ へ動き、2つにならない。親と子は一緒に', async () => {
@@ -246,7 +257,7 @@ describe('戻す', () => {
       drive.put('done/2026-09/old.md', done('old', '2026-09-10T10:00:00+09:00'))
       await addTask(e, 'a', clock.now)
       await addMemo(e, 'm', clock.now)
-      await saveFocus(e, [{ heading: false, text: 'x' }])
+      await saveFocus(e, { top: ['x'], topics: [] })
     })
     await d.drive.trash((await d.drive.findRootFolders('daynote'))[0].id)
     await d.e.sync()
@@ -265,7 +276,7 @@ describe('戻す', () => {
       await closeTask(e, (await addTask(e, 'b', clock.now)).id, 'done', clock.now)
       await addRepeat(e, { title: '英単語', section: 'everyday' }, clock.now)
       await addMemo(e, 'm', clock.now)
-      await saveFocus(e, [{ heading: false, text: 'x' }])
+      await saveFocus(e, { top: ['x'], topics: [] })
       await saveTaskOrder(e, [task(e, 'a').id, p.id])
     })
     await d.drive.trash((await d.drive.findRootFolders('daynote'))[0].id)
@@ -325,12 +336,12 @@ describe('undo', () => {
     const d = await saved(async (e) => {
       for (const t of ['直した', '終えた']) await addTask(e, { title: t, due: '2026-12-30' }, clock.now)
       await addMemo(e, '消した', clock.now)
-      await saveFocus(e, [{ heading: false, text: 'x' }])
+      await saveFocus(e, { top: ['x'], topics: [] })
     })
     await saveTask(d.e, { ...task(d.e, '直した'), due: undefined }, clock.now)
     await closeTask(d.e, task(d.e, '終えた').id, 'done', clock.now)
     await deleteMemo(d.e, memosOf(d.e)[0].id)
-    await saveFocus(d.e, [{ heading: false, text: 'y' }])
+    await saveFocus(d.e, { top: ['y'], topics: [] })
     await d.e.push()
     const before = files(d.drive)
     const r = await ok(d.restore())

@@ -1,3 +1,4 @@
+import { NO_FOCUS } from '../model/focus'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -23,25 +24,16 @@ async function setup() {
 }
 
 describe('シートの行と focus.md', () => {
-  it('# の行は小見出し。行の順が並び順', () => {
-    const lines = fromRows(['# 冬休み', '冬休みの終わりまでに task-hub を形にする', '#毎日', '毎日少しずつ英語に触れる'])
-    expect(lines).toEqual([
-      { heading: true, text: '冬休み' },
-      { heading: false, text: '冬休みの終わりまでに task-hub を形にする' },
-      { heading: true, text: '毎日' },
-      { heading: false, text: '毎日少しずつ英語に触れる' },
-    ])
-    expect(toRows(lines)).toEqual(['# 冬休み', '冬休みの終わりまでに task-hub を形にする', '# 毎日', '毎日少しずつ英語に触れる'])
+  it('行はファイルの字のまま(空の行は出さない)。戻すと同じ中身', () => {
+    const focus = fromRows(['## 冬休み', '早く寝る', '# 毎日', '英語に触れる', '## 小さい'])
+    expect(focus).toEqual({ top: ['## 冬休み', '早く寝る'], topics: [{ title: '毎日', body: '英語に触れる\n# 小さい' }] })
+    expect(toRows(focus)).toEqual(['## 冬休み', '早く寝る', '# 毎日', '英語に触れる', '## 小さい'])
     expect(isHeading('# 冬休み')).toBe(true)
     expect(isHeading('冬休み #1')).toBe(false)
   })
 
   it('空の行と、# だけの行は落とす。貼った改行は行を分ける', () => {
-    expect(fromRows(['', '  ', 'a', '#', '# ', 'b\nc'])).toEqual([
-      { heading: false, text: 'a' },
-      { heading: false, text: 'b' },
-      { heading: false, text: 'c' },
-    ])
+    expect(fromRows(['', '  ', 'a', '#', '# ', 'b\nc'])).toEqual({ top: ['a', 'b', 'c'], topics: [] })
   })
 
   it('並べ替え: from 番目を to 番目へ', () => {
@@ -77,12 +69,12 @@ describe('閉じたときに保存する', () => {
     await saveFocus(e, fromRows(['a']))
     expect(await saveFocus(e, fromRows([]))).toBe(true)
     expect(e.getDoc('focus')!.text).toBe('')
-    expect(focusOf(e)).toEqual([])
+    expect(focusOf(e)).toEqual(NO_FOCUS)
   })
 
   it('focus.md が無くて行も無ければ何も書かない', async () => {
     const { e } = await setup()
-    expect(await saveFocus(e, [])).toBe(false)
+    expect(await saveFocus(e, NO_FOCUS)).toBe(false)
     expect(e.getDoc('focus')).toBeUndefined()
   })
 })
@@ -107,7 +99,7 @@ describe('今日画面での見え方', () => {
   })
 
   it('たたんだときのまとめは飾りを外した字', () => {
-    expect(focusSummary([{ heading: true, text: '**冬休み**' }, { heading: false, text: 'a' }])).toBe('冬休み · 1件')
+    expect(focusSummary({ top: [], topics: [{ title: '**冬休み**', body: 'a' }] })).toBe('冬休み · 1件')
   })
 })
 

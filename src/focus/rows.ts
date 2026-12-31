@@ -1,13 +1,13 @@
 // focus 編集シートの行(仕様書「focus 編集シート」「メモ・focus・テーマ」)。
 // シートでは1行をそのままの字(# 付き)で持ち、閉じるときに focus.md の形に直す。
-import { parseFocus } from '../model/files'
-import type { FocusLine } from '../model/types'
+import { parseFocus, serializeFocus } from '../model/focus'
+import type { Focus } from '../model/types'
 
-/** focus.md の行 → シートの行の字 */
-export const toRows = (lines: FocusLine[]) => lines.map((l) => (l.heading ? `# ${l.text}` : l.text))
+/** focus.md の中身 → シートの行の字(ファイルの字のまま。空の行は出さない) */
+export const toRows = (focus: Focus) => serializeFocus(focus).split('\n').filter((l) => l)
 
-/** シートの行の字 → focus.md の行。空の行と # だけの行は落とし、行の中の改行は行を分ける */
-export const fromRows = (rows: string[]) => parseFocus(rows.join('\n')).filter((l) => l.text.trim() !== '')
+/** シートの行の字 → focus.md の中身。行の中の改行は行を分ける */
+export const fromRows = (rows: string[]) => parseFocus(rows.join('\n'))
 
 /** # で始まる行は小見出し */
 export const isHeading = (raw: string) => raw.startsWith('#')

@@ -18,7 +18,7 @@ import {
   weekdayOf,
   type DueColor,
 } from '../model/dates'
-import type { DateStr, FocusLine, Repeat, RepeatDone, RepeatPartial, Task, Tier } from '../model/types'
+import type { DateStr, Focus, Repeat, RepeatDone, RepeatPartial, Task, Tier } from '../model/types'
 import { copyKey } from '../list/rowKey'
 import { subText, type SubParts } from '../list/subFit'
 
@@ -174,7 +174,7 @@ export type TodayView = {
   date: DateStr
   isToday: boolean
   /** 今日以外では出さない */
-  focus: FocusLine[] | null
+  focus: Focus | null
   tasks: { name: TaskSection | DaySection; rows: TaskRow[] }[]
   /** 今日の essential の見出しに出ていない、未完了の essential の数(do today や carried over にだけ出ているものも数える。親子は1件)。essential の一番下に「あとN件」と出す。行ではないので、光り方や並べ替えには数えない */
   moreEssential: number
@@ -197,7 +197,7 @@ export type TodayInput = {
   repeatDones: RepeatDone[]
   /** 繰り返しの子だけを終えた分 */
   repeatPartials?: RepeatPartial[]
-  focus: FocusLine[]
+  focus: Focus
   /** repeat-order.yaml の並び。無ければ作った順 */
   repeatOrder?: RepeatOrder
   /** task-order.yaml の並び。無ければ作った順 */
@@ -604,8 +604,15 @@ export function selectedDay(today: DateStr, picked: DateStr | null): DateStr {
   return picked && weekDates(today).includes(picked) ? picked : today
 }
 
+/** focus の行(題名も中身も1行ずつ。空の行は出さない)。## の行と題名は小見出し */
+export function focusLines({ top, topics }: Focus): { heading: boolean; text: string }[] {
+  const line = (l: string) => ({ heading: /^#+\s+\S/.test(l), text: l.replace(/^#+\s+/, '') })
+  return [...top.map(line), ...topics.flatMap((t) => [{ heading: true, text: t.title }, ...t.body.split('\n').filter((l) => l).map(line)])]
+}
+
 /** たたんだ focus の1行: 小見出しを · でつなぎ、件数を足す */
-export function focusSummary(lines: FocusLine[]): string {
+export function focusSummary(focus: Focus): string {
+  const lines = focusLines(focus)
   // まとめの1行は字だけ(Markdown の飾りは外す)
   const heads = lines.filter((l) => l.heading).map((l) => inlineText(parseInline(l.text)))
   const count = lines.filter((l) => !l.heading).length

@@ -1,4 +1,5 @@
 // 締切の字の色: 過ぎた・今日は橙(warn)、先は青(accent)、締切なし・終わったものは色なし。どの画面でも同じ
+import { NO_FOCUS } from '../model/focus'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
 import { allRowDate } from '../all/build'
@@ -16,7 +17,7 @@ const task = (p: Partial<Task>): Task => {
   return { id: `t${n}`, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
 const rowOf = (t: Task, date = TODAY, now = NOW): TaskRow =>
-  buildDay({ now, tasks: [t], repeats: [], repeatDones: [], focus: [] }, date).tasks[0].rows[0]
+  buildDay({ now, tasks: [t], repeats: [], repeatDones: [], focus: NO_FOCUS }, date).tasks[0].rows[0]
 const html = (row: TaskRow) => renderToStaticMarkup(<Row row={row} onToggle={() => {}} />)
 /** 色の付いた段の字(語や日付の HTML を外したもの) */
 const colored = (row: TaskRow) => [...html(row).matchAll(/due-(warn|accent)">(.*?)<\/p>/g)].map((m) => `${m[1]} ${m[2].replace(/<[^>]+>/g, '')}`)

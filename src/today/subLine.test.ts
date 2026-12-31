@@ -1,4 +1,5 @@
 // 子タスクの行の2行目: 親が並んでいない子は「親の名前 · テーマ(無ければエリア) · 種類」、親の下の子は種類だけ
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { buildAll } from '../all/build'
 import type { Task } from '../model/types'
@@ -14,7 +15,7 @@ function task(p: Partial<Task>): Task {
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
 const subs = (rows: TaskRow[]) => Object.fromEntries(rows.map((r) => [r.title, [r.sub, r.subParts?.lead]]))
-const todayRows = (tasks: Task[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [] }).tasks.flatMap((s) => s.rows)
+const todayRows = (tasks: Task[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS }).tasks.flatMap((s) => s.rows)
 const allRows = (tasks: Task[]) =>
   buildAll({ now: NOW, tasks, repeats: [] }).periods.flatMap((p) => p.groups.flatMap((g) => g.items.flatMap((i) => [i.row, ...i.kids])))
 
@@ -44,7 +45,7 @@ describe('親が並んでいない子', () => {
   })
 
   it('ほかの日: 同じ', () => {
-    const v = buildDay({ now: NOW, tasks: [{ ...p, do: '2026-12-25' }, { ...k1, do: '2026-12-17' }], repeats: [], repeatDones: [], focus: [] }, '2026-12-17')
+    const v = buildDay({ now: NOW, tasks: [{ ...p, do: '2026-12-25' }, { ...k1, do: '2026-12-17' }], repeats: [], repeatDones: [], focus: NO_FOCUS }, '2026-12-17')
     expect(subs(v.tasks.flatMap((s) => s.rows))).toEqual({ k1: ['とても長い親のタスクの名前 · TOEIC · exam', 'とても長い親のタスクの名前'] })
   })
 

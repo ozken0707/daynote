@@ -1,4 +1,5 @@
 // task-order.yaml の並びが、今日画面・ほかの日・すべて画面・詳細シートの子に同じように効くか
+import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import { buildAll } from '../all/build'
 import { childrenOf } from '../detail/form'
@@ -15,7 +16,7 @@ function task(p: Partial<Task>): Task {
   // 後に作ったものほど created が後
   return { id, title: `t${n}`, status: 'todo', priority: 'soon', created: `2026-12-01T00:00:${String(n % 60).padStart(2, '0')}+09:00`, updated: '2026-12-01T00:00:00+09:00', body: '', ...p }
 }
-const today = (tasks: Task[], taskOrder?: string[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [], taskOrder })
+const today = (tasks: Task[], taskOrder?: string[]) => buildToday({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS, taskOrder })
 const rowsIn = (v: ReturnType<typeof today>, name: string) => v.tasks.find((s) => s.name === name)?.rows ?? []
 const titles = (rows: TaskRow[]) => rows.map((r) => r.title)
 const ranges = (rows: TaskRow[]) => Object.fromEntries(rows.map((r) => [r.title, r.range]))
@@ -37,7 +38,7 @@ describe('締切とやる日が同じもの同士の順', () => {
     const order = reorderTasks([], tasks, [b.id, a.id])
     expect(titles(rowsIn(today(tasks, order), 'do today'))).toEqual(['b', 'a'])
     expect(allRows(tasks, order).map((i) => i.row.title)).toEqual(['b', 'a'])
-    const other = buildDay({ now: NOW, tasks, repeats: [], repeatDones: [], focus: [], taskOrder: order }, '2026-12-17')
+    const other = buildDay({ now: NOW, tasks, repeats: [], repeatDones: [], focus: NO_FOCUS, taskOrder: order }, '2026-12-17')
     expect(titles(other.tasks.find((s) => s.name === 'deadline')!.rows)).toEqual(['b', 'a'])
   })
 
@@ -68,11 +69,11 @@ describe('締切とやる日が同じもの同士の順', () => {
     expect(r.y).toBe(r.x)
     expect(r.z).toBe(r.x)
     // ほかの日の do も同じ
-    const other = buildDay({ now: NOW, tasks: [x, y, z], repeats: [], repeatDones: [], focus: [], taskOrder: order }, '2026-12-16')
+    const other = buildDay({ now: NOW, tasks: [x, y, z], repeats: [], repeatDones: [], focus: NO_FOCUS, taskOrder: order }, '2026-12-16')
     expect(other.tasks).toEqual([])
     const w = task({ title: 'w', do: '2026-12-17', due: '2026-12-25' })
     const v = task({ title: 'v', do: '2026-12-17' })
-    const day = buildDay({ now: NOW, tasks: [w, v], repeats: [], repeatDones: [], focus: [], taskOrder: [v.id, w.id] }, '2026-12-17')
+    const day = buildDay({ now: NOW, tasks: [w, v], repeats: [], repeatDones: [], focus: NO_FOCUS, taskOrder: [v.id, w.id] }, '2026-12-17')
     const doRows = day.tasks.find((s) => s.name === 'do')!.rows
     expect(titles(doRows)).toEqual(['v', 'w'])
     expect(doRows[0].range).toBe(doRows[1].range)

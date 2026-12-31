@@ -1,7 +1,6 @@
 // 端末に持つ写しの1件(ドライブの1ファイルに当たる)と、置き場所の決まり。
 import { doneMonthForClosed, monthOf } from '../model/dates'
 import {
-  parseFocus,
   parseMemo,
   parseRepeat,
   parseRepeatDone,
@@ -10,6 +9,7 @@ import {
   parseThemes,
   repeatDoneFileName,
 } from '../model/files'
+import { parseFocus } from '../model/focus'
 import { parseRepeatOrder, REPEAT_ORDER_FILE } from '../model/repeatOrder'
 import { parseTaskOrder, TASK_ORDER_FILE } from '../model/taskOrder'
 
