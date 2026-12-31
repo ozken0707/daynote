@@ -1,5 +1,5 @@
 // 書ける形の例(設定の markdown から)。左に打つ字、右にメモ画面での見え方を並べる。
-// メモ本文はすべての形が使え、focus は行の中の飾りだけ(仕様書「Markdown が使えるのは複数行の欄だけ」と focus の決まり)。
+// メモの本文と focus の題名の中身はすべての形が使え、題名と focus の上の行は行の中の飾りだけ(仕様書「focus とメモの形式」)。
 import { Markdown } from '../memo/Markdown'
 import '../memo/memo.css'
 import { Icon } from '../ui/Icon'
@@ -22,9 +22,9 @@ export function MarkdownPane({ onBack, onClose }: Props) {
         </button>
       </div>
       <div className="md-guide">
-        <p className="md-note">メモ本文は下の形がすべて使えます。focus は「行の中の飾り」だけです。タスクのメモでは使えません。メモの1行目(題名)は飾らず、打ったまま出ます。</p>
-        <Examples label="行の中の飾り(メモ本文・focus)" list={MD_INLINE} />
-        <Examples label="行の形(メモ本文だけ)" list={MD_BLOCKS} />
+        <p className="md-note">メモの本文と、focus の題名の中身では、下の形がすべて使えます(focus では、チェックのボタンは出ません)。題名と、focus の題名より上の行は「行の中の飾り」だけです。題名のリンクは押せません。タスクのメモでは使えません。</p>
+        <Examples label="行の中の飾り(メモ・focus)" list={MD_INLINE} />
+        <Examples label="行の形(メモの本文・focus の中身)" list={MD_BLOCKS} />
       </div>
     </div>
   )

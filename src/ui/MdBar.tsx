@@ -57,12 +57,12 @@ export function MdBar({ tools, items, more = false }: { tools: MdTools; items: r
   )
 }
 
-/** ⋯ の一覧: 列に出していない記法。1つ押したら閉じる */
-export function MdMore({ tools, items }: { tools: MdTools; items: readonly MdAction[] }) {
+/** ⋯ の一覧: 列に出していない記法(omit は、この欄で使わないもの)。1つ押したら閉じる */
+export function MdMore({ tools, items, omit = [] }: { tools: MdTools; items: readonly MdAction[]; omit?: readonly MdAction[] }) {
   if (!tools.more) return null
   return (
     <div className="md-more" role="group" aria-label="ほかの記法" onMouseDown={keepCaret}>
-      {MD_ACTIONS.filter((a) => !items.includes(a)).map((a) => {
+      {MD_ACTIONS.filter((a) => !items.includes(a) && !omit.includes(a)).map((a) => {
         const on = tools.active.includes(a)
         return (
           <button

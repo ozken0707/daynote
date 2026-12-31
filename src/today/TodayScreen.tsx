@@ -179,6 +179,12 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   const [repeatId, setRepeatId] = useState<string | null>(null)
   const closeRepeat = useCallback(() => setRepeatId(null), [])
   const [focusOpen, setFocusOpen] = useState(false)
+  /** 中身を押して開いたときの題名(その中身の画面から始める) */
+  const [focusTopic, setFocusTopic] = useState<TopicRef | undefined>()
+  const openFocus = (topic?: TopicRef) => {
+    setFocusTopic(topic)
+    setFocusOpen(true)
+  }
   const closeFocus = useCallback(() => setFocusOpen(false), [])
   /** focus の四角を押した: 今の focus.md を読み直し、その題名のその行が画面に出ていたままのチェックなら、済みとまだを入れ替えて書く */
   const checkFocus = (topic: TopicRef, line: number, task: string) => {
@@ -374,7 +380,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   const left = (
     <>
-      {view.focus && <FocusSection focus={view.focus} onOpen={() => setFocusOpen(true)} onCheck={checkFocus} off={selecting.active} />}
+      {view.focus && <FocusSection focus={view.focus} onOpen={openFocus} onCheck={checkFocus} off={selecting.active} />}
       {view.empty && (
         <div className="section" data-section="empty">
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
@@ -508,7 +514,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       <SelectBar active={selecting.active} count={selecting.ids.length} onPick={(kind) => picking.startMany(selecting.ids, kind)} onClose={selecting.end} />
       <UndoBar item={undo.item} onDone={undo.clear} />
       <AddSheet open={adding} onClose={closeAdd} engine={engine} today={today} initialDo={defaultDo('today', selected)} />
-      <FocusSheet open={focusOpen} engine={engine} onClose={closeFocus} />
+      <FocusSheet open={focusOpen} topic={focusTopic} engine={engine} onClose={closeFocus} />
       <HobbySheet row={hobbyRow} engine={engine} date={hobbyDate} today={today} onClose={closeHobby} onAdd={onHobbyAdd} onEdit={onHobbyEdit} />
       <RepeatSheet repeatId={repeatId} engine={engine} onClose={closeRepeat} onAction={(id, a) => runRepeatAction(engine, id, a, { show: undo.show, hides: (r) => restsOn(r, viewRef.current.date, repeatDonesOf(engine), repeatPartialsOf(engine)) })} show={undo.show} />
       <DaySheet pick={picking.pick} today={today} onClose={picking.close} onDecide={(p) => picking.decide(p, settleRows)} onSelect={(id) => picking.leave(() => selecting.start(id))} onDecideMany={(p) => picking.decideMany(p, selecting.end, settleRows)} />

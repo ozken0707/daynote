@@ -1,4 +1,5 @@
-import { NO_FOCUS } from '../model/focus'
+import { NO_FOCUS, parseFocus } from '../model/focus'
+import type { Focus } from '../model/types'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
@@ -11,9 +12,12 @@ import { onNotice, showNotice } from '../ui/notice'
 import { MemoryStore } from '../sync/store'
 import { cutOf, focusSummary, readRef, refOf, shownTopic, textLines, toggledFocus } from './view'
 import { isCommitEnter } from '../add/form'
-import { dropIndex, fromRows, isHeading, isRowEnter, move, toRows } from './rows'
+import { addTyped, dropIndex, finish, firstLine, inOrder, isDirty, isRowEnter, move, openDraft, settleRow, type Draft } from './rows'
 
 const NOW = new Date('2026-12-18T10:00:00+09:00')
+
+/** 1行1つの字から、読んだ形を作る */
+const fromRows = (rows: string[]) => parseFocus(rows.join('\n'))
 
 async function setup() {
   const drive = new FakeDrive()
@@ -23,19 +27,7 @@ async function setup() {
   return { e, drive }
 }
 
-describe('シートの行と focus.md', () => {
-  it('行はファイルの字のまま(空の行は出さない)。戻すと同じ中身', () => {
-    const focus = fromRows(['## 冬休み', '早く寝る', '# 毎日', '英語に触れる', '## 小さい'])
-    expect(focus).toEqual({ top: ['## 冬休み', '早く寝る'], topics: [{ title: '毎日', body: '英語に触れる\n# 小さい' }] })
-    expect(toRows(focus)).toEqual(['## 冬休み', '早く寝る', '# 毎日', '英語に触れる', '## 小さい'])
-    expect(isHeading('# 冬休み')).toBe(true)
-    expect(isHeading('冬休み #1')).toBe(false)
-  })
-
-  it('空の行と、# だけの行は落とす。貼った改行は行を分ける', () => {
-    expect(fromRows(['', '  ', 'a', '#', '# ', 'b\nc'])).toEqual({ top: ['a', 'b', 'c'], topics: [] })
-  })
-
+describe('行の並べ替え', () => {
   it('並べ替え: from 番目を to 番目へ', () => {
     expect(move(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd'])
     expect(move(['a', 'b', 'c', 'd'], 3, 1)).toEqual(['a', 'd', 'b', 'c'])
@@ -51,6 +43,89 @@ describe('シートの行と focus.md', () => {
     expect(dropIndex(tops, heights, 3, -80)).toBe(2)
     expect(dropIndex(tops, heights, 3, -150)).toBe(1)
     expect(dropIndex(tops, heights, 3, -160)).toBe(0)
+  })
+})
+
+describe('書く画面の書きかけ', () => {
+  const FOCUS: Focus = { top: ['a', '## 小', '#旅行'], topics: [{ title: '一', body: '# 見出し\n字' }, { title: '二', body: '' }] }
+  let n = 0
+  const open = (focus: Focus = FOCUS): Draft => openDraft(focus, () => `k${n++}`)
+  const add = (d: Draft, text: string) => addTyped({ ...d, add: text }, `k${n++}`)
+  const typeTop = (d: Draft, i: number, text: string): Draft => ({ ...d, top: d.top.map((r, k) => (k === i ? { ...r, text } : r)) })
+  const editTopic = (d: Draft, i: number, change: { title?: string; body?: string }): Draft => ({ ...d, topics: d.topics.map((t, k) => (k === i ? { ...t, ...change } : t)) })
+
+  it('何もしなければ変わっていない。save しても同じ中身', () => {
+    const d = open()
+    expect(isDirty(d, d)).toBe(false)
+    expect(finish(d).focus).toEqual(FOCUS)
+  })
+  it('足す: # 1つ(空白は無くてもよい)なら題名の一番上、ほかは上の行の一番上', () => {
+    for (const s of ['# 三', '#三']) {
+      const r = add(open(), s)!
+      expect(r.topic).toBe(true)
+      expect(finish(r.draft).focus.topics.map((t) => t.title)).toEqual(['三', '一', '二'])
+      expect(r.draft.add).toBe('')
+    }
+    for (const s of ['三', '## 三', '三 #1']) {
+      const r = add(open(), s)!
+      expect(r.topic).toBe(false)
+      expect(finish(r.draft).focus.top).toEqual([s, ...FOCUS.top])
+    }
+    for (const s of ['', '  ', '#', '# ']) expect(add(open(), s)).toBeNull()
+  })
+  it('足す欄に打ったまま save しても、どちらも一番上に残す', () => {
+    expect(finish({ ...open(), add: '# 三' }).focus.topics[0]).toEqual({ title: '三', body: '' })
+    expect(finish({ ...open(), add: '三' }).focus.top[0]).toBe('三')
+    expect(isDirty({ ...open(), add: '三' }, open())).toBe(true)
+  })
+  it('上の行の頭を # 1つにして離れたら、題名の一番上へ。## から下と、変えていない「#旅行」は移さない', () => {
+    const d = open()
+    const moved = settleRow(typeTop(d, 0, '# a'), d.top[0].key)
+    expect(moved.topics.map((t) => t.title)).toEqual(['a', '一', '二'])
+    expect(moved.top.map((r) => r.text)).toEqual(['## 小', '#旅行'])
+    const sub = typeTop(d, 0, '## a')
+    expect(settleRow(sub, d.top[0].key).topics).toEqual(d.topics)
+    expect(settleRow(d, d.top[2].key)).toBe(d)
+    expect(settleRow(typeTop(d, 1, '# 小'), d.top[1].key).topics[0].title).toBe('小')
+    // 離れる前に save しても同じ
+    expect(finish(typeTop(d, 0, '#a')).focus.topics[0].title).toBe('a')
+  })
+  it('上の行に何行も貼ったら、題名より下はその中身になる', () => {
+    const d = open({ top: ['x'], topics: [] })
+    expect(finish(typeTop(d, 0, '前\n# 題\n本文\n# 見出し\n字')).focus).toEqual({ top: ['前'], topics: [{ title: '題', body: '本文\n# 見出し\n字' }] })
+    expect(finish(typeTop(d, 0, '前\n後')).focus.top).toEqual(['前', '後'])
+  })
+  it('並べ替えは組の中だけ。題名は中身も一緒に動く', () => {
+    const d = open()
+    const keys = d.topics.map((t) => t.key).reverse()
+    const r = finish({ ...d, topics: inOrder(d.topics, keys) }).focus
+    expect(r).toEqual({ top: FOCUS.top, topics: [...FOCUS.topics].reverse() })
+  })
+  it('中身の # は見出しで、題名は増えない(長い文を貼っても同じ)', () => {
+    const body = '# 大\n## 小\n\n```\n# コード\n```\n# 二\n最後'
+    const { focus } = finish(editTopic(open(), 1, { body }))
+    expect(focus.topics).toHaveLength(2)
+    expect(focus.topics[1].body).toBe(body)
+  })
+  it('題名が空で中身があれば、その題名を返して書かない。両方空なら落とす', () => {
+    const d = open()
+    expect(finish(editTopic(d, 0, { title: ' ' })).noTitle).toBe(d.topics[0].key)
+    const r = finish(editTopic(d, 1, { title: '' }))
+    expect(r.noTitle).toBeNull()
+    expect(r.focus.topics.map((t) => t.title)).toEqual(['一'])
+    expect(r.keys).toEqual([d.topics[0].key])
+  })
+  it('題名の欄に「# 」を付けて直したら外す。前からある「# 二重」はそのまま', () => {
+    expect(finish(editTopic(open(), 0, { title: '# 新' })).focus.topics[0].title).toBe('新')
+    expect(finish(open({ top: [], topics: [{ title: '# 二重', body: 'x' }] })).focus.topics[0].title).toBe('# 二重')
+  })
+  it('題名の行の2段目: 中身の最初の行。記号と飾りは外す', () => {
+    expect(firstLine('# **大**きい\n字')).toBe('大きい')
+    expect(firstLine('\n- [ ] `やる` こと')).toBe('やる こと')
+    expect(firstLine('> 引用\n続き')).toBe('引用')
+    expect(firstLine('```\n\ncode\n```')).toBe('code')
+    expect(firstLine('---\n[記事](https://example.com)')).toBe('記事')
+    expect(firstLine('')).toBe('')
   })
 })
 

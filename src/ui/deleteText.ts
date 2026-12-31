@@ -22,4 +22,7 @@ export function repeatDeleteText(id: string, dones: Pick<RepeatDone, 'repeat' | 
 
 export const MEMO_DELETE: DeleteText = { title: 'このメモを消しますか' }
 
+/** focus の題名。中身があれば、一緒に消えることを出す */
+export const focusDeleteText = (hasBody: boolean): DeleteText => ({ title: 'この題名を消しますか', note: hasBody ? '中身も消えます。' : undefined })
+
 export const themeDeleteText = (name: string): DeleteText => ({ title: `テーマ「${name}」を消しますか` })

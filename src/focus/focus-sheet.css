@@ -33,6 +33,61 @@
   color: var(--sub);
 }
 
+/* 一覧と中身の画面。中身は右から入り、戻るときは右へ出る(設定の themes と同じ) */
+.fs-stage {
+  position: relative;
+  margin: 0 -20px;
+  padding: 0 20px;
+}
+/* clip は、中のボタンの列の張り付き(sticky)を止めない */
+.fs-stage.moving {
+  overflow-x: clip;
+  /* 動く画面は、下の段(save)より下 */
+  isolation: isolate;
+}
+.fs-pane {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.fs-stage.moving > .fs-pane {
+  position: relative;
+  z-index: 2;
+  margin: 0 -20px;
+  padding: 0 20px;
+  background: var(--bg);
+}
+.fs-stage.moving > .fs-pane.ghost {
+  position: absolute;
+  z-index: 1;
+  left: 20px;
+  right: 20px;
+  pointer-events: none;
+}
+.fs-stage.moving > .fs-pane.ghost.out {
+  z-index: 3;
+}
+/* 「‹ focus」: 16px の印と字。押せる範囲は縦44 */
+.fs-back {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.fs-back::after {
+  content: '';
+  position: absolute;
+  inset: -14px -12px -14px -20px;
+}
+/* 中身の欄(メモを開いたシートの本文と同じ箱) */
+.fs-topic-body {
+  min-height: 220px;
+}
+/* キーボードが出ている間は、最後の行もその上まで送れるように空ける */
+.sheet.kb .fs-topic-body {
+  margin-bottom: var(--kb, 0px);
+}
+
 /* 足す欄と ↑ */
 .fs-add {
   display: flex;
@@ -134,7 +189,54 @@
   outline: none;
   overflow-wrap: anywhere;
 }
-/* # で始まる行は小見出し */
+/* 題名の行: 題名と中身の最初の行の2段。右に ›。行の全体(つまみのほか)が押せる */
+.fs-row.topic {
+  align-items: center;
+}
+.fs-topic {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  position: relative;
+  text-align: left;
+}
+.fs-topic::after {
+  content: '';
+  position: absolute;
+  inset: -11px 0;
+}
+.fs-topic-text {
+  flex: 1 0 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fs-topic-title,
+.fs-topic-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fs-topic-title {
+  font: 500 15px/21px var(--font-ja);
+  color: var(--ink);
+}
+.fs-topic-title.none {
+  color: var(--faint);
+}
+.fs-topic-line {
+  font: 400 12px/18px var(--font-ja);
+  color: var(--sub);
+}
+.fs-open {
+  flex-shrink: 0;
+  width: 40px;
+  display: flex;
+  justify-content: center;
+}
+/* ## から下の行は小見出し */
 .fs-row.heading .fs-text {
   font: 500 12px/22px var(--font-ja);
   letter-spacing: 0.48px;

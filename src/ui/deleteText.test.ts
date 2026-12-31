@@ -1,6 +1,6 @@
 // 消すときの窓と帯の文(仕様書「消す(delete)」)
 import { describe, expect, it } from 'vitest'
-import { repeatDeleteText, taskDeletedText, taskDeleteText, themeDeleteText } from './deleteText'
+import { focusDeleteText, repeatDeleteText, taskDeletedText, taskDeleteText, themeDeleteText } from './deleteText'
 
 describe('タスクを消す窓', () => {
   it('子も進めた日も無い', () => {
@@ -29,6 +29,10 @@ describe('繰り返し・テーマを消す窓', () => {
     ]
     expect(repeatDeleteText('r1', dones)).toEqual({ title: 'この繰り返しを消しますか', note: 'やった日の記録(2日)は見られなくなります。' })
     expect(repeatDeleteText('r3', dones).note).toBeUndefined()
+  })
+  it('focus の題名は、中身があるときだけ小さい文を出す', () => {
+    expect(focusDeleteText(true)).toEqual({ title: 'この題名を消しますか', note: '中身も消えます。' })
+    expect(focusDeleteText(false).note).toBeUndefined()
   })
   it('テーマは名前を出す', () => {
     expect(themeDeleteText('論理回路理論')).toEqual({ title: 'テーマ「論理回路理論」を消しますか' })

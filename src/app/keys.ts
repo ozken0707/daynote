@@ -84,7 +84,7 @@ export function isTypingTarget(el: Element | null): boolean {
   return (el as HTMLElement).isContentEditable === true
 }
 
-/** 設定の keys のページに並べる(パソコンだけ)。lists は一覧の画面、sheets はシートの中、writing はメモと focus を打つ欄で効く(字下げはメモだけ) */
+/** 設定の keys のページに並べる(パソコンだけ)。lists は一覧の画面、sheets はシートの中、writing はメモと focus を打つ欄で効く(字下げはメモと、focus の題名の中身だけ) */
 export const KEY_GUIDE: { heading: string; keys: { keys: string; name: string }[] }[] = [
   {
     heading: 'lists',
