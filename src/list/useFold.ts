@@ -1,5 +1,5 @@
 // たたむ・開く(今日の focus、すべての soon・someday・repeats、week の no day)。閉じたかは端末ごとに覚える。
-// 高さがなめらかに変わり、下の見出しもいっしょに動く。中身が長くても、見えている分だけを、その長さに合わせた0.24〜0.42秒で動かす(ui/seen.ts)。
+// 高さがなめらかに変わり、下の見出しもいっしょに動く。中身が長くても、見えている分だけを、その長さに合わせた0.24〜0.5秒で動かす(ui/seen.ts)。
 // 閉じる間は、前の中身を薄くしながら見せたまま縮め、たたんだ1行を同じ場所に濃くして出す。
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { motionOK } from '../ui/motion'

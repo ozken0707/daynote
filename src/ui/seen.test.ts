@@ -39,17 +39,17 @@ describe('foldMs', () => {
     expect([foldMs(0, 0), foldMs(0, 88), foldMs(0, 120)]).toEqual([240, 240, 240])
   })
   it('120px から720px までは、まっすぐ増える', () => {
-    expect([foldMs(0, 300), foldMs(0, 420), foldMs(0, 500)]).toEqual([294, 330, 354])
+    expect([foldMs(0, 300), foldMs(0, 420), foldMs(0, 500)]).toEqual([318, 370, 405])
   })
-  it('720px からは0.42秒で止める', () => {
-    expect([foldMs(0, 720), foldMs(0, 721), foldMs(0, 5000)]).toEqual([420, 420, 420])
+  it('720px からは0.5秒で止める', () => {
+    expect([foldMs(0, 720), foldMs(0, 721), foldMs(0, 5000)]).toEqual([500, 500, 500])
   })
   it('縮むときも、動く長さで同じ時間', () => {
-    expect([foldMs(120, 0), foldMs(344, 44), foldMs(5000, 0)]).toEqual([240, 294, 420])
+    expect([foldMs(120, 0), foldMs(344, 44), foldMs(5000, 0)]).toEqual([240, 318, 500])
   })
   it('途中で押し返したら、残りの長さで決まる', () => {
-    expect(foldMs(...seenSpan({ from: 240, to: 5000, top: 300, screen }))).toBe(282)
-    expect(foldMs(...seenSpan({ from: 240, to: 20, top: 300, screen }))).toBe(270)
+    expect(foldMs(...seenSpan({ from: 240, to: 5000, top: 300, screen }))).toBe(301)
+    expect(foldMs(...seenSpan({ from: 240, to: 20, top: 300, screen }))).toBe(283)
   })
 })
 

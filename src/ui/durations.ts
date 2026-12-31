@@ -18,7 +18,7 @@ export const PLANS_CLOSE_MS = 200
  * 速さを変えるときは、この4つの数字だけを直す
  */
 export const FOLD_SHORT_MS = 240
-export const FOLD_LONG_MS = 420
+export const FOLD_LONG_MS = 500
 export const FOLD_SHORT_PX = 120
 export const FOLD_LONG_PX = 720
 
