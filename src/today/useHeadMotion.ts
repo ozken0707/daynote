@@ -4,6 +4,7 @@
 // transform は、スクロールで縮む動き(TodayScreen)が使っているので触らない。
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, type RefObject } from 'react'
 import { PLANS_CLOSE_MS, PLANS_OPEN_MS, SHEET_CLOSE_EASE } from '../ui/durations'
+import { overScreen } from '../ui/seen'
 import { motionOK, MOVE_EASE } from './motion'
 
 /** 予定の下にあって、いっしょに動くもの。列は途中で止まる(sticky)ので、1つずつ測る */
@@ -42,7 +43,7 @@ export function useHeadMotion(rootRef: RefObject<HTMLElement | null>, { open, cl
     for (const el of [win, win?.firstElementChild, win?.closest('.plans-open')]) el?.removeAttribute('style')
   }, [rootRef])
 
-  /** 押した直後、並びを変える前に呼ぶ。返すのは、閉じる動きを付けるか(画面の半分より長い行は一気に) */
+  /** 押した直後、並びを変える前に呼ぶ。返すのは、閉じる動きを付けるか */
   const press = () => {
     const root = rootRef.current
     if (!root || !motionOK()) return false
@@ -56,7 +57,7 @@ export function useHeadMotion(rootRef: RefObject<HTMLElement | null>, { open, cl
       width: box?.width ?? 0,
       columns: win ? getComputedStyle(win).gridTemplateColumns : '',
     }
-    return !win || win.offsetHeight <= innerHeight / 2
+    return true
   }
 
   useLayoutEffect(() => {
@@ -76,7 +77,7 @@ export function useHeadMotion(rootRef: RefObject<HTMLElement | null>, { open, cl
     }
     placeNow()
     // 閉じて短くなり、スクロールの位置が端へ戻されたときは、上の日付も動くので、つながずすぐ替える
-    const moves = root && win && inner && from && from.scroll === scrollY && win.offsetHeight <= innerHeight / 2
+    const moves = root && win && inner && from && from.scroll === scrollY
     if (!moves) {
       if (closing) closed()
       return
@@ -84,16 +85,22 @@ export function useHeadMotion(rootRef: RefObject<HTMLElement | null>, { open, cl
     const opts: KeyframeAnimationOptions = closing ? { duration: PLANS_CLOSE_MS, easing: SHEET_CLOSE_EASE, fill: 'forwards' } : { duration: PLANS_OPEN_MS, easing: MOVE_EASE }
     const slide = (el: Element, a: number, b: number) => running.current.push(el.animate([{ translate: `0 ${a}px` }, { translate: `0 ${b}px` }], opts))
     const now = [...root.querySelectorAll(BELOW)].map((el) => [el, el.getBoundingClientRect().top] as const)
+    // 列の形では、窓は縮んだ日付の行の中にある。見た目で下のものと同じだけ動くように、縮んだ分を戻す
+    const box = win.getBoundingClientRect()
+    const scale = win.offsetHeight / box.height
+    // 動かすのは見えている分だけ。長い行の、画面の下の端より先の分は、始まり(閉じる)か終わり(開く)から引く
+    const cut = overScreen(box.bottom + (closing ? (from.shift ?? 0) / scale : 0), innerHeight)
     for (const [el, top] of now) {
       const before = from.tops.get(el)
-      if (before !== undefined && before !== top) slide(el, before - top, 0)
+      if (before === undefined || before === top) continue
+      const rest = Math.min(cut, overScreen(closing ? before : top, innerHeight))
+      slide(el, before - top - (closing ? rest : 0), closing ? 0 : -rest)
     }
     // 窓は上へずれるので、上にある帯や日付を押せるように、押せるのは中の行だけにする
     Object.assign(win.style, { overflow: 'hidden', pointerEvents: 'none' })
     inner.style.pointerEvents = 'auto'
-    // 列の形では、窓は縮んだ日付の行の中にある。見た目で下のものと同じだけ動くように、縮んだ分を戻す
-    const away = (-push * win.offsetHeight) / win.getBoundingClientRect().height
-    const [a, b] = closing ? [from.shift ?? 0, away] : [from.shift ?? away, 0]
+    const away = -push * scale
+    const [a, b] = closing ? [(from.shift ?? 0) - cut * scale, away] : [from.shift ?? away, -cut * scale]
     slide(win, a, b)
     slide(inner, -a, -b)
     running.current.at(-1)!.onfinish = () => (closing ? closed() : stop())

@@ -7,6 +7,7 @@ import { events, setEventsLogger } from './events'
 import { place } from './place'
 import { ANSWER_WAIT_MS, bandOf, busyNow, DRIVE_RETRIES, FIX_FAILED, giveUpLoading, loadingEndsAfterSync, nextDriveFails, showLoading } from './status'
 import { IdbStore } from '../sync/store'
+import { shownAll } from '../ui/leaving'
 import { showNotice } from '../ui/notice'
 import { REPLACED_TEXT, shownOrderChanged, shownTaskOrderChanged, type ShownRepeat } from '../sync/replaced'
 import { alignKids, repeatsOf, tasksOf } from '../sync/ops'
@@ -46,7 +47,7 @@ engine.subscribe(() => {
 
 /** 今の画面に出ている繰り返しの行(出ている画面だけが .page の中にある) */
 function shownRepeats(): ShownRepeat[] {
-  return [...document.querySelectorAll<HTMLElement>('.page [data-key^="repeat:"]')].map((el) => ({
+  return shownAll('.page [data-key^="repeat:"]').map((el) => ({
     id: el.dataset.key!.slice('repeat:'.length),
     group: el.dataset.group,
   }))
@@ -55,7 +56,7 @@ function shownRepeats(): ShownRepeat[] {
 /** 今の画面(今日・すべて・詳細シート)に出ている、並べ替えられるタスクの範囲ごとの行 */
 function shownTaskRanges(): string[][] {
   const ranges = new Map<Element, Map<string, string[]>>()
-  for (const el of document.querySelectorAll<HTMLElement>('[data-group][data-key^="task:"], [data-group][data-move^="task:"]')) {
+  for (const el of shownAll('[data-group][data-key^="task:"], [data-group][data-move^="task:"]')) {
     const box = el.parentElement
     if (!box) continue
     const byGroup = ranges.get(box) ?? new Map<string, string[]>()

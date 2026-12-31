@@ -44,6 +44,7 @@ import { FocusSheet } from '../focus/FocusSheet'
 import { toggledFocus, type TopicRef } from '../focus/view'
 import { addedText, reachedGoal } from '../hobby/time'
 import { Icon } from '../ui/Icon'
+import { shownOne } from '../ui/leaving'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
@@ -225,7 +226,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   const settleRows = (next: Held) => {
     const { gone, added } = movedRows(viewRef.current, buildRef.current(next))
     for (const g of gone) {
-      const el = document.querySelector<HTMLElement>(`[data-section="${g.section}"] [data-key="${g.key}"]`)
+      const el = shownOne(`[data-section="${g.section}"] [data-key="${g.key}"]`)
       if (el) fadeOutGhost(el)
     }
     // 2か所に出るタスクは、上の1つだけを落とす
@@ -253,7 +254,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       const v = viewRef.current
       const key = `task:${id}`
       const found = findRow(v, key)
-      const el = document.querySelector<HTMLElement>(`[data-key="${key}"] .check`)
+      const el = shownOne(`[data-key="${key}"] .check`)
       const animate = !!found && !!el && found.row.checkable && !found.row.done && motionOK()
       if (animate) celebrate(v, found.row, el)
       if (status === 'dropped' && animate) {
@@ -287,7 +288,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
         // 今週の目標に届いたときだけ、数え上がったあとに棒の先から輪が広がる(完了と同じ扱い)
         if (reachedGoal(row.weekMin, row.weekMin + min, row.targetMin)) {
           window.setTimeout(() => {
-            const fill = document.querySelector<HTMLElement>(`[data-key="${row.key}"] .hobby-fill`)
+            const fill = shownOne(`[data-key="${row.key}"] .hobby-fill`)
             if (!fill || !motionOK()) return
             const r = fill.getBoundingClientRect()
             glow('check', r.right, r.top + r.height / 2)

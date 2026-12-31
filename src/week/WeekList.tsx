@@ -2,6 +2,7 @@
 import { useRef, type ReactNode, type RefObject } from 'react'
 import type { EventBook } from '../events/build'
 import { DayName, EventRows } from '../events/EventRows'
+import { FoldBody } from '../list/FoldBody'
 import { MovingItems } from '../list/Rows'
 import { glideTo, openScroll } from '../list/openScroll'
 import { pageTop, useColumns } from '../list/useColumns'
@@ -94,7 +95,7 @@ export function WeekList({ view, book, rowOf, introSeq, addRef, headOf, onFold, 
  */
 function NoDay({ count, children, onOpened, onFold }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => void; onFold: Props['onFold'] }) {
   const ref = useRef<HTMLElement>(null)
-  const fold = useFold(NO_DAY_FOLD_KEY, !matches(COLS), () => ref.current && onOpened(ref.current))
+  const fold = useFold(NO_DAY_FOLD_KEY, { closedByDefault: !matches(COLS), onOpened: () => ref.current && onOpened(ref.current), glides: true })
   useReportFold(NO_DAY, fold.closed, onFold)
   if (!count) {
     return (
@@ -113,9 +114,9 @@ function NoDay({ count, children, onOpened, onFold }: { count: number; children:
         <span className="no-day-count">{count}</span>
         <Icon name="chevron-down" color="faint" className="chevron" />
       </button>
-      <div className="period-body" ref={fold.bodyRef} data-section={sectionName()}>
-        {!fold.closed && <MovingItems className="items">{children}</MovingItems>}
-      </div>
+      <FoldBody fold={fold} className="period-body" data-section={sectionName()}>
+        <MovingItems className="items">{children}</MovingItems>
+      </FoldBody>
     </section>
   )
 }

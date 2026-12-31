@@ -31,7 +31,7 @@ describe('someday を選んでいる間のたたみ', () => {
   it('端末の覚えが「閉じている」でも開いて始め、覚えは書き換えない', () => {
     const setItem = vi.fn()
     vi.stubGlobal('localStorage', { getItem: () => '1', setItem })
-    const Probe = ({ temporary }: { temporary: boolean }) => <>{String(useFold(foldKey('someday'), true, undefined, temporary).closed)}</>
+    const Probe = ({ temporary }: { temporary: boolean }) => <>{String(useFold(foldKey('someday'), { closedByDefault: true, temporary }).closed)}</>
     expect(renderToStaticMarkup(<Probe temporary />)).toBe('false')
     expect(renderToStaticMarkup(<Probe temporary={false} />)).toBe('true')
     expect(setItem).not.toHaveBeenCalled()

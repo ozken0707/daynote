@@ -1,13 +1,15 @@
 // 今日画面の focus(Figma「focus の題名と中身 実装前」、決まりは仕様書「focus の題名と中身」)。
 // 上から、見出し、上の行、題名の列と選んだ題名の中身。題名が無ければ上の行だけ、0件なら「focusを書く」。
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useEffectEvent, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { pressable } from '../list/pressable'
-import { useFold } from '../list/useFold'
+import { FoldBody } from '../list/FoldBody'
+import { useFold, type Fold } from '../list/useFold'
 import { InlineMarkdown, Markdown, type OnCheck } from '../memo/Markdown'
 import { subHeading } from '../model/focus'
 import type { Focus, FocusTopic } from '../model/types'
-import { DAY_SWITCH_MS, FOLD_MS, MOVE_EASE, motionOK } from '../today/motion'
+import { DAY_SWITCH_MS, MOVE_EASE, motionOK } from '../today/motion'
 import { Icon } from '../ui/Icon'
+import { pinPage } from '../ui/seen'
 import { rememberTopic, useSeenTopic } from './seenTopic'
 import { useCut } from './useCut'
 import { focusSummary, refOf, shownTopic, type TopicRef } from './view'
@@ -31,16 +33,14 @@ type Props = {
 }
 
 export function FocusSection({ focus, onOpen, onCheck, off }: Props) {
-  const { closed, toggle, bodyRef } = useFold(CLOSED_KEY)
+  const fold = useFold(CLOSED_KEY, {
+    // 「あとN行」の動きの途中なら、終わりの形にしてから高さを測る
+    onOpened: () => fold.bodyRef.current?.querySelectorAll('.focus-right, .focus-cut').forEach((el) => el.getAnimations().forEach((a) => a.cancel())),
+  })
+  const { closed } = fold
   const { top, topics } = focus
   const openList = () => onOpen()
   const empty = !top.length && !topics.length
-
-  const onFold = () => {
-    toggle()
-    // 題名を替えて高さが動いている途中なら、その動きはやめる(今の高さは toggle が覚えた)
-    bodyRef.current?.getAnimations().forEach((a) => a.cancel())
-  }
 
   return (
     <section className={`section focus${closed ? ' closed' : ''}`} data-section="focus">
@@ -50,42 +50,43 @@ export function FocusSection({ focus, onOpen, onCheck, off }: Props) {
             focus
           </button>
         </h2>
-        <button className="focus-fold" aria-label={closed ? 'focus を開く' : 'focus をたたむ'} aria-expanded={!closed} onClick={onFold}>
+        <button className="focus-fold" aria-label={closed ? 'focus を開く' : 'focus をたたむ'} aria-expanded={!closed} onClick={fold.toggle}>
           <Icon name="chevron-down" color="faint" className="chevron" />
         </button>
       </div>
-      <div className="focus-body" ref={bodyRef} inert={off}>
-        {closed ? (
+      <FoldBody
+        fold={fold}
+        className="focus-body"
+        inert={off}
+        line={
           <p className="focus-summary" {...pressable(openList)}>
             {empty ? 'focusを書く' : focusSummary(focus)}
           </p>
-        ) : (
-          <>
-            {(empty || top.length > 0) && (
-              <div className="focus-items" {...pressArea(openList)}>
-                {empty && <p className="focus-empty">focusを書く</p>}
-                {top.map((line, i) => {
-                  const sub = subHeading(line)
-                  return (
-                    <p key={i} className={sub === null ? 'focus-item' : `focus-sub${i === 0 ? ' first' : ''}`}>
-                      <InlineMarkdown text={sub ?? line} />
-                    </p>
-                  )
-                })}
-              </div>
-            )}
-            {topics.length > 0 && <Topics topics={topics} bodyRef={bodyRef} onOpen={onOpen} onCheck={onCheck} />}
-          </>
+        }
+      >
+        {(empty || top.length > 0) && (
+          <div className="focus-items" {...pressArea(openList)}>
+            {empty && <p className="focus-empty">focusを書く</p>}
+            {top.map((line, i) => {
+              const sub = subHeading(line)
+              return (
+                <p key={i} className={sub === null ? 'focus-item' : `focus-sub${i === 0 ? ' first' : ''}`}>
+                  <InlineMarkdown text={sub ?? line} />
+                </p>
+              )
+            })}
+          </div>
         )}
-      </div>
+        {topics.length > 0 && <Topics topics={topics} fold={fold} onOpen={onOpen} onCheck={onCheck} />}
+      </FoldBody>
     </section>
   )
 }
 
-type TopicsProps = Pick<Props, 'onOpen' | 'onCheck'> & { topics: FocusTopic[]; bodyRef: React.RefObject<HTMLDivElement | null> }
+type TopicsProps = Pick<Props, 'onOpen' | 'onCheck'> & { topics: FocusTopic[]; fold: Fold }
 
 /** 題名の列と、選んだ題名の中身 */
-function Topics({ topics, bodyRef, onOpen, onCheck }: TopicsProps) {
+function Topics({ topics, fold, onOpen, onCheck }: TopicsProps) {
   const seen = useSeenTopic()
   const at = shownTopic(topics, seen)
   const ref = refOf(topics, at)
@@ -101,20 +102,20 @@ function Topics({ topics, bodyRef, onOpen, onCheck }: TopicsProps) {
   useLayoutEffect(() => rememberTopic({ title: ref.title, nth: ref.nth }), [ref.title, ref.nth])
 
   // 高さが変わるときは、たたむ・開くと同じ動き(useFold)。動いている途中なら、今の高さから続ける
-  const from = useRef<number | null>(null)
+  const held = useRef(false)
   const hold = () => {
-    from.current = bodyRef.current?.offsetHeight ?? null
+    held.current = true
+    fold.hold()
+    // 短い中身に替えた瞬間に、ページが縮まないように
+    pinPage()
   }
-  useLayoutEffect(() => {
-    const el = bodyRef.current
-    const h = from.current
-    from.current = null
-    if (!el || h === null) return
-    el.getAnimations().forEach((a) => a.cancel())
-    const to = el.offsetHeight
-    if (h === to || !motionOK() || Math.max(h, to) > innerHeight / 2) return
-    el.animate([{ height: `${h}px` }, { height: `${to}px` }], { duration: FOLD_MS, easing: 'ease' })
-  }, [key, openAll, bodyRef])
+  const move = () => {
+    if (!held.current) return
+    held.current = false
+    fold.move()
+  }
+  const switched = useEffectEvent(move)
+  useLayoutEffect(() => switched(), [key])
 
   const listRef = useRef<HTMLDivElement>(null)
   const pressed = useMark(listRef, at)
@@ -141,8 +142,10 @@ function Topics({ topics, bodyRef, onOpen, onCheck }: TopicsProps) {
         key={key}
         body={topics[at].body}
         openAll={openAll}
+        onCut={move}
         onOpenAll={() => {
-          hold()
+          // 中身の箱は自分で動く(useCut)。欄全体も動いている途中なら、一緒に決め直す
+          if (fold.isMoving()) hold()
           setOpenAll(!openAll)
         }}
         onOpen={() => onOpen(ref)}
@@ -180,11 +183,11 @@ function useMark(listRef: React.RefObject<HTMLDivElement | null>, at: number) {
   }
 }
 
-type BodyProps = { body: string; openAll: boolean; onOpenAll: () => void; onOpen: () => void; onCheck: OnCheck }
+type BodyProps = { body: string; openAll: boolean; onCut: () => void; onOpenAll: () => void; onOpen: () => void; onCheck: OnCheck }
 
 /** 中身。10行で切り、下に「あとN行」。チェックの四角は押せて、ほかの所を押すとその題名を書く画面が開く */
-function TopicBody({ body, openAll, onOpenAll, onOpen, onCheck }: BodyProps) {
-  const { cutRef, moreRef } = useCut(body, openAll)
+function TopicBody({ body, openAll, onCut, onOpenAll, onOpen, onCheck }: BodyProps) {
+  const { cutRef, moreRef, rightRef, press } = useCut(body, openAll, onCut)
   if (!body)
     return (
       <p className="focus-content focus-none" {...pressable(onOpen)}>
@@ -192,14 +195,23 @@ function TopicBody({ body, openAll, onOpenAll, onOpen, onCheck }: BodyProps) {
       </p>
     )
   return (
-    <div className="focus-right">
+    <div className="focus-right" ref={rightRef}>
       <div className="focus-content" {...pressArea(onOpen)}>
         <div className="focus-cut" ref={cutRef}>
           <Markdown className="focus-md" text={body} onCheck={onCheck} />
         </div>
       </div>
       {/* 字と出し入れは useCut が決める(描く前に行を数えるため) */}
-      <button className="focus-more" ref={moreRef} aria-expanded={openAll} hidden onClick={onOpenAll} />
+      <button
+        className="focus-more"
+        ref={moreRef}
+        aria-expanded={openAll}
+        hidden
+        onClick={() => {
+          press()
+          onOpenAll()
+        }}
+      />
     </div>
   )
 }

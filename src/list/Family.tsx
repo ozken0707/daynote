@@ -3,10 +3,13 @@
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import type { TaskRow } from '../today/sections'
 import { FOLD_MS } from '../ui/durations'
+import { LEAVING } from '../ui/leaving'
 import { motionOK } from '../ui/motion'
+import { boxOf, seenSpan } from '../ui/seen'
 import { FOLDING, rememberAbove } from './folding'
 import { foldLabel, kidFoldKey, useKidFold } from './kidFold'
 import { MovingItems, type RowFold } from './Rows'
+import { placeColumns } from './useColumns'
 
 type Props = {
   row: TaskRow
@@ -34,7 +37,7 @@ export function Family({ row, kids, className, box, forced, rowOf }: Props) {
 }
 
 /**
- * たたむ・開く動き(0.24秒。画面の半分より長ければ一気に)。途中でもう一度押したら、見えている高さから続ける。
+ * たたむ・開く動き(0.24秒。長くても、見えている分だけを同じ時間で)。途中でもう一度押したら、見えている高さから続ける。
  * 閉じる間と閉じたあとは、Tab キーでも読み上げでも入れない。閉じ終わったら中身を外す
  */
 function KidsFold({ closed, children, ...rest }: { closed: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
@@ -49,14 +52,16 @@ function KidsFold({ closed, children, ...rest }: { closed: boolean; children: Re
     if (!el || was.current === closed) return
     was.current = closed
     // 動いている途中なら、見えている高さから
-    const from = anim.current || closed ? el.getBoundingClientRect().height : 0
+    const before = boxOf(el)
+    const from = anim.current || closed ? before.height : 0
     const stop = () => {
       anim.current?.cancel()
       anim.current = null
       el.classList.remove(FOLDING)
     }
     stop()
-    const full = el.getBoundingClientRect().height
+    if (!closed) placeColumns()
+    const { top, height: full } = closed ? before : boxOf(el)
     const end = () => {
       // 閉じたときは、中身を外すまで高さ0のまま(外したあとの始末は下の effect)
       if (closed) setMounted(false)
@@ -65,11 +70,15 @@ function KidsFold({ closed, children, ...rest }: { closed: boolean; children: Re
         rememberAbove(el)
       }
     }
-    if (!motionOK() || full > innerHeight / 2) return end()
+    if (!motionOK()) return end()
+    const [a, b] = seenSpan({ from, to: closed ? 0 : full, top, screen: innerHeight })
+    if (a === b) return end()
     el.classList.add(FOLDING)
-    const a = el.animate([{ height: `${from}px` }, { height: `${closed ? 0 : full}px` }], { duration: FOLD_MS, easing: 'ease', fill: 'forwards' })
-    a.onfinish = end
-    anim.current = a
+    const move = el.animate([{ height: `${a}px` }, { height: `${b}px` }], { duration: FOLD_MS, easing: 'ease', fill: 'forwards' })
+    move.onfinish = end
+    anim.current = move
+    // 測るために決めた列の位置を、始まりの高さに合わせて戻す
+    if (!closed) placeColumns()
   }, [closed])
 
   useLayoutEffect(() => {
@@ -84,7 +93,7 @@ function KidsFold({ closed, children, ...rest }: { closed: boolean; children: Re
   useLayoutEffect(() => () => anim.current?.cancel(), [])
 
   return (
-    <div ref={ref} className="kids-fold" inert={closed} {...rest}>
+    <div ref={ref} className="kids-fold" {...rest} {...(closed && LEAVING)}>
       {mounted && children}
     </div>
   )

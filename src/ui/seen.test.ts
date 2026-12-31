@@ -1,0 +1,40 @@
+// たたむ・開くで動かす高さ: 見えている分だけ
+import { describe, expect, it } from 'vitest'
+import { overScreen, seenSpan } from './seen'
+
+const screen = 800
+
+describe('seenSpan', () => {
+  it('短い中身は、全部の高さを動かす', () => {
+    expect(seenSpan({ from: 0, to: 200, top: 300, screen })).toEqual([0, 200])
+    expect(seenSpan({ from: 200, to: 0, top: 300, screen })).toEqual([200, 0])
+    expect(seenSpan({ from: 200, to: 20, top: 300, screen })).toEqual([200, 20])
+  })
+  it('長い中身は、画面の下の端まで伸ばし、下の端から縮める', () => {
+    expect(seenSpan({ from: 20, to: 5000, top: 300, screen })).toEqual([20, 500])
+    expect(seenSpan({ from: 5000, to: 20, top: 300, screen })).toEqual([500, 20])
+  })
+  it('途中で押し返したら、見えている高さから', () => {
+    expect(seenSpan({ from: 240, to: 20, top: 300, screen })).toEqual([240, 20])
+    expect(seenSpan({ from: 240, to: 5000, top: 300, screen })).toEqual([240, 500])
+  })
+  it('見出しが下の端にあるときは、行きすぎも逆向きの動きもしない', () => {
+    expect(seenSpan({ from: 44, to: 5000, top: 790, screen })).toEqual([44, 44])
+    expect(seenSpan({ from: 5000, to: 44, top: 790, screen })).toEqual([44, 44])
+    expect(seenSpan({ from: 0, to: 5000, top: 790, screen })).toEqual([0, 10])
+    expect(seenSpan({ from: 5000, to: 0, top: 900, screen })).toEqual([0, 0])
+  })
+  it('上の端が画面より上にあれば、その分も足す', () => {
+    expect(seenSpan({ from: 0, to: 5000, top: -100, screen })).toEqual([0, 900])
+  })
+  it('見える下の端が途中で変わる所は、画面1つ分まで', () => {
+    expect(seenSpan({ from: 0, to: 5000, top: 700, screen, floats: true })).toEqual([0, 800])
+    expect(seenSpan({ from: 5000, to: 0, top: 700, screen, floats: true })).toEqual([800, 0])
+    expect(seenSpan({ from: 0, to: 300, top: 700, screen, floats: true })).toEqual([0, 300])
+  })
+})
+
+it('overScreen: 画面の下へはみ出した分だけ', () => {
+  expect(overScreen(700, screen)).toBe(0)
+  expect(overScreen(2300, screen)).toBe(1500)
+})

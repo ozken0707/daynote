@@ -1,7 +1,10 @@
-// その場で下に開く・たたむ(約0.24秒)。中身の高さがなめらかに変わり、下の行もいっしょに動く。
+// その場で下に開く・たたむ(約0.24秒)。中身の高さがなめらかに変わり、下の行もいっしょに動く。使うのはシートの中だけ。
+// 途中でもう一度押したら、見えている高さから続ける。閉じる間の中身は押せない
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { FOLD_MS } from './durations'
+import { LEAVING } from './leaving'
 import { motionOK } from './motion'
+import { boxOf, seenSpan } from './seen'
 
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(open)
@@ -9,33 +12,37 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
   // 動きを減らしているときは、閉じたらすぐ消す
   if (!open && mounted && !motionOK()) setMounted(false)
   const ref = useRef<HTMLDivElement>(null)
-  const first = useRef(true)
+  const was = useRef(open)
+  /** 動いている途中(閉じ終わって、中身を外すまでも)。外したあとの箱のものは数えない */
+  const running = useRef<{ el: HTMLElement; move: Animation } | null>(null)
 
   useLayoutEffect(() => {
+    if (was.current === open) return
+    was.current = open
     const el = ref.current
-    const isFirst = first.current
-    first.current = false
     if (!el) return
-    const h = el.scrollHeight
-    // 画面の半分より長いときは一気に開く(仕様書の[推測])
-    const smooth = motionOK() && !isFirst && h <= innerHeight / 2
-    if (open) {
-      if (smooth) el.animate([{ height: '0px' }, { height: `${h}px` }], { duration: FOLD_MS, easing: 'ease' })
-      return
+    const moving = running.current?.el === el ? running.current : null
+    const from = moving || !open ? boxOf(el).height : 0
+    // 並びの中の1つなので、出し入れで前後の間(gap)も1つ増減する。その分も高さと一緒に動かす
+    const gap = parseFloat(getComputedStyle(el.parentElement!).rowGap) || 0
+    const margin = moving ? parseFloat(getComputedStyle(el).marginTop) : open ? -gap : 0
+    moving?.move.cancel()
+    running.current = null
+    if (!motionOK()) return
+    const { top, height } = boxOf(el)
+    const [a, b] = seenSpan({ from, to: open ? height : 0, top, screen: innerHeight, floats: true })
+    const move = el.animate([{ height: `${a}px`, marginTop: `${margin}px` }, { height: `${b}px`, marginTop: `${open ? 0 : -gap}px` }], { duration: FOLD_MS, easing: 'ease', fill: 'forwards' })
+    running.current = { el, move }
+    move.onfinish = () => {
+      if (!open) return setMounted(false)
+      move.cancel()
+      running.current = null
     }
-    if (!smooth) {
-      // 一気にたたむ(次の描画で消す)
-      const t = requestAnimationFrame(() => setMounted(false))
-      return () => cancelAnimationFrame(t)
-    }
-    const a = el.animate([{ height: `${h}px` }, { height: '0px' }], { duration: FOLD_MS, easing: 'ease', fill: 'forwards' })
-    a.onfinish = () => setMounted(false)
-    return () => a.cancel()
   }, [open])
 
   if (!mounted) return null
   return (
-    <div ref={ref} style={{ overflow: 'hidden' }}>
+    <div ref={ref} style={{ overflow: 'hidden' }} {...(!open && LEAVING)}>
       {children}
     </div>
   )

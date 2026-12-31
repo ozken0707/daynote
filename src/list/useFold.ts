@@ -1,8 +1,11 @@
-// たたむ・開く(今日の focus、すべての soon・someday・repeats)。閉じたかは端末ごとに覚える。
-// 高さがなめらかに変わり(約0.24秒)、下の見出しもいっしょに動く。画面の半分より長いときは一気に開く。
+// たたむ・開く(今日の focus、すべての soon・someday・repeats、week の no day)。閉じたかは端末ごとに覚える。
+// 高さがなめらかに変わり(約0.24秒)、下の見出しもいっしょに動く。中身が長くても、見えている分だけを同じ時間で動かす(ui/seen.ts)。
+// 閉じる間は、前の中身を薄くしながら見せたまま縮め、たたんだ1行を同じ場所に濃くして出す。
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { FOLD_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
+import { boxOf, seenSpan } from '../ui/seen'
+import { placeColumns } from './useColumns'
 
 function read(key: string, closedByDefault: boolean) {
   try {
@@ -47,19 +50,56 @@ export function useReportFold(name: string, closed: boolean, report: (name: stri
   }, [name, closed, report])
 }
 
-/**
- * onOpened: 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ。
- * temporary: 覚えている形にかかわらず開いて始め、押しても端末に覚えない(絞り込みで someday を選んでいる間)
- */
-export function useFold(key: string, closedByDefault = false, onOpened?: () => void, temporary = false) {
-  const [closed, setClosed] = useState(() => !temporary && read(key, closedByDefault))
+const px = (v: string) => parseFloat(v) || 0
+const insideOf = (el: HTMLElement) => el.querySelector<HTMLElement>(':scope > .fold-inside')
+const lineOf = (el: HTMLElement) => el.querySelector<HTMLElement>(':scope > .fold-line')
+const opacityOf = (el: HTMLElement | null) => (el ? parseFloat(getComputedStyle(el).opacity) : undefined)
+
+/** 押した瞬間に見えている形 */
+type Look = { top: number; height: number; inside?: number; line?: number }
+type State = {
+  closed: boolean
+  /** 前の中身とたたんだ1行の、両方を出している間(閉じる途中と、そこから開き直した途中) */
+  moving: boolean
+}
+type Options = {
+  closedByDefault?: boolean
+  /** 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ */
+  onOpened?: () => void
+  /** 覚えている形にかかわらず開いて始め、押しても端末に覚えない(絞り込みで someday を選んでいる間) */
+  temporary?: boolean
+  /** 開くのと一緒に画面が送られる(week の no day) */
+  glides?: boolean
+}
+
+export type Fold = ReturnType<typeof useFold>
+
+/** 出すものは FoldBody が決める。closed は押した時点で変わる(閉じる途中の中身は、もう数えない) */
+export function useFold(key: string, { closedByDefault = false, onOpened, temporary = false, glides = false }: Options = {}) {
+  const [{ closed, moving }, setState] = useState<State>(() => ({ closed: !temporary && read(key, closedByDefault), moving: false }))
   const bodyRef = useRef<HTMLDivElement>(null)
-  const fromHeight = useRef<number | null>(null)
+  const look = useRef<Look | null>(null)
+  const running = useRef<Animation[]>([])
+
+  const stop = useCallback(() => {
+    for (const a of running.current) {
+      a.onfinish = null
+      a.cancel()
+    }
+    running.current = []
+  }, [])
+
+  /** 今の形を覚える。このあと形を変えたら、そこから続けて動く */
+  const hold = () => {
+    const el = bodyRef.current
+    if (!el) return
+    look.current = { ...boxOf(el), inside: opacityOf(insideOf(el)), line: opacityOf(lineOf(el)) }
+  }
 
   const toggle = () => {
-    fromHeight.current = bodyRef.current?.offsetHeight ?? null
+    hold()
     const next = !closed
-    setClosed(next)
+    setState({ closed: next, moving: motionOK() && (next || moving) })
     if (temporary) return
     try {
       localStorage.setItem(key, next ? '1' : '0')
@@ -68,19 +108,64 @@ export function useFold(key: string, closedByDefault = false, onOpened?: () => v
     }
   }
 
-  const opened = useEffectEvent(() => onOpened?.())
-
-  useLayoutEffect(() => {
+  /** hold で覚えた形から、今の形まで動かす(描く前に呼ぶ) */
+  const move = () => {
     const el = bodyRef.current
-    const from = fromHeight.current
-    fromHeight.current = null
-    if (!el || from === null) return
-    if (!closed) opened()
+    const from = look.current
+    look.current = null
+    if (!el || !from) return
+    stop()
     if (!motionOK()) return
-    const to = el.offsetHeight
-    if (Math.max(from, to) > innerHeight / 2) return
-    el.animate([{ height: `${from}px` }, { height: `${to}px` }], { duration: FOLD_MS, easing: 'ease' })
-  }, [closed])
+    const inside = insideOf(el)
+    const line = lineOf(el)
+    let { top } = from
+    let to: number
+    if (closed) {
+      // 中身はまだ並びの中にあるので、終わりの高さは1行の高さから出す
+      const s = getComputedStyle(el)
+      to = (line?.getBoundingClientRect().height ?? 0) + px(s.paddingTop) + px(s.paddingBottom)
+    } else {
+      // 2列で止まっていた列は、伸びると動く。終わりの場所で、どこまで見えるかを決める
+      placeColumns()
+      const box = boxOf(el)
+      to = box.height
+      if (to > from.height) top = box.top
+    }
+    const [a, b] = seenSpan({ from: from.height, to, top, screen: innerHeight, floats: glides && !closed })
+    const settle = () => setState((s) => (s.moving ? { ...s, moving: false } : s))
+    if (a === b) {
+      settle()
+      return
+    }
+    const opts: KeyframeAnimationOptions = { duration: FOLD_MS, easing: 'ease', fill: 'forwards' }
+    const height = el.animate([{ height: `${a}px` }, { height: `${b}px` }], opts)
+    running.current = [height]
+    // 測るために決めた列の位置を、始まりの高さに合わせて戻す
+    if (!closed) placeColumns()
+    if (line && inside) {
+      const fade = (x: HTMLElement, o: number, p: number) => running.current.push(x.animate([{ opacity: o }, { opacity: p }], opts))
+      fade(inside, from.inside ?? 1, closed ? 0 : 1)
+      fade(line, from.line ?? 0, closed ? 1 : 0)
+    }
+    height.onfinish = () => {
+      if (!moving) return stop()
+      // 閉じた高さと濃さは、前の中身を外すまでそのままにする(外したあとの始末は下の effect)
+      if (!closed) height.cancel()
+      settle()
+    }
+  }
 
-  return { closed, toggle, bodyRef }
+  const changed = useEffectEvent(() => {
+    if (!look.current) return
+    // 動いている途中の高さを、中身の高さと間違えないように
+    stop()
+    if (!closed) onOpened?.()
+    move()
+  })
+  useLayoutEffect(() => changed(), [closed])
+  useLayoutEffect(() => {
+    if (!moving) stop()
+  }, [moving, stop])
+
+  return { closed, moving, toggle, bodyRef, hold, move, isMoving: () => running.current.length > 0 }
 }

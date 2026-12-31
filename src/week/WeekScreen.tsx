@@ -30,6 +30,7 @@ import { RollText } from '../today/RollText'
 import { movedSpots, type TaskRow } from '../today/sections'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
+import { shownAll } from '../ui/leaving'
 import { matches, SIDE } from '../ui/media'
 import { expectDrop, fadeOutGhost, motionOK } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
@@ -43,7 +44,7 @@ import './week.css'
 
 const STATUS_TEXT = { done: '完了にしました', dropped: '取りやめにしました' } as const
 
-const fadeOut = (selector: string) => document.querySelectorAll<HTMLElement>(selector).forEach(fadeOutGhost)
+const fadeOut = (selector: string) => shownAll(selector).forEach(fadeOutGhost)
 
 type Props = {
   /** 増えたら追加シートを開く(Control+N) */

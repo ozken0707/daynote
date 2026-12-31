@@ -4,6 +4,7 @@ import { Fragment } from 'react'
 import { columnRest, COLUMN_MAX, headLines, type EventRow, type HeadLine, type TodayEvent } from '../events/build'
 import { EventLine } from '../events/EventRows'
 import { Icon } from '../ui/Icon'
+import { LEAVING } from '../ui/leaving'
 import type { HeadForm } from './useHeadPlans'
 
 export type HeadPlansProps = {
@@ -104,7 +105,7 @@ function Column({ events, ends, open, closing, onToggle, off }: Pick<HeadPlansPr
       {rowsOf(events.slice(0, COLUMN_MAX))}
       {/* 5段目から。窓の下の端が動いて見えてくる(useHeadMotion.ts) */}
       {(open || closing) && (
-        <div className={`plans-window${closing ? ' leaving' : ''}`} {...leaving(closing)}>
+        <div className={`plans-window${closing ? ' leaving' : ''}`} {...(closing && LEAVING)}>
           <div className="plans-rest">{rowsOf(events.slice(COLUMN_MAX), COLUMN_MAX)}</div>
         </div>
       )}
@@ -112,13 +113,10 @@ function Column({ events, ends, open, closing, onToggle, off }: Pick<HeadPlansPr
   )
 }
 
-/** 閉じる動きの間だけ残しているものは、押せず、読み上げもしない。画面を移るときの写しにも残さない(app/tabSlide.ts) */
-const leaving = (closing?: boolean) => (closing ? { inert: true, 'aria-hidden': true, 'data-leaving': '' } : {})
-
 /** 2段の形で開いたとき、1週間の帯の下に出す全部の行(week の予定の行と同じ形。見出しは出さない) */
 export function HeadRows({ events, off, closing }: { events: readonly TodayEvent[]; off?: boolean; closing?: boolean }) {
   return (
-    <div className="plans-open" inert={off} {...leaving(closing)}>
+    <div className="plans-open" inert={off} {...(closing && LEAVING)}>
       <div className="plans-window">
         <div>
           {events.map((e) => (

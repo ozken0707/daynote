@@ -6,6 +6,7 @@ import type { DateStr, Repeat } from '../model/types'
 import type { SyncEngine } from '../sync/engine'
 import { deleteRepeat, pauseRepeat, repeatsOf, restoreRepeat, resumeRepeat, setResumeDay } from '../sync/ops'
 import { SHEET_CLOSE_MS } from '../ui/durations'
+import { shownAll } from '../ui/leaving'
 import { fadeOutGhost, motionOK } from '../ui/motion'
 import { pausedText, RESUMED, resumeDayText } from './pauseText'
 
@@ -21,7 +22,7 @@ type Options = {
 
 export function runRepeatAction(engine: SyncEngine, id: string, action: RepeatAction, { show, hides }: Options) {
   const run = (p: Promise<unknown>) => p.then(() => engine.push()).catch((e) => console.error(e))
-  const fade = () => document.querySelectorAll<HTMLElement>(`.screen-main [data-key="repeat:${CSS.escape(id)}"], .screen-main [data-key="kids:repeat:${CSS.escape(id)}"], .tm-task[data-repeat="${CSS.escape(id)}"]`).forEach(fadeOutGhost)
+  const fade = () => shownAll(`.screen-main [data-key="repeat:${CSS.escape(id)}"], .screen-main [data-key="kids:repeat:${CSS.escape(id)}"], .tm-task[data-repeat="${CSS.escape(id)}"]`).forEach(fadeOutGhost)
   setTimeout(
     () => {
       // 閉じる間に別の端末で消えていたら何もしない

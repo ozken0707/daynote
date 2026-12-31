@@ -97,6 +97,19 @@
   overflow-y: clip;
 }
 
+/* たためる見出しの下。前の中身とたたんだ1行の両方を出している間も、1行は閉じ終わったあとと同じ場所に重ねる。
+   position は使わない(中の行の offsetTop の基準が変わり、行がすべってしまう。下の見出しの上にも重なる)。
+   いつもこの形にしておく(閉じる瞬間に変えると、長い中身を全部並べ直すことになる) */
+.fold-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+.fold-body > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
 /* ---- 一覧 ---- */
 .cols {
   /* 下のタブ(48px+下の余白)と、+の高さ+16px */

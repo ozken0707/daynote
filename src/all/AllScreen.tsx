@@ -11,6 +11,7 @@ import { removeTask } from '../detail/removeTask'
 import { runRepeatAction } from '../detail/repeatAction'
 import { RepeatSheet } from '../detail/RepeatSheet'
 import { Family } from '../list/Family'
+import { FoldBody } from '../list/FoldBody'
 import { MovingItems, ReorderGrip, Row, type RowFold } from '../list/Rows'
 import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
@@ -44,6 +45,7 @@ import type { TaskRow } from '../today/sections'
 import { glow, motionOK } from '../today/motion'
 import { SHEET_CLOSE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
+import { shownOne } from '../ui/leaving'
 import { fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
@@ -232,7 +234,7 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
       () => {
         const v = viewRef.current
         const found = findPlace(v, key)
-        const el = document.querySelector<HTMLElement>(`[data-key="${key}"] .check`)
+        const el = shownOne(`[data-key="${key}"] .check`)
         if (found && el && !found.row.done && motionOK()) celebrate(v, found.row, found, el)
         run(closeTask(engine, id, status))
         undo.show(STATUS_TEXT[status], () => {
@@ -362,15 +364,19 @@ function PeriodHeading({ name, closed, onToggle }: { name: string; closed?: bool
  */
 function Period({ name, summary, forced = false, onFold, children }: { name: Priority; summary: string; forced?: boolean; onFold: (name: string, closed: boolean) => void; children: ReactNode }) {
   const foldable = name !== 'essential'
-  const fold = useFold(foldKey(name === 'essential' ? 'soon' : name), name === 'essential' ? false : FOLD_DEFAULT_CLOSED[name], undefined, forced)
+  const fold = useFold(foldKey(name === 'essential' ? 'soon' : name), { closedByDefault: name === 'essential' ? false : FOLD_DEFAULT_CLOSED[name], temporary: forced })
   const closed = foldable && fold.closed
   useReportFold(name, closed, onFold)
   return (
     <section className={`period${closed ? ' closed' : ''}`}>
       <PeriodHeading name={name} closed={closed} onToggle={foldable ? fold.toggle : undefined} />
-      <div className="period-body" ref={foldable ? fold.bodyRef : undefined}>
-        {closed ? <p className="period-summary">{summary}</p> : children}
-      </div>
+      {foldable ? (
+        <FoldBody fold={fold} className="period-body" line={<p className="period-summary">{summary}</p>}>
+          {children}
+        </FoldBody>
+      ) : (
+        <div className="period-body">{children}</div>
+      )}
     </section>
   )
 }
@@ -385,15 +391,12 @@ type RepeatsProps = {
 }
 
 function Repeats({ groups, onOpen, reorderOf, off }: RepeatsProps) {
-  const fold = useFold(foldKey('repeats'), FOLD_DEFAULT_CLOSED.repeats)
+  const fold = useFold(foldKey('repeats'), { closedByDefault: FOLD_DEFAULT_CLOSED.repeats })
   return (
     <section className={`period${fold.closed ? ' closed' : ''}`} data-period="repeats">
       <PeriodHeading name="repeats" closed={fold.closed} onToggle={fold.toggle} />
-      <div className="period-body" ref={fold.bodyRef}>
-        {fold.closed ? (
-          <p className="period-summary">{groups.flatMap((g) => g.lines.map((l) => l.title)).join(' · ')}</p>
-        ) : (
-          groups.map((g) => (
+      <FoldBody fold={fold} className="period-body" line={<p className="period-summary">{groups.flatMap((g) => g.lines.map((l) => l.title)).join(' · ')}</p>}>
+        {groups.map((g) => (
             <section key={g.name} className="section">
               <h2 className="heading">{g.name}</h2>
               <MovingItems className="repeat-items">
@@ -425,9 +428,8 @@ function Repeats({ groups, onOpen, reorderOf, off }: RepeatsProps) {
                 })}
               </MovingItems>
             </section>
-          ))
-        )}
-      </div>
+        ))}
+      </FoldBody>
     </section>
   )
 }
