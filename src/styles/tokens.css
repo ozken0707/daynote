@@ -26,6 +26,8 @@
   --saturday-on-ink: #a3cae6;
   /* 予定の帯の面(方眼が透ける) */
   --event-band: #14141412;
+  /* コードの背景(予定の帯より少し薄い。方眼が透ける) */
+  --code-band: #1414140c;
   /* シートの必須の欄が足りないときの字(仮。Figma に無い) */
   --error: #c62828;
 
@@ -66,6 +68,7 @@
   --saturday-out: #33404a;
   --saturday-on-ink: #2d6189;
   --event-band: #ededed1c;
+  --code-band: #ededed13;
   --error: #ff6b6b;
 }
 

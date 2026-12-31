@@ -26,7 +26,7 @@ import { useMdTools } from '../ui/mdTools'
 import { useMdFour } from '../settings/mdButtons'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
 import { groupMemos, memoBody, packColumns, splitMemo, toggledCheck } from './build'
-import { Markdown } from './Markdown'
+import { InlineMarkdown, Markdown } from './Markdown'
 import './memo.css'
 
 const DELETE_TEXT = 'メモを消しました'
@@ -181,7 +181,11 @@ function MemoItem({ memo, onOpen, onCheck }: { memo: Memo; onOpen: () => void; o
         —
       </span>
       {/* 題名を空にして本文だけ残したメモは、題名の行を出さない */}
-      {title.trim() && <p className="memo-title">{title}</p>}
+      {title.trim() && (
+        <p className="memo-title md-title">
+          <InlineMarkdown text={title} plainLinks />
+        </p>
+      )}
       {rest && <Markdown className="memo-body" text={rest} onCheck={(line, task) => onCheck(memo, line, task)} />}
     </article>
   )

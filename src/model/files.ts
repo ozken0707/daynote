@@ -341,9 +341,19 @@ export function serializeMemo(m: Memo): string {
   return joinFrontmatter(withExtra({ id: m.id, created: m.created, updated: m.updated }, m.extra), m.body)
 }
 
+/** メモの1行目を題名の字にする: 「# 」から「###### 」の記号を外す。後ろに空白の無い「#旅行」はそのまま */
+export function titleText(line: string): string {
+  return line.replace(/^#{1,6}\s+(?=\S)/, '')
+}
+
+/** 書く欄で「# 題名」と打った行の題名。# はちょうど1つで、後ろの空白は無くてもよい。題名の行でなければ null、# だけなら空 */
+export function typedTitle(line: string): string | null {
+  return /^\s*#(?!#)\s*(.*?)\s*$/.exec(line)?.[1] ?? null
+}
+
 /** 本文の1行目が題名 */
 export function memoTitle(m: Memo): string {
-  return m.body.split('\n')[0] ?? ''
+  return titleText(m.body.split('\n')[0] ?? '')
 }
 
 // ---- focus ----

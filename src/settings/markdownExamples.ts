@@ -2,7 +2,7 @@
 export const MD_INLINE = ['**太字**', '*斜体*', '~~取り消し線~~', '`コード`', '[リンク](https://example.com)', 'https://example.com'] as const
 
 export const MD_BLOCKS = [
-  '# 見出し',
+  '# 見出し\n## 小さい見出し',
   '- 箇条書き\n- 箇条書き',
   '- 箇条書き\n\t- 字下げ',
   '1. 番号付き\n2. 番号付き',

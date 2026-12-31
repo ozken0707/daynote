@@ -1,11 +1,13 @@
-// メモ本文を Markdown で出す。HTML として埋め込まず、React の要素で組むので、本文に書いたタグは字のまま出る。
+// メモの本文と focus の中身を Markdown で出す(形は md.css)。HTML として埋め込まず、React の要素で組むので、本文に書いたタグは字のまま出る。
 import { Fragment, useEffect, useState, type ReactNode } from 'react'
 import { MEMO_CHECK_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
 import { isMarked, pressCheck, type CheckMark } from './checkMark'
 import { inlineText, parseInline, parseMarkdown, type Inline, type ListBlock, type ListItem } from './mdParse'
+import './md.css'
 
-function inline(list: Inline[]): ReactNode {
+/** plain: リンクを押せない字にする(行全体が押せる題名の中) */
+function inline(list: Inline[], plain = false): ReactNode {
   return list.map((n, k) => {
     switch (n.t) {
       case 'text':
@@ -13,12 +15,13 @@ function inline(list: Inline[]): ReactNode {
       case 'code':
         return <code key={k}>{n.v}</code>
       case 'b':
-        return <strong key={k}>{inline(n.c)}</strong>
+        return <strong key={k}>{inline(n.c, plain)}</strong>
       case 'i':
-        return <em key={k}>{inline(n.c)}</em>
+        return <em key={k}>{inline(n.c, plain)}</em>
       case 's':
-        return <s key={k}>{inline(n.c)}</s>
+        return <s key={k}>{inline(n.c, plain)}</s>
       case 'a':
+        if (plain) return <Fragment key={k}>{inline(n.c, plain)}</Fragment>
         return (
           <a key={k} href={n.href} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
             {inline(n.c)}
@@ -118,14 +121,14 @@ function List({ list, onCheck }: { list: ListBlock; onCheck?: OnCheck }) {
 
 export function Markdown({ text, className, onCheck }: { text: string; className?: string; onCheck?: OnCheck }) {
   return (
-    <div className={className}>
+    <div className={className ? `md-body ${className}` : 'md-body'}>
       {parseMarkdown(text).map((b, k) => {
         switch (b.type) {
           case 'p':
             return <p key={k}>{lines(b.lines)}</p>
           case 'h':
             return (
-              <p key={k} className="md-h">
+              <p key={k} className={b.level === 1 ? 'md-h big' : 'md-h'}>
                 {inline(b.inl)}
               </p>
             )
@@ -144,7 +147,7 @@ export function Markdown({ text, className, onCheck }: { text: string; className
   )
 }
 
-/** 1行の中の飾りだけ(focus の行など)。太字・斜体・取り消し線・コード・リンク */
-export function InlineMarkdown({ text }: { text: string }) {
-  return <>{inline(parseInline(text))}</>
+/** 1行の中の飾りだけ(focus の行・題名など)。太字・斜体・取り消し線・コード・リンク。plainLinks ならリンクは押せない字 */
+export function InlineMarkdown({ text, plainLinks }: { text: string; plainLinks?: boolean }) {
+  return <>{inline(parseInline(text), plainLinks)}</>
 }

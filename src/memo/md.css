@@ -1,0 +1,183 @@
+/* 飾りの付いた字の形(仕様書「focus とメモの形式」)。メモの本文と focus の中身で同じものを使う。
+   字の大きさ・行の高さ・色は、使う側のクラス(.memo-body など)が決める */
+.md-body {
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.md-body :where(p, ul, ol, blockquote, pre) {
+  margin: 0;
+}
+/* 段落・箇条書きなどの間。見出しは上を広く、下を狭くする(一番上には付かない) */
+.md-body > * + * {
+  margin-top: 6px;
+}
+.md-body ul,
+.md-body ol {
+  padding-left: 1.3em;
+}
+/* チェックの行(高さ28px)。四角は本文の頭にそろえ、下の段は四角から1段(1.3em)右へ寄せる */
+.md-body li.md-task {
+  list-style: none;
+  margin-left: -1.3em;
+}
+.md-body li.md-task > :is(ul, ol) {
+  margin-left: 1.3em;
+}
+.md-task-row {
+  display: flex;
+  align-items: stretch;
+  min-height: 28px;
+}
+/* 押せる範囲: 縦は行いっぱい、横は四角(13px)から字の手前(9px)まで */
+.md-check {
+  flex-shrink: 0;
+  width: 22px;
+  padding-top: 7.5px;
+  display: flex;
+  align-items: flex-start;
+}
+.md-box {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border: 1.25px solid var(--sub);
+  border-radius: 1px;
+}
+.md-box.on {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.md-box svg {
+  position: absolute;
+  left: -1.25px;
+  top: -1.25px;
+  display: block;
+  stroke: var(--onink);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* 線の長さは1(pathLength)。ずらす量を 1.02 から 0 にすると、左から右へ書かれる(list.css の .check と同じ) */
+  stroke-dasharray: 1.02 2;
+  stroke-dashoffset: 1.02;
+  opacity: 0;
+}
+.md-box.on svg {
+  stroke-dashoffset: 0;
+  opacity: 1;
+}
+.md-task-text {
+  min-width: 0;
+  padding: 4px 0;
+}
+/* 済みの行は字だけ薄く線を引く(四角と、下の段の字には付けない)。線は一覧の行(list.css)と同じ背景の線 */
+.md-task-ink {
+  background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
+}
+.md-done > .md-task-row > .md-task-text > .md-task-ink {
+  color: var(--faint);
+  background-size: 100% 1px;
+}
+/* 押した行だけ動かす(印の moving は Markdown.tsx)。順番と時間は一覧の行と同じ: 塗る → チェックを書く → 線を引く → 字の色 */
+.md-task.moving > .md-task-row .md-box {
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    transform 0.14s;
+}
+.md-task.moving > .md-task-row svg {
+  transition: stroke-dashoffset 0.1s ease-in, opacity 0s 0.1s;
+}
+.md-task.moving > .md-task-row .md-box.on svg {
+  transition: stroke-dashoffset 0.2s cubic-bezier(0.4, 0, 0.5, 1);
+}
+.md-task.moving > .md-task-row .md-task-ink {
+  transition: background-size 0.24s ease-in, color 0.2s;
+}
+.md-task.md-done.moving > .md-task-row .md-task-ink {
+  transition: background-size 0.34s 0.12s cubic-bezier(0.5, 0.05, 0.3, 1), color 0.3s 0.46s;
+}
+/* 押している間は四角が少し小さくなる(一覧の行と同じ)。方眼の輪は出さない */
+@media (prefers-reduced-motion: no-preference) {
+  .md-box {
+    transition: transform 0.14s;
+  }
+  button.md-check:active .md-box {
+    transform: scale(0.88);
+  }
+}
+.md-body > hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.md-body > * + hr {
+  margin-top: 10px;
+}
+/* 見出し。# は本文と同じ大きさ、## から下は 12px。行の高さは本文のまま */
+.md-h {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.md-h.big {
+  font-size: inherit;
+}
+.md-body > * + .md-h.big {
+  margin-top: 10px;
+}
+/* 見出しのすぐ下は、次が見出しでも狭いまま */
+.md-body > .md-h + *,
+.md-body > .md-h + .md-h {
+  margin-top: 2px;
+}
+.md-body strong,
+.md-title strong {
+  font-weight: 500;
+  color: var(--ink);
+}
+/* コード: 薄い背景。行の中のものは、折り返した切れ目の両側にも端を付ける */
+.md-body :is(code, pre),
+.md-title code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--ink);
+  background: var(--code-band);
+  border-radius: 2px;
+}
+.md-body code,
+.md-title code {
+  padding: 1px 4px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+.md-body pre {
+  white-space: pre-wrap;
+  padding: 6px 10px;
+}
+/* 題名(15px)の中のコード */
+.md-title code {
+  font-size: 13px;
+}
+/* 済みのチェックの行は、中のコードも字と同じ薄さ(色の動きも字と一緒) */
+.md-done > .md-task-row > .md-task-text code {
+  color: var(--faint);
+}
+.md-task.moving > .md-task-row code {
+  transition: color 0.2s;
+}
+.md-task.md-done.moving > .md-task-row code {
+  transition: color 0.3s 0.46s;
+}
+.md-body blockquote {
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+}
+.md-body a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+}

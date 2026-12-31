@@ -1,5 +1,6 @@
 // メモ画面の並び(仕様書「メモ画面」): 新しい順で、日付(朝4時の決まり)で区切る。
 import { logicalDate, parseDateTime } from '../model/dates'
+import { titleText } from '../model/files'
 import type { DateStr, Memo } from '../model/types'
 import { parseMarkdown, type Block, type ListItem } from './mdParse'
 
@@ -11,11 +12,11 @@ export function memoBody(text: string): string | null {
   return t.trim() ? t : null
 }
 
-/** 題名(1行目)と本文(2行目から)。本文の前後の空行は落とす */
+/** 題名(1行目。「# 」などの記号は外す)と本文(2行目から)。本文の前後の空行は落とす */
 export function splitMemo(body: string): { title: string; rest: string } {
   const i = body.indexOf('\n')
-  if (i < 0) return { title: body, rest: '' }
-  return { title: body.slice(0, i), rest: body.slice(i + 1).replace(/^\s*\n/, '').trimEnd() }
+  if (i < 0) return { title: titleText(body), rest: '' }
+  return { title: titleText(body.slice(0, i)), rest: body.slice(i + 1).replace(/^\s*\n/, '').trimEnd() }
 }
 
 /** 本文(splitMemo の rest)の最初の行が、メモ全体の何行目か(0から)。題名と、落とした前の空行の分 */
@@ -99,12 +100,14 @@ export function packColumns(ids: string[], heights: ReadonlyMap<string, number>,
 /**
  * 開いて直したメモの新しい本文。保存は題名か本文があるときだけ(memoError)。
  * - 何も変えていなければ null(書かない)
+ * - 題名を変えていなければ、1行目はファイルにある字(「# 」など)のまま残す。変えたら # の無い字で書く
  * - 題名を空にして本文だけ残したときは、1行目を空にする(本文の1行目を題名に繰り上げない)
  */
 export function editedMemoBody(original: string, title: string, rest: string): string | null {
   const before = splitMemo(original)
   if (before.title === title && before.rest === rest) return null
-  const t = title.replace(/\r\n?/g, '').trim() ? title.replace(/\r\n?/g, '') : ''
+  const typed = titleText(title.replace(/\r\n?/g, ''))
+  const t = typed === before.title ? original.split('\n')[0] : typed.trim() ? typed : ''
   const r = rest.replace(/\r\n?/g, '\n')
   const joined = (r.trim() ? `${t}\n${r}` : t).trimEnd()
   return joined === original ? null : joined

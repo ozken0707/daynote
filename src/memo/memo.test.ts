@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMemo } from '../model/files'
+import { memoTitle, parseMemo, typedTitle } from '../model/files'
 import type { Memo } from '../model/types'
 import { SyncEngine } from '../sync/engine'
 import { FakeDrive } from '../sync/fakeRemote'
@@ -8,7 +8,7 @@ import { MemoryStore } from '../sync/store'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { dateLabel, editedMemoBody, groupMemos, memoBody, memoError, packColumns, splitMemo, toggledCheck } from './build'
-import { Markdown } from './Markdown'
+import { InlineMarkdown, Markdown } from './Markdown'
 import { inlineText, parseInline, parseMarkdown, type ListBlock } from './mdParse'
 
 const NOW = new Date('2026-12-18T10:00:00+09:00')
@@ -102,6 +102,49 @@ describe('開いて直す・消す', () => {
     expect(drive.find(`memos/${m.id}.md`)).toBeUndefined()
     await restoreMemo(e, m.id, text)
     expect(e.getDoc(`memo:${m.id}`)!.text).toBe(before)
+  })
+})
+
+describe('題名の # は外して出し、ファイルの1行目は書き直さない', () => {
+  it('「# 」から「###### 」までを外す。空白が無い・7つ・記号だけなら、そのまま', () => {
+    expect(splitMemo('# 題名\n本文')).toEqual({ title: '題名', rest: '本文' })
+    expect(splitMemo('## 題名').title).toBe('題名')
+    expect(splitMemo('###### 題名').title).toBe('題名')
+    expect(splitMemo('#旅行').title).toBe('#旅行')
+    expect(splitMemo('####### 題名').title).toBe('####### 題名')
+    expect(splitMemo('# \n本文').title).toBe('# ')
+    expect(splitMemo('**太字**').title).toBe('**太字**')
+    expect(memoTitle(memo('a', '', '## 題名\n本文'))).toBe('題名')
+  })
+
+  it('書く欄の「# 題名」: # はちょうど1つ。後ろの空白は無くてもよい', () => {
+    expect(['# 題名', '#題名', ' #　題名 ', '#', '## 題名', '題名', '- # 題名'].map(typedTitle)).toEqual(['題名', '題名', '題名', '', null, null, null])
+  })
+
+  it('開いて何もせず save したら書かない', () => {
+    for (const body of ['# 題名\n本文', '## 題名', '#旅行\n本文', '**太字**\n\n本文']) {
+      const { title, rest } = splitMemo(body)
+      expect(editedMemoBody(body, title, rest)).toBeNull()
+    }
+  })
+
+  it('本文だけ直したら1行目は元のまま。題名を変えたら # の無い字で書く', () => {
+    expect(editedMemoBody('## 題名\n本文', '題名', '直した')).toBe('## 題名\n直した')
+    expect(editedMemoBody('## 題名\n本文', '題名', '')).toBe('## 題名')
+    expect(editedMemoBody('## 題名\n本文', '新しい題名', '本文')).toBe('新しい題名\n本文')
+    expect(editedMemoBody('題名\n本文', '# 新しい題名', '本文')).toBe('新しい題名\n本文')
+    expect(editedMemoBody('# 題名\n本文', '', '本文')).toBe('\n本文')
+  })
+
+  it('題名に # があるメモのチェックを押しても、違う行は変わらない', () => {
+    const body = '# 題名\n\n# 見出し\n- [ ] a\n- [ ] a'
+    expect(splitMemo(body).rest).toBe('# 見出し\n- [ ] a\n- [ ] a')
+    expect(toggledCheck(body, body, 2, 'a')).toBe('# 題名\n\n# 見出し\n- [ ] a\n- [x] a')
+  })
+
+  it('題名の飾りは付け、リンクは押せない字にする', () => {
+    const out = renderToStaticMarkup(createElement(InlineMarkdown, { text: '**太** `x` [記事](https://example.com) https://example.com', plainLinks: true }))
+    expect(out).toBe('<strong>太</strong> <code>x</code> 記事 https://example.com')
   })
 })
 
@@ -218,6 +261,10 @@ describe('本文の Markdown', () => {
 
 describe('Markdown を出す(React の要素で組み、HTML として埋め込まない)', () => {
   const html = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }))
+
+  it('見出しは2段。# は大きく、## から下は同じ', () => {
+    expect(html('# a\n## b\n###### c')).toBe('<div class="md-body"><p class="md-h big">a</p><p class="md-h">b</p><p class="md-h">c</p></div>')
+  })
 
   it('script タグは字のまま出て、要素にならない', () => {
     const out = html('<script>alert(1)</script>')
