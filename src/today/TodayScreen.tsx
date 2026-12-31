@@ -42,6 +42,7 @@ import { Icon } from '../ui/Icon'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
 import { UndoBar } from '../ui/Undo'
 import { useUndo } from '../ui/useUndo'
+import { Family } from '../list/Family'
 import { MovingItems, ReorderGrip, Row, Section } from '../list/Rows'
 import { DaySheet } from '../pick/DaySheet'
 import { visibleOf } from '../pick/select'
@@ -63,7 +64,7 @@ import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
+import { familiesOf, focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -132,7 +133,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
       lingering.filter((l) => l.date === selected).map((l) => l.item),
     )
   const view = build(picking.held)
-  // まとめて日を変えるために選んでいるもの(今日画面では、たたんで隠れるタスクは無い)
+  // まとめて日を変えるために選んでいるもの。親の ▾ でたたんだ子は、見えていなくても選べる(親を選ぶと一緒に選ばれ、たたんでも外れない)
   const selecting = useSelect(visibleOf(view.tasks.flatMap((s) => s.rows), tasksOf(engine)))
   // 大きな日付の右の予定。タスクの並び・件数・光り方には混ぜない
   const plans = useEvents()
@@ -313,23 +314,33 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   )
   const sectionOfRows = (name: string, rows: TaskRow[], everyday = false) => (
     <Section key={name} title={name} rowsKey={view.date} foot={name === 'essential' && more} select={name === 'carried over' ? undefined : selecting.head(rows)}>
-      {rowsOf(name, rows).map((r) => (
-        <Row
-          key={r.key}
-          row={r}
-          everyday={everyday}
-          // 未完了どうし・完了どうしの中だけで動かす
-          reorder={
-            r.kind === 'repeat'
-              ? isSection(name)
-                ? reorderOf(name, r.done ? 'done' : 'todo', r.key)
-                : undefined
-              : taskReorder(r.range, r.key, { slide: r.pickable, onSelect: () => selecting.start(r.id) })
-          }
-          onPickDay={(kind) => picking.start(r.id, kind)}
-          select={selecting.row(r)}
-          onToggle={(el) => toggle(r, el)}
-          onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
+      {familiesOf(rowsOf(name, rows)).map(({ row, kids }) => (
+        <Family
+          key={row.key}
+          row={row}
+          kids={kids}
+          className="items"
+          box={{ 'data-key': `kids:${row.key}`, 'data-child': '' }}
+          rowOf={(r, fold) => (
+            <Row
+              key={r.key}
+              row={r}
+              fold={fold}
+              everyday={everyday}
+              // 未完了どうし・完了どうしの中だけで動かす
+              reorder={
+                r.kind === 'repeat'
+                  ? isSection(name)
+                    ? reorderOf(name, r.done ? 'done' : 'todo', r.key)
+                    : undefined
+                  : taskReorder(r.range, r.key, { slide: r.pickable, onSelect: () => selecting.start(r.id) })
+              }
+              onPickDay={(kind) => picking.start(r.id, kind)}
+              select={selecting.row(r)}
+              onToggle={(el) => toggle(r, el)}
+              onOpen={() => (r.kind === 'task' ? setDetailId(r.id) : setRepeatId(r.id))}
+            />
+          )}
         />
       ))}
     </Section>

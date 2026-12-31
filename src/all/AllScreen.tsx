@@ -10,7 +10,8 @@ import { DetailSheet } from '../detail/DetailSheet'
 import { removeTask } from '../detail/removeTask'
 import { runRepeatAction } from '../detail/repeatAction'
 import { RepeatSheet } from '../detail/RepeatSheet'
-import { MovingItems, ReorderGrip, Row } from '../list/Rows'
+import { Family } from '../list/Family'
+import { MovingItems, ReorderGrip, Row, type RowFold } from '../list/Rows'
 import { taskReorderOf, useReorder, type ReorderBind } from '../list/reorder'
 import { pressable } from '../list/pressable'
 import { watchSlide } from '../list/slide'
@@ -245,10 +246,11 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
 
   const { leftRef, rightRef } = useColumns(`${introSeq}:${tags.length}:${!!done}`)
 
-  const rowOf = (r: TaskRow) => (
+  const rowOf = (r: TaskRow, fold?: RowFold) => (
     <Row
       key={r.key}
       row={r}
+      fold={fold}
       reorder={taskReorder(r.range, r.key, { slide: r.pickable, onSelect: () => selecting.start(r.id) })}
       select={selecting.row(r)}
       onPickDay={(kind) => picking.start(r.id, kind)}
@@ -275,11 +277,8 @@ export default function AllScreen({ addSeq = 0, filter, onFilter }: Props) {
               <MovingItems className="items">
                 {order(hold, g.items, (i) => i.row.key).map((item) => (
                   <div key={item.row.key} data-move={item.row.key}>
-                    {rowOf(item.row)}
                     {/* 子は親の下に字下げして出す */}
-                    {item.kids.length > 0 && (
-                      <MovingItems className="kids">{order(`${hold}:${item.row.key}`, item.kids, (k) => k.key).map(rowOf)}</MovingItems>
-                    )}
+                    <Family row={item.row} kids={order(`${hold}:${item.row.key}`, item.kids, (k) => k.key)} className="kids" forced={item.kidHit} rowOf={rowOf} />
                   </div>
                 ))}
               </MovingItems>

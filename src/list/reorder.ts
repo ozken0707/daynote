@@ -369,7 +369,8 @@ export function useReorder() {
         onPointerDown: (e) => {
           // grip は別に受ける。中の別の行(子)から来たものは、その行が受ける
           const t = e.target as HTMLElement
-          if (t.closest('.reorder-grip') || t.closest('[data-key]') !== e.currentTarget) return
+          // 子をたたむ ▾ の上からは、長押しもスライドも始めない
+          if (t.closest('.reorder-grip, .kid-fold') || t.closest('[data-key]') !== e.currentTarget) return
           // スライドは指だけ(パソコンは行の右に出るボタン)。画面の端から始めた指には反応しない
           const slides = slide && e.pointerType !== 'mouse' && !matches(MOUSE) && clearOfEdge(e.clientX, innerWidth)
           // 四角(完了)とスライドで出るボタンは長押しの対象にしない。開いた行を閉じるために置いた指も

@@ -5,7 +5,7 @@ import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
 import { isFiltered, matches, matchesRepeat, type Filter } from './filter'
 import { AREAS, PRIORITIES, type Area, SECTIONS, type DateStr, type Pause, type Priority, type Repeat, type Section, type Task } from '../model/types'
-import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, md, nextDay, progressMark, subLine, urgentAt, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
+import { allDayKey, allSortKey, beforePick, dayWord, dueText, hours, markRanges, md, nextDay, progressMark, rowDue, subLine, urgentAt, wordAt, type ProgressMark, type RowDate, type TaskRow } from '../today/sections'
 
 /** 時期の並び。essential は固定、soon・someday はたためる */
 export const PERIODS = PRIORITIES
@@ -13,7 +13,7 @@ export const PERIODS = PRIORITIES
 export type Group = Area | 'no area'
 
 /** 親の行と、その下に字下げして出す子の行 */
-export type AllItem = { row: TaskRow; kids: TaskRow[] }
+export type AllItem = { row: TaskRow; kids: TaskRow[]; /** 絞り込みで、子だけが当てはまる(絞っている間は開いて出す) */ kidHit?: boolean }
 export type AllGroup = { name: Group; items: AllItem[] }
 export type AllPeriod = {
   name: Priority
@@ -85,6 +85,7 @@ function rowOf(t: Task, now: Date, sub: Pick<TaskRow, 'sub' | 'subParts'>): Task
     checkable: true,
     pickable: t.status === 'todo',
     date: allRowDate(t, now),
+    due: rowDue(t, logicalDate(now), true),
   }
 }
 
@@ -220,7 +221,7 @@ export function filterAll(view: AllView, input: Pick<AllInput, 'tasks' | 'repeat
         .map((g) => {
           const items = g.items.filter((i) => hit.has(i.row.id) || i.kids.some((k) => hit.has(k.id)))
           const rows = keepRanges(items.map((i) => i.row))
-          return { ...g, items: items.map((i, n) => ({ ...i, row: rows[n] })) }
+          return { ...g, items: items.map((i, n) => ({ ...i, row: rows[n], ...(!hit.has(i.row.id) && { kidHit: true }) })) }
         })
         .filter((g) => g.items.length)
       return { ...p, groups, summary: summaryOf(groups) }

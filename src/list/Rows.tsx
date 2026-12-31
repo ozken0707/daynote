@@ -11,11 +11,17 @@ import type { HeadSelect, RowSelect } from '../pick/useSelect'
 import { checkable, pressable } from './pressable'
 import { baseKey } from './rowKey'
 import { closeSlide } from './slide'
+import { isFolding, watchBox } from './folding'
+import type { FoldLabel } from './kidFold'
 import { takeSettle, type ReorderBind } from './reorder'
+
+/** 動かす単位の名前 */
+const moveKey = (el: HTMLElement) => el.dataset.move ?? el.dataset.key
 
 /**
  * 並びが変わったら、行を前の位置から今の位置へすべらせる。
  * 動かす単位は data-move(無ければ data-key)を持つ子。親と子のまとまりは data-move でまとめて動かす
+ * 子をたたむ・開く間は、高さと一緒に動くのですべらせず、位置だけ覚える(folding.ts)
  */
 export function MovingItems({ children, className }: { children: ReactNode; className: string }) {
   const ref = useRef<HTMLDivElement>(null)
@@ -23,12 +29,20 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
+    watchBox(el, () => {
+      prev.current = new Map([...el.children].flatMap((c) => (c instanceof HTMLElement && moveKey(c) ? [[moveKey(c)!, c.offsetTop]] : [])))
+    })
+  }, [])
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const folding = isFolding(el)
     // 長押しで並べ替えて離した直後は、ほかの行はもうよけた位置にいるので、すべらせずに位置だけ覚える
     const settled = takeSettle(el)
     const next = new Map<string, number>()
     for (const c of el.children) {
       const item = c as HTMLElement
-      const key = item.dataset.move ?? item.dataset.key
+      const key = moveKey(item)
       if (!key) continue
       next.set(key, item.offsetTop)
       if (settled) continue
@@ -37,7 +51,7 @@ export function MovingItems({ children, className }: { children: ReactNode; clas
       // (追加シートはタスクの名前だけを知っているので、week 画面の行は日付を外した名前でも見る)
       const drop = before === undefined ? (takeDrop(key) ?? takeDrop(baseKey(key))) : null
       if (drop !== null) dropIn(item, drop)
-      if (before !== undefined && before !== item.offsetTop && motionOK()) {
+      if (!folding && before !== undefined && before !== item.offsetTop && motionOK()) {
         item.animate([{ transform: `translateY(${before - item.offsetTop}px)` }, { transform: 'none' }], {
           duration: MOVE_MS,
           easing: MOVE_EASE,
@@ -70,7 +84,10 @@ export function Section({ title, rowsKey, children, foot, select }: { title: str
   )
 }
 
-type RowProps = { row: TaskRow; everyday?: boolean; onToggle?: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void; select?: RowSelect }
+type RowProps = { row: TaskRow; everyday?: boolean; onToggle?: (el: HTMLElement) => void; onOpen?: () => void; reorder?: ReorderBind; onPickDay?: (kind: DayKind) => void; select?: RowSelect; fold?: RowFold }
+
+/** 子を下に並べている親の、たたむ印 */
+export type RowFold = FoldLabel & { closed: boolean; onToggle: () => void }
 
 /** やる日・進める日の前の、小さく薄い do・progress */
 function DateWord({ date, at }: { date: RowDate; at: 'main' | 'extra' }) {
@@ -91,11 +108,52 @@ function CheckMark({ everyday }: { everyday?: boolean }) {
   )
 }
 
-/** 選んでいる間: 完了・詳細・長押し・grip・スライド・行に出るボタンは全部止める(並びのまとまりの名前だけ残す) */
-const stillOf = ({ row, everyday, reorder }: Omit<RowProps, 'select'>): Omit<RowProps, 'select'> => ({ row, everyday, reorder: reorder && { row: { 'data-group': reorder.row['data-group'] } } })
+/**
+ * 題名の右の ▾。たたむと、件数と親より早い子の締切を続ける。
+ * 詳細を開く所(選んでいる間は行全体のチェックボックス)の中にあるので、押したこと・Enter・空白を外へ伝えない。長押しとスライドは reorder.ts が外す
+ */
+function FoldMark({ title, fold }: { title: string; fold: RowFold }) {
+  return (
+    <button
+      type="button"
+      className={`kid-fold${fold.closed ? ' closed' : ''}`}
+      aria-label={`${title} の子を${fold.closed ? '開く' : '閉じる'}`}
+      onClick={(e) => {
+        e.stopPropagation()
+        fold.onToggle()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') e.stopPropagation()
+      }}
+    >
+      <Icon name="chevron-down" color="faint" className="chevron" />
+      {fold.closed && <span className="kid-fold-count">{fold.count}</span>}
+      {fold.closed && fold.due && <span className={`kid-fold-due due-${fold.due.color}`}>{fold.due.text}</span>}
+    </button>
+  )
+}
 
-/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。onToggle が無ければ四角なし(week 画面)。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる。select はまとめて選んでいる間だけ */
-export function Row({ select, ...props }: RowProps) {
+const letters = new Intl.Segmenter('ja', { granularity: 'grapheme' })
+
+/** 子を下に並べている親の題名。最後の1字と ▾ を折り返さないまとまりにして、▾ だけが次の行へ行かないようにする */
+function FoldTitle({ title, fold }: { title: string; fold: RowFold }) {
+  const last = [...letters.segment(title)].at(-1)?.segment ?? ''
+  return (
+    <>
+      {last !== title && <span>{title.slice(0, title.length - last.length)}</span>}
+      <span className="row-tail">
+        <span>{last}</span>
+        <FoldMark title={title} fold={fold} />
+      </span>
+    </>
+  )
+}
+
+/** 選んでいる間: 完了・詳細・長押し・grip・スライド・行に出るボタンは全部止める(並びのまとまりの名前だけ残す) */
+const stillOf = ({ row, everyday, reorder }: Omit<RowProps, 'select' | 'fold'>): Omit<RowProps, 'select' | 'fold'> => ({ row, everyday, reorder: reorder && { row: { 'data-group': reorder.row['data-group'] } } })
+
+/** タスクの行(2行の形)。左の四角を押すと完了(進める行では今日の分を進めた)、名前を押すと詳細。onToggle が無ければ四角なし(week 画面)。reorder があれば長押し・grip で並べ替えられる。onPickDay があれば左へスライドして日を選べる。select はまとめて選んでいる間だけ。fold は子を下に並べている親だけで、選んでいる間も押せる */
+export function Row({ select, fold, ...props }: RowProps) {
   const { row, everyday, onToggle, onOpen, reorder, onPickDay } = select ? { ...stillOf(props), onToggle: props.onToggle } : props
   const picking = select && select !== 'off' ? select : undefined
   // 今日の分を進めた行: 塗らずに灰色の枠と灰色のチェック。題名に線は引かない
@@ -125,7 +183,7 @@ export function Row({ select, ...props }: RowProps) {
         )}
         <div className="row-text press" {...pressable(onOpen)}>
           <p className="row-title">
-            <span>{row.title}</span>
+            {fold ? <FoldTitle title={row.title} fold={fold} /> : <span>{row.title}</span>}
           </p>
           {row.sub && (row.subParts ? <FitSub parts={row.subParts} /> : <p className="row-sub">{row.sub}</p>)}
         </div>

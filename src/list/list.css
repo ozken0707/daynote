@@ -52,6 +52,51 @@
   transition: transform 0.24s ease;
 }
 
+/* 子のある親の題名の右の ▾ と件数。題名の最後の字に続け、途中で折り返さない。高さは題名の1行と同じで、行の高さは変えない */
+.kid-fold {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 21px;
+  margin-left: 5px;
+  vertical-align: top;
+  white-space: nowrap;
+}
+/* 押せる範囲だけ広げる(左は題名の最後の字まで) */
+.kid-fold::after {
+  content: '';
+  position: absolute;
+  inset: -12px -14px -12px -5px;
+}
+.kid-fold .chevron {
+  position: relative;
+  top: 1px;
+}
+.kid-fold.closed .chevron {
+  transform: rotate(-90deg);
+}
+.kid-fold-count {
+  margin-left: 3px;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.kid-fold-due {
+  margin-left: 6px;
+  font: 400 11px/15px var(--font-mono);
+}
+.row.done .kid-fold-count {
+  color: var(--faint);
+}
+/* ▾ を押している間は、詳細を開く所の反応(灰色の字が濃くなる)を出さない */
+.row-text.press:has(.kid-fold:active):active {
+  --sub: inherit;
+}
+/* 子の箱。高さを動かす間だけ、下にはみ出す分を切る(左に出るつまみは切らない) */
+.kids-fold.folding {
+  overflow-x: visible;
+  overflow-y: clip;
+}
+
 /* ---- 一覧 ---- */
 .cols {
   /* 下のタブ(48px+下の余白)と、+の高さ+16px */
@@ -191,8 +236,13 @@
   font: 400 15px/21px var(--font-ja);
   color: var(--ink);
 }
+/* 題名の最後の1字と ▾。▾ だけが次の行へ行かないように */
+.row-tail {
+  white-space: nowrap;
+}
 /* 取り消し線は左から右へ、ペンで引くように伸びる。ここは外したときの時間(完了の側は .row.done) */
-.row-title span {
+/* 当てるのは題名の字だけ(右に続く ▾ と件数には引かない) */
+:is(.row-title > span:not(.row-tail), .row-tail > span) {
   background: linear-gradient(currentColor, currentColor) 0 58% / 0 1px no-repeat;
   transition: background-size 0.24s ease-in, color 0.2s;
 }
@@ -255,7 +305,7 @@
   border-color: var(--ink);
   transition-duration: 0.06s, 0.06s, 0.14s;
 }
-.row.done .row-title span {
+.row.done :is(.row-title > span:not(.row-tail), .row-tail > span) {
   color: var(--faint);
   background-size: 100% 1px;
   transition: background-size 0.34s 0.12s cubic-bezier(0.5, 0.05, 0.3, 1), color 0.3s 0.46s;

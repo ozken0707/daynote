@@ -110,6 +110,15 @@ const copyToDoToday = (e: Entry<TaskSection>, section: TaskSection, child: boole
  */
 export type RowDate = { main: string; extra?: string; color?: DueColor; doAt?: 'main' | 'extra'; progressAt?: 'main' | 'extra' }
 
+/** 締切の並べ方(dueKey)・行の右と同じ書き方と色。たたんだ親に、早い子の締切を出すため */
+export type RowDue = { key: string; text: string; color: DueColor }
+
+/** 未完了で締切のあるタスクだけ。real は本当の今日。farTime は dueText と同じ */
+export function rowDue(t: Task, real: DateStr, farTime = false): RowDue | undefined {
+  const [text, color] = [dueText(t, real, farTime), dueColor(t, real)]
+  return text && color ? { key: dueKey(t), text, color } : undefined
+}
+
 export type TaskRow = {
   key: string
   kind: 'task' | 'repeat'
@@ -128,10 +137,14 @@ export type TaskRow = {
   /** 先の日の繰り返しと、今日以外の日の進める行は見るだけ */
   checkable: boolean
   date?: RowDate
+  /** 締切(未完了だけ)。右の日付(date)とは別に、親と子の早さを比べるのに使う */
+  due?: RowDue
   /** 日を選べる行(未完了のタスク)。左へスライドすると do・progress のボタンが出る */
   pickable?: boolean
   /** 出ている親の下に字下げして出す子 */
   child?: boolean
+  /** child の行の、親の行の名前(key) */
+  parent?: string
   /**
    * 長押しで並べ替えられる範囲(締切とやる日が同じ行)。同じ値の行の中だけで動かせる。
    * 動かせる相手がいない行・完了した行には付けない
@@ -366,7 +379,7 @@ function placeTasks<S extends TaskSection | DaySection>(
     const kidItems = kids
       .map((k) => ({
         // 親の下に字下げして並ぶ子は、種類があるときだけ2行目に種類
-        row: { ...rowOf(k, section, true), ...subLine(undefined, [k.t.kind]), child: true } as TaskRow,
+        row: { ...rowOf(k, section, true), ...subLine(undefined, [k.t.kind]), child: true, parent: `task:${e.t.id}` } as TaskRow,
         sort: sortOf(k, true),
         range: levelOf(k, section, true) ? undefined : `kids:${e.t.id}|${dayOf(k, true)}`,
       }))
@@ -392,7 +405,7 @@ function placeTasks<S extends TaskSection | DaySection>(
     buckets.get(section)!.push(bucketOf(e, kids, section))
     // 写し(essential でやる日か進める日が今日のものを do today にも)。1件ずつ決め、行の名前を分ける。
     // 親もやる日が今日なら、写す子を親の下に字下げしてまとめる。子だけ写すとき・親は進める日だけのときは1行ずつ(2行目に親の名前)
-    const copy = (b: Bucket): Bucket => ({ ...b, rows: b.rows.map((r) => ({ ...r, key: copyKey(r.key) })) })
+    const copy = (b: Bucket): Bucket => ({ ...b, rows: b.rows.map((r) => ({ ...r, key: copyKey(r.key), ...(r.parent && { parent: copyKey(r.parent) }) })) })
     const headTo = copyTo(e, section, false)
     const kidCopies = kids.filter((k) => copyTo(k, section, true))
     const together = headTo && !markIn(e, headTo)
@@ -467,6 +480,7 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
       // 今日以外の日の進める行は見るだけ
       checkable: isToday || !progress,
       date: rowDate(t, e.ctx, today, section, progress),
+      due: rowDue(t, today),
       pickable: t.status === 'todo',
     }
   }
@@ -595,6 +609,13 @@ export const groupsOf = (v: TodayView): [string, TaskRow[]][] => [
 
 /** 同じタスク(繰り返し)の行か。essential でやる日が今日のタスクは do today にも写しがあり、名前(key)は違う */
 export const sameItem = (a: TaskRow, b: TaskRow) => a.kind === b.kind && a.id === b.id
+
+/** 平らに並んだ行を、親とその下の子に分ける。親の行が無い子は、1つの行として並べる */
+export function familiesOf(rows: readonly TaskRow[]): { row: TaskRow; kids: TaskRow[] }[] {
+  const keys = new Set(rows.map((r) => r.key))
+  const under = (r: TaskRow) => !!r.parent && keys.has(r.parent)
+  return rows.filter((r) => !under(r)).map((row) => ({ row, kids: rows.filter((k) => k.parent === row.key) }))
+}
 
 /** そのタスク(繰り返し)の行が出ている所全部(写しも) */
 export function placesOf(v: TodayView, item: TaskRow): Place[] {
