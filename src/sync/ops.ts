@@ -61,6 +61,9 @@ export async function saveFocus(engine: SyncEngine, focus: Focus): Promise<boole
   return true
 }
 
+/** focus.md の字をそのまま書き換える(チェックの1行だけを替えるとき。ほかの行の書き方を変えない) */
+export const saveFocusText = (engine: SyncEngine, text: string) => engine.edit([{ key: 'focus', kind: 'focus', text }])
+
 /** タスクを書くときは必ずここを通す。過ぎた進める日と、やる日と同じ進める日はこのときに外す */
 const taskChange = (t: Task, now: Date): Change => ({ key: `task:${t.id}`, kind: 'task', text: serializeTask(tidyProgress(t, logicalDate(now))) })
 

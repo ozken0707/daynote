@@ -13,7 +13,7 @@ import { useEvents } from '../app/events'
 import { columnRest, nextTimed } from '../events/build'
 import { loginAndSync, useEngine } from '../app/sync'
 import { dayTone, logicalDate, weekDates, weekdayOf } from '../model/dates'
-import { SECTIONS, type DateStr, type Focus, type Section as RepeatSection } from '../model/types'
+import { SECTIONS, type DateStr, type Section as RepeatSection } from '../model/types'
 import {
   addHobbyTime,
   checkRepeat,
@@ -34,12 +34,14 @@ import {
   tasksOf,
   toggleKid,
   uncheckRepeat,
+  saveFocusText,
 } from '../sync/ops'
 import { COUNT_MS, SHEET_CLOSE_MS } from '../ui/durations'
 import { CountUp } from '../hobby/CountUp'
 import { HobbySheet } from '../hobby/HobbySheet'
+import { FocusSection } from '../focus/FocusSection'
 import { FocusSheet } from '../focus/FocusSheet'
-import { InlineMarkdown } from '../memo/Markdown'
+import { toggledFocus, type TopicRef } from '../focus/view'
 import { addedText, reachedGoal } from '../hobby/time'
 import { Icon } from '../ui/Icon'
 import { expectDrop, fadeOutGhost } from '../ui/motion'
@@ -57,7 +59,6 @@ import { taskIdOfKey } from '../list/rowKey'
 import { pressable } from '../list/pressable'
 import { watchSlide } from '../list/slide'
 import { pageTop, useColumns } from '../list/useColumns'
-import { useFold } from '../list/useFold'
 import { useHold } from '../list/useHold'
 import { useNow } from '../list/useNow'
 import { HeadPlans, HeadRows, MiniPlan, type HeadPlansProps } from './HeadPlans'
@@ -67,7 +68,7 @@ import { RollText } from './RollText'
 import { toneClass } from './tone'
 import { coverIntroActive } from '../app/opening'
 import { DAY_SWITCH_MS, glow, motionOK, MOVE_EASE, PEN_MS, SINK_AFTER_PEN_MS } from './motion'
-import { familiesOf, focusLines, focusSummary, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, splitKidRowId, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
+import { familiesOf, glowOf, groupsOf, movedRows, placesOf, restsOn, selectedDay, splitKidRowId, hours, withLinger, withPicked, type HobbyRow, type Linger, type Place, type TaskRow, type TodayView } from './sections'
 import './today.css'
 
 const WEEKDAY_FULL = {
@@ -80,7 +81,6 @@ const WEEKDAY_FULL = {
   sun: 'sunday',
 } as const
 
-const FOCUS_CLOSED_KEY = 'daynote.focusClosed'
 /** 開いたときの並ぶ動きを出し終えた読み込みの回 */
 let playedIntro = 0
 
@@ -180,6 +180,14 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
   const closeRepeat = useCallback(() => setRepeatId(null), [])
   const [focusOpen, setFocusOpen] = useState(false)
   const closeFocus = useCallback(() => setFocusOpen(false), [])
+  /** focus の四角を押した: 今の focus.md を読み直し、その題名のその行が画面に出ていたままのチェックなら、済みとまだを入れ替えて書く */
+  const checkFocus = (topic: TopicRef, line: number, task: string) => {
+    const text = toggledFocus(engine.getDoc('focus')?.text ?? '', topic, line, task)
+    if (text === null) return
+    saveFocusText(engine, text)
+      .then(() => engine.push())
+      .catch((e) => console.error(e))
+  }
   // 趣味の時間のシート。行が一覧から消えたら(休止など)閉じる
   const [hobbyKey, setHobbyKey] = useState<string | null>(null)
   const closeHobby = useCallback(() => setHobbyKey(null), [])
@@ -366,7 +374,7 @@ export default function TodayScreen({ picked, onPick, onAll, onPaused, addSeq = 
 
   const left = (
     <>
-      {view.focus && <FocusSection focus={view.focus} onOpen={() => setFocusOpen(true)} off={selecting.active} />}
+      {view.focus && <FocusSection focus={view.focus} onOpen={() => setFocusOpen(true)} onCheck={checkFocus} off={selecting.active} />}
       {view.empty && (
         <div className="section" data-section="empty">
           <p className="empty">{view.isToday ? '今日のタスクはありません' : 'この日のタスクはありません'}</p>
@@ -624,41 +632,6 @@ function Header({ today, selected, onPick, dateRef, weekRef, off, plans }: Heade
         })}
       </div>
     </header>
-  )
-}
-
-/** focus 欄。見出しの ▾ でたたみ、中身(0件の「focusを書く」も)を押すと編集シート。押せる印は付けない。off: まとめて選んでいる間は、たたむだけ */
-function FocusSection({ focus, onOpen, off }: { focus: Focus; onOpen: () => void; off: boolean }) {
-  const lines = focusLines(focus)
-  const { closed, toggle, bodyRef } = useFold(FOCUS_CLOSED_KEY)
-
-  return (
-    <section className={`section focus${closed ? ' closed' : ''}`} data-section="focus">
-      <button className="heading-row" aria-expanded={!closed} onClick={toggle}>
-        <h2 className="heading">focus</h2>
-        <Icon name="chevron-down" color="faint" className="chevron" />
-      </button>
-      <div className="focus-body" ref={bodyRef} inert={off} {...pressable(onOpen)}>
-        {closed ? (
-          <p className="focus-summary">{lines.length ? focusSummary(focus) : 'focusを書く'}</p>
-        ) : (
-          <div className="focus-items">
-            {lines.length === 0 && <p className="focus-empty">focusを書く</p>}
-            {lines.map((l, i) =>
-              l.heading ? (
-                <p key={i} className={`focus-sub${i === 0 ? ' first' : ''}`}>
-                  <InlineMarkdown text={l.text} />
-                </p>
-              ) : (
-                <p key={i} className="focus-item">
-                  <InlineMarkdown text={l.text} />
-                </p>
-              ),
-            )}
-          </div>
-        )}
-      </div>
-    </section>
   )
 }
 

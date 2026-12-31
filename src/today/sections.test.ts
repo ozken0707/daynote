@@ -1,7 +1,7 @@
 import { NO_FOCUS } from '../model/focus'
 import { describe, expect, it } from 'vitest'
 import type { Repeat, RepeatDone, Task } from '../model/types'
-import { buildDay, buildToday, focusSummary, hours, md, selectedDay, withLinger, restsOn } from './sections'
+import { buildDay, buildToday, hours, md, selectedDay, withLinger, restsOn } from './sections'
 
 const at = (s: string) => new Date(s)
 const NOW = at('2026-12-15T12:00:00+09:00') // tue
@@ -242,21 +242,6 @@ describe('曜日で選んだ日', () => {
   it('期限切れの +Nd は本当の今日から数える', () => {
     const v = day('2026-12-14', { tasks: [task({ title: 'x', do: '2026-12-14', due: '2026-12-13' })] })
     expect(v.tasks[0].rows[0].date).toEqual({ main: '12/13', extra: '+2d', color: 'warn' })
-  })
-})
-
-describe('たたんだ focus', () => {
-  it('小見出しを · でつなぎ、件数を足す', () => {
-    expect(
-      focusSummary({
-        top: [],
-        topics: [
-          { title: '冬休み', body: 'a' },
-          { title: '毎日', body: 'b\n\nc' },
-        ],
-      }),
-    ).toBe('冬休み · 毎日 · 3件')
-    expect(focusSummary({ top: ['a'], topics: [] })).toBe('1件')
   })
 })
 

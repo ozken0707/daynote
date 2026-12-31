@@ -9,7 +9,7 @@ import { addTheme, focusOf, saveFocus, themesOf } from '../sync/ops'
 import { REPLACED_TEXT } from '../sync/replaced'
 import { onNotice, showNotice } from '../ui/notice'
 import { MemoryStore } from '../sync/store'
-import { focusSummary } from '../today/sections'
+import { cutOf, focusSummary, readRef, refOf, shownTopic, textLines, toggledFocus } from './view'
 import { isCommitEnter } from '../add/form'
 import { dropIndex, fromRows, isHeading, isRowEnter, move, toRows } from './rows'
 
@@ -98,8 +98,80 @@ describe('今日画面での見え方', () => {
     expect(out).not.toMatch(/<img|<script|<[^>]*\son\w+=/)
   })
 
-  it('たたんだときのまとめは飾りを外した字', () => {
-    expect(focusSummary({ top: [], topics: [{ title: '**冬休み**', body: 'a' }] })).toBe('冬休み · 1件')
+  it('たたんだ1行: 題名を · でつなぎ、上の行の件数。飾りは外し、中身と小見出しは数えない', () => {
+    const topics = [{ title: '**冬休み**', body: 'a\nb' }, { title: '毎日', body: '' }]
+    expect(focusSummary({ top: [], topics })).toBe('冬休み · 毎日')
+    expect(focusSummary({ top: ['x', '## 小さい', '#旅行'], topics })).toBe('冬休み · 毎日 · 2件')
+    expect(focusSummary({ top: ['x'], topics: [] })).toBe('1件')
+    expect(focusSummary({ top: ['## 小さい'], topics: [] })).toBe('小さい')
+  })
+})
+
+describe('見ている題名', () => {
+  const topics = ['a', 'b', 'a', 'c'].map((title) => ({ title, body: '' }))
+  it('題名の字で見分け、同じ名前は上から何番目かで見分ける', () => {
+    expect(topics.map((_, i) => shownTopic(topics, refOf(topics, i)))).toEqual([0, 1, 2, 3])
+    expect(shownTopic([topics[3], ...topics.slice(0, 3)], refOf(topics, 2))).toBe(3)
+  })
+  it('無くなった・名前を変えたら一番上。同じ名前が減ったら、残ったその名前', () => {
+    expect(shownTopic(topics, { title: '前の名前', nth: 0 })).toBe(0)
+    expect(shownTopic(topics.slice(1), { title: 'a', nth: 1 })).toBe(1)
+    expect(shownTopic(topics, null)).toBe(0)
+  })
+  it('覚えた字が壊れていたら、覚えていないのと同じ', () => {
+    expect(readRef(JSON.stringify({ title: 'a', nth: 1 }))).toEqual({ title: 'a', nth: 1 })
+    for (const s of [null, '', '{', '1', '{"title":1}']) expect(readRef(s)).toBeNull()
+  })
+})
+
+describe('中身のチェックを押す', () => {
+  const at = (title: string, nth = 0) => ({ title, nth })
+  const text = '上\n# a\n\n# 見出し風\n- [ ] x\n# b\n\n## 小さい\n- [ ] x\n- [x] x\n```\n- [ ] x\n```\n'
+
+  it('focus.md のその行だけが変わる。中身の中の番号をファイルの行に直す', () => {
+    expect(toggledFocus(text, at('b'), 1, 'x')).toBe(text.replace('## 小さい\n- [ ] x', '## 小さい\n- [x] x'))
+    expect(toggledFocus(text, at('見出し風'), 0, 'x')).toBe(text.replace('- [ ] x\n# b', '- [x] x\n# b'))
+    // 同じ字の2つめ
+    expect(toggledFocus(text, at('b'), 2, 'x')).toBe(text.replace('- [x] x', '- [ ] x'))
+  })
+  it('CRLF や行の終わりの空白も、ほかの行はそのまま', () => {
+    expect(toggledFocus('# a  \r\n一 \r\n\t- [ ] x\r\n二\r\n', at('a'), 1, 'x')).toBe('# a  \r\n一 \r\n\t- [x] x\r\n二\r\n')
+  })
+  it('複数行コードの中の「- [ ]」は数えない', () => {
+    expect(toggledFocus(text, at('b'), 4, 'x')).toBeNull()
+  })
+  it('先に直っていて、同じ題名の同じ行がそのチェックでなければ書かない', () => {
+    expect(toggledFocus('# b\n足した行\n# 小さい\n- [ ] x', at('b'), 1, 'x')).toBeNull()
+    expect(toggledFocus('# b2\n- [ ] x', at('b'), 0, 'x')).toBeNull()
+    expect(toggledFocus('# b\n- [ ] y', at('b'), 0, 'x')).toBeNull()
+    expect(toggledFocus('# b\n- [ ] x', at('b', 1), 0, 'x')).toBeNull()
+  })
+})
+
+describe('10行で切る', () => {
+  /** 22px の行を n 本。gap はその行の上に足すあき */
+  const lines = (n: number, gap: (i: number) => number = () => 0) => {
+    let y = 0
+    return Array.from({ length: n }, (_, i) => {
+      y += gap(i)
+      const top = y + 1
+      y += 22
+      return { top, bottom: top + 20 }
+    })
+  }
+  it('10行・11行は切らない。12行なら10行目の下で切り、あと2行', () => {
+    expect(cutOf(lines(10))).toBeNull()
+    expect(cutOf(lines(11))).toBeNull()
+    expect(cutOf(lines(12))).toEqual({ height: 220, rest: 2 })
+  })
+  it('段落の間のあきは数えない', () => {
+    expect(cutOf(textLines(lines(12, (i) => (i % 3 ? 0 : 6)), 22))).toEqual({ height: 244, rest: 2 })
+    expect(textLines(lines(5, () => 10), 22)).toHaveLength(5)
+  })
+  it('太字・コード・見出しが混ざっても、1つの行は1行', () => {
+    const mixed = lines(12).flatMap((l) => [l, { top: l.top + 4, bottom: l.bottom - 1 }, { top: l.top + 2, bottom: l.bottom - 3 }])
+    expect(textLines(mixed, 22)).toHaveLength(12)
+    expect(cutOf(textLines(mixed, 22))!.rest).toBe(2)
   })
 })
 

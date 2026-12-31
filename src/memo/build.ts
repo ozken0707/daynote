@@ -43,7 +43,8 @@ function restStart(body: string): number {
   return 1 + dropped.split('\n').length - 1
 }
 
-function checkAt(blocks: Block[], line: number): ListItem | undefined {
+/** その行の番号のチェック。チェックの行でなければ undefined */
+export function checkAt(blocks: Block[], line: number): ListItem | undefined {
   for (const b of blocks) {
     if (b.type !== 'ul' && b.type !== 'ol') continue
     for (const it of b.items) {
@@ -53,6 +54,9 @@ function checkAt(blocks: Block[], line: number): ListItem | undefined {
     }
   }
 }
+
+/** チェックの行の頭の [ ] と [x] を入れ替える */
+export const flipCheck = (line: string) => line.replace(/^(\s*[-*+]\s+\[)([ xX])/, (_, head: string, mark: string) => head + (mark === ' ' ? 'x' : ' '))
 
 /**
  * 見る画面の四角を押したあとのメモ全体の字。その行の [ ] と [x] だけを入れ替える。
@@ -64,7 +68,7 @@ export function toggledCheck(seen: string, now: string, line: number, task: stri
   const found = checkAt(parseMarkdown(splitMemo(now).rest), at - restStart(now))
   if (found?.text !== task) return null
   const lines = now.split('\n')
-  lines[at] = lines[at].replace(/^(\s*[-*+]\s+\[)([ xX])/, (_, head: string, mark: string) => head + (mark === ' ' ? 'x' : ' '))
+  lines[at] = flipCheck(lines[at])
   return lines.join('\n')
 }
 

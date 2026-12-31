@@ -3,7 +3,6 @@ import { compareRepeats, type RepeatOrder } from '../model/repeatOrder'
 import { pauseOn } from '../model/pause'
 import { openProgress } from '../model/progress'
 import { taskRank, type TaskOrder } from '../model/taskOrder'
-import { inlineText, parseInline } from '../memo/mdParse'
 import {
   addDays,
   deadlineDate,
@@ -602,21 +601,6 @@ export function buildDay(input: TodayInput, date: DateStr): TodayView {
 /** 見せる日: 選んだ曜日。選んでいない・週が変わったときは今日 */
 export function selectedDay(today: DateStr, picked: DateStr | null): DateStr {
   return picked && weekDates(today).includes(picked) ? picked : today
-}
-
-/** focus の行(題名も中身も1行ずつ。空の行は出さない)。## の行と題名は小見出し */
-export function focusLines({ top, topics }: Focus): { heading: boolean; text: string }[] {
-  const line = (l: string) => ({ heading: /^#+\s+\S/.test(l), text: l.replace(/^#+\s+/, '') })
-  return [...top.map(line), ...topics.flatMap((t) => [{ heading: true, text: t.title }, ...t.body.split('\n').filter((l) => l).map(line)])]
-}
-
-/** たたんだ focus の1行: 小見出しを · でつなぎ、件数を足す */
-export function focusSummary(focus: Focus): string {
-  const lines = focusLines(focus)
-  // まとめの1行は字だけ(Markdown の飾りは外す)
-  const heads = lines.filter((l) => l.heading).map((l) => inlineText(parseInline(l.text)))
-  const count = lines.filter((l) => !l.heading).length
-  return [...heads, `${count}件`].join(' · ')
 }
 
 /** 0.5 の形(時間、小数1桁) */

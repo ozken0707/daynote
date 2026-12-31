@@ -1,0 +1,115 @@
+/* 今日画面の focus。値は Figma「focus の題名と中身 実装前」から。中身の飾りの形は md.css(メモと同じ) */
+
+/* 見出し: 「focus」の字(書く画面の一覧を開く)と ▾(たたむ)。押せる範囲は見た目より広い(▾ は40px 角) */
+.focus-name,
+.focus-fold {
+  position: relative;
+  display: block;
+  letter-spacing: inherit;
+}
+.focus-name::after,
+.focus-fold::after {
+  content: '';
+  position: absolute;
+  inset: -14px -16px -4px 0;
+}
+.focus-fold::after {
+  inset: -14px -12px -10px;
+}
+
+/* 下の余白は「あとN行」の押せる範囲の分(見た目の高さは変えない) */
+.focus-body {
+  padding-bottom: 10px;
+  margin-bottom: -10px;
+}
+
+.focus-topics {
+  display: grid;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  column-gap: 20px;
+  align-items: start;
+}
+.focus-items + .focus-topics {
+  margin-top: 8px;
+}
+
+/* 題名の列 */
+.focus-titles {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+.focus-title {
+  padding: 5px 0 5px 12px;
+  font: 400 15px/22px var(--font-ja);
+  text-align: left;
+  color: var(--sub);
+}
+.focus-title.current {
+  color: var(--ink);
+}
+.focus-title > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+/* 選んでいない題名は、飾りの字も同じ色 */
+.focus-title:not(.current) :is(strong, code) {
+  color: inherit;
+}
+/* 四角は題名の1行目の真ん中(縦の場所は FocusSection.tsx が決める) */
+.focus-mark {
+  position: absolute;
+  left: 0;
+  top: 14px;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+}
+
+/* 中身 */
+.focus-right {
+  min-width: 0;
+}
+.focus-content {
+  padding-top: 5px;
+  font: 400 14px/22px var(--font-ja);
+}
+.focus-none {
+  color: var(--faint);
+}
+.focus-cut {
+  overflow: hidden;
+}
+.focus-md {
+  color: var(--ink);
+}
+/* 四角の高さを、字の行(22px)に合わせる */
+.focus-md .md-check {
+  padding-top: 8.5px;
+}
+.focus-more {
+  position: relative;
+  margin-top: 6px;
+  padding: 4px 0;
+  font: 400 11px/15px var(--font-ja);
+  color: var(--sub);
+}
+.focus-more:not([hidden]) {
+  display: block;
+}
+.focus-more::after {
+  content: '';
+  position: absolute;
+  inset: -6px -16px -10px 0;
+}
+
+/* 値は src/ui/media.ts の SIDE と同じ */
+@media (min-width: 600px) {
+  .focus-topics {
+    grid-template-columns: fit-content(34%) minmax(0, 1fr);
+    column-gap: 32px;
+  }
+}
