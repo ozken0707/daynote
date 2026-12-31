@@ -313,6 +313,11 @@ a.plan-name::after {
   width: 100%;
   text-align: left;
 }
+/* ▾ は見出しの字の真ん中より上に見えるので、印だけ1px下げる(回す transform とは別にする) */
+.focus .heading-row .chevron {
+  position: relative;
+  top: 1px;
+}
 .focus.closed .chevron {
   transform: rotate(-90deg);
 }
