@@ -260,7 +260,7 @@ describe('並べ替えの端', () => {
   })
 })
 
-describe('2台で直したとき(ファイル全体で後から直したほうを残す)', () => {
+describe('2台で直したとき(focus は題名ごと)', () => {
   // ドライブの時計は 2026-12-17 09:00(日本時間)ごろから進む
   const EARLY = new Date('2026-12-17T08:00:00+09:00')
   const LATE = new Date('2026-12-18T12:00:00+09:00')
@@ -275,7 +275,7 @@ describe('2台で直したとき(ファイル全体で後から直したほう�
     return { e, drive, replaced }
   }
 
-  it('こちらの focus.md が後からの直しに負けたら知らせる(行の単位では合わせない)', async () => {
+  it('両方が上の行を変えて、こちらが負けたら知らせる(上の行はまとめて1つ)', async () => {
     let clock = EARLY
     const { e, drive, replaced } = await device(() => clock)
     await saveFocus(e, fromRows(['最初']))
@@ -300,6 +300,41 @@ describe('2台で直したとき(ファイル全体で後から直したほう�
     await e.sync()
     expect(drive.find('focus.md')!.text).toBe('こちらで後から\n')
     expect(replaced).toEqual([])
+  })
+
+  it('別々の題名を直したら両方残り、知らせない。もう1台も同じ中身になる', async () => {
+    const drive = new FakeDrive()
+    const make = async () => {
+      const e = new SyncEngine(new MemoryStore(), drive, { now: () => EARLY })
+      await e.init()
+      await e.sync()
+      const replaced: string[] = []
+      e.onReplaced((kind) => replaced.push(kind))
+      return { e, replaced }
+    }
+    const a = await make()
+    await saveFocus(a.e, parseFocus('上\n# 一\n1\n# 二\n1'))
+    await a.e.push()
+    const b = await make()
+    await saveFocus(a.e, parseFocus('上\n# 一\nA\n\n空の行のあと\n# 二\n1'))
+    await a.e.push()
+    await saveFocus(b.e, parseFocus('上\n# 三\nB\n# 一\n1\n# 二\nB'))
+    await b.e.sync()
+    await a.e.sync()
+    expect(focusOf(b.e)).toEqual(focusOf(a.e))
+    expect(focusOf(a.e).topics).toEqual([{ title: '一', body: 'A\n\n空の行のあと' }, { title: '二', body: 'B' }, { title: '三', body: 'B' }])
+    expect([a.replaced, b.replaced]).toEqual([[], []])
+  })
+
+  it('同じ題名を直して負けたら、ほかの題名でこちらの分が残っていても知らせる', async () => {
+    const { e, drive, replaced } = await device(() => EARLY)
+    await saveFocus(e, parseFocus('# 一\n1\n# 二\n1'))
+    await e.push()
+    await saveFocus(e, parseFocus('# 一\nこちら\n# 二\nこちら'))
+    drive.touch('focus.md', '# 一\nもう1台\n# 二\n1\n')
+    await e.sync()
+    expect(focusOf(e).topics.map((t) => t.body)).toEqual(['もう1台', 'こちら'])
+    expect(replaced).toEqual(['focus'])
   })
 
   it('直していないときにもう1台の直しが来ても知らせない', async () => {

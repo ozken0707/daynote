@@ -3,6 +3,7 @@
 // save でまとめて focus.md に書いて閉じる(何も変えなければ書かない。全部消したら空の focus.md)。× は変更を捨てる(変更があれば聞く)。
 import { useLayoutEffect, useRef, useState } from 'react'
 import { makeId } from '../model/dates'
+import { mergeFocus } from '../model/mergeFocus'
 import type { Focus } from '../model/types'
 import { useMdFour } from '../settings/mdButtons'
 import type { SyncEngine } from '../sync/engine'
@@ -67,6 +68,8 @@ type EditorProps = {
 }
 
 function FocusEditor({ initial, topic, engine, guardRef, onClose, onSaved }: EditorProps) {
+  /** 開いたときの focus */
+  const [opened] = useState(initial)
   const [first] = useState(() => openDraft(initial, newKey))
   const [draft, setDraft] = useState(first)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -106,7 +109,8 @@ function FocusEditor({ initial, topic, engine, guardRef, onClose, onSaved }: Edi
       return show(noTitle)
     }
     if (isDirty(draft, first)) {
-      saveFocus(engine, focus)
+      // 開いている間に別の端末の直しが届いていたら、題名ごとに合わせる(同じ題名は、今 save したほう)
+      saveFocus(engine, mergeFocus(opened, focus, focusOf(engine), true).focus)
         .then((wrote) => (wrote ? engine.push() : undefined))
         .catch((e) => console.error(e))
     }

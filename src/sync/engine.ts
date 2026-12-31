@@ -12,7 +12,7 @@ import { basename, check, dirname, keyFromPath, pathFor, type Doc, type DocKind,
 import type { Remote, RemoteFile } from './remote'
 import { mapPool, READ_AT_ONCE } from './pool'
 import { guardShared, readTask } from './readTask'
-import { partialAfterRemoved, resolve } from './resolve'
+import { focusLost, partialAfterRemoved, resolve } from './resolve'
 import { replaceThemeLine } from './themeLine'
 import type { DocStore } from './store'
 
@@ -202,7 +202,8 @@ export class SyncEngine {
   /**
    * こちらで直した focus.md・themes.yaml・repeat-order.yaml・task-order.yaml が、もう1台の後からの直しに負けて置き換わったときに呼ぶ。
    * mine は置き換わる前の手元の中身
-   * (仕様書「ファイル全体で後から直したほうを残す」。行の単位では合わせない)
+   * (themes.yaml などはファイル全体で後から直したほうを残す。focus.md は題名ごとに合わせるので、
+   * 両方が同じ題名か上の行を変えて、こちらの分が残らなかったときだけ)
    */
   onReplaced(fn: (kind: ReplacedKind, mine: string) => void) {
     this.replacedListeners.add(fn)
@@ -930,12 +931,13 @@ export class SyncEngine {
       } else {
         // doc は local と同じものなので、書き換える前の手元の中身を取っておく
         const mine = local.text
+        const lost = kind === 'focus' ? focusLost(local, remoteText, ref.modifiedTime) : undefined
         const merged = resolve(local, remoteText, ref.modifiedTime)
         doc.text = merged
         doc.base = remoteText
         doc.dirty = merged !== remoteText
         this.log(`ぶつかったので合わせました: ${ref.path}`)
-        if (isReplacedKind(kind) && mine !== null && mine !== remoteText && merged === remoteText) replaced.push({ kind, mine })
+        if (isReplacedKind(kind) && mine !== null && (lost ?? (mine !== remoteText && merged === remoteText))) replaced.push({ kind, mine })
       }
       doc.remote = ref
       for (const x of extra) {
@@ -945,7 +947,9 @@ export class SyncEngine {
           continue
         }
         if (doc.text !== null) {
-          const merged = resolve({ ...doc, base: null, editedAt: undefined }, t.text, x.file.modifiedTime)
+          // focus は同じ題名をくらべるので、残すほうの直した時刻も渡す
+          const editedAt = kind !== 'focus' ? undefined : doc.dirty && doc.editedAt ? doc.editedAt : main.file.modifiedTime
+          const merged = resolve({ ...doc, base: null, editedAt }, t.text, x.file.modifiedTime)
           if (merged !== doc.text) {
             doc.text = merged
             doc.dirty = true

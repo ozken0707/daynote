@@ -326,7 +326,7 @@ describe('2台がオフラインで直したとき', () => {
     expect(parseRepeatDone(pc.getDoc(key)!.text!).log!.map((l) => l.min)).toEqual([30, 20])
   })
 
-  it('focus はファイル全体で後から直したほう', async () => {
+  it('focus の上の行は、まとめて後から直したほう', async () => {
     const drive = new FakeDrive()
     let clock = NOW
     const pc = (await device(drive, () => clock)).e
@@ -338,6 +338,28 @@ describe('2台がオフラインで直したとき', () => {
     drive.touch('focus.md', serializeFocus({ top: ['先にほかで'], topics: [] }))
     await pc.sync()
     expect(drive.find('focus.md')!.text).toBe('PCで後から\n')
+  })
+})
+
+describe('focus.md が2つできたとき', () => {
+  it('どちらかにある題名を全部残し、同じ題名は後から直したほうにして1つにする', async () => {
+    const drive = new FakeDrive()
+    const [pc, phone] = [(await device(drive)).e, (await device(drive)).e]
+    await pc.sync()
+    await phone.sync()
+    await pc.edit([{ key: 'focus', kind: 'focus', text: '# 一\n先\n\n# 二\n先\n' }])
+    await phone.edit([{ key: 'focus', kind: 'focus', text: '# 一\n後\n\n# 三\n後\n' }])
+    await pc.push()
+    await phone.push()
+    expect(drive.paths().filter((p) => p.endsWith('focus.md'))).toHaveLength(2)
+    await pc.sync()
+    await pc.push()
+    await phone.sync()
+    await phone.push()
+    await pc.sync()
+    expect(drive.paths().filter((p) => p.endsWith('focus.md'))).toHaveLength(1)
+    expect(phone.getDoc('focus')!.text).toBe(pc.getDoc('focus')!.text)
+    expect(pc.getDoc('focus')!.text).toBe('# 一\n後\n\n# 二\n先\n\n# 三\n後\n')
   })
 })
 
