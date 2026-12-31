@@ -13,8 +13,17 @@ export const SHEET_CLOSE_EASE = 'cubic-bezier(.4,0,1,1)'
 export const PLANS_OPEN_MS = 240
 export const PLANS_CLOSE_MS = 200
 
-/** たたむ・開く(約0.24秒)。カレンダーもこれ */
-export const FOLD_MS = 240
+/**
+ * たたむ・開く: 動く長さで時間を変える。FOLD_SHORT_PX までは FOLD_SHORT_MS、FOLD_LONG_PX からは FOLD_LONG_MS、間はまっすぐ増える(ui/seen.ts の foldMs)。
+ * 速さを変えるときは、この4つの数字だけを直す
+ */
+export const FOLD_SHORT_MS = 240
+export const FOLD_LONG_MS = 420
+export const FOLD_SHORT_PX = 120
+export const FOLD_LONG_PX = 720
+
+/** カレンダーの月を替える・week の時間割の日付へ送る(約0.24秒。長さでは変えない) */
+export const GLIDE_MS = 240
 
 /** week の時間割の札: 面の側へずれた所から浮き上がり、閉じるときは逆 */
 export const CARD_OPEN_MS = 160

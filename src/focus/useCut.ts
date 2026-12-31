@@ -2,13 +2,12 @@
 // 「あとN行」と「短く戻す」の動きもここ。題名の列のほうが長いと欄全体の高さは変わらないので、中身の箱を動かす。
 // 状態にして描き直すと、たたむ・開くの動きが切る前の高さを測ってしまうので、要素に直接書く。
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
-import { FOLD_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
-import { boxOf, pinPage, seenSpan } from '../ui/seen'
+import { boxOf, foldMs, pinPage, seenSpan } from '../ui/seen'
 import { cutOf, textLines, type Glyphs } from './view'
 
-/** onCut: 切るかどうかと高さが決まった直後(中身の箱を動かし始める前)に呼ぶ */
-export function useCut(body: string, openAll: boolean, onCut: () => void) {
+/** onCut: 切るかどうかと高さが決まった直後(中身の箱を動かし始める前)に呼ぶ。欄全体も一緒に動くなら、その時間を返す(同時に終える) */
+export function useCut(body: string, openAll: boolean, onCut: () => number | undefined) {
   const cutRef = useRef<HTMLDivElement>(null)
   const moreRef = useRef<HTMLButtonElement>(null)
   const rightRef = useRef<HTMLDivElement>(null)
@@ -39,8 +38,8 @@ export function useCut(body: string, openAll: boolean, onCut: () => void) {
     from.current = null
     if (before !== null) running.current?.cancel()
     apply()
-    cutDone()
-    if (before !== null && motionOK()) running.current = slide(rightRef.current!, el, before, openAll)
+    const ms = cutDone()
+    if (before !== null && motionOK()) running.current = slide(rightRef.current!, el, before, openAll, ms)
     // 幅が変わったとき・フォントが読めたとき(中身が変わったときは、この effect がやり直される)
     const ro = new ResizeObserver(apply)
     ro.observe(inner)
@@ -63,7 +62,7 @@ export function useCut(body: string, openAll: boolean, onCut: () => void) {
  * 開く: 箱の下の端が下りて、行とボタンが見えてくる。短く戻す: 切る所が上がり、ボタンも一緒に上がる(切った行は縮み終わるまで見える)。
  * from は見えていた箱の高さ。形はもう終わりのものになっている
  */
-function slide(right: HTMLElement, cut: HTMLElement, from: number, openAll: boolean): Animation | null {
+function slide(right: HTMLElement, cut: HTMLElement, from: number, openAll: boolean, ms?: number): Animation | null {
   const all = boxOf(right)
   const part = boxOf(cut)
   const [a, b] = openAll
@@ -71,7 +70,7 @@ function slide(right: HTMLElement, cut: HTMLElement, from: number, openAll: bool
     : seenSpan({ from: Math.max(part.height, from - (all.height - part.height)), to: part.height, top: part.top, screen: innerHeight })
   if (a === b) return null
   const el = openAll ? right : cut
-  return el.animate([{ height: `${a}px`, overflow: 'hidden' }, { height: `${b}px`, overflow: 'hidden' }], { duration: FOLD_MS, easing: 'ease' })
+  return el.animate([{ height: `${a}px`, overflow: 'hidden' }, { height: `${b}px`, overflow: 'hidden' }], { duration: ms ?? foldMs(a, b), easing: 'ease' })
 }
 
 /** 中の字が置かれた四角(top からの位置)。幅の無いもの(折り返しの空白・改行)は数えない */

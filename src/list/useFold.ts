@@ -1,10 +1,9 @@
 // たたむ・開く(今日の focus、すべての soon・someday・repeats、week の no day)。閉じたかは端末ごとに覚える。
-// 高さがなめらかに変わり(約0.24秒)、下の見出しもいっしょに動く。中身が長くても、見えている分だけを同じ時間で動かす(ui/seen.ts)。
+// 高さがなめらかに変わり、下の見出しもいっしょに動く。中身が長くても、見えている分だけを、その長さに合わせた0.24〜0.42秒で動かす(ui/seen.ts)。
 // 閉じる間は、前の中身を薄くしながら見せたまま縮め、たたんだ1行を同じ場所に濃くして出す。
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
-import { FOLD_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
-import { boxOf, seenSpan } from '../ui/seen'
+import { boxOf, foldMs, seenSpan } from '../ui/seen'
 import { placeColumns } from './useColumns'
 
 function read(key: string, closedByDefault: boolean) {
@@ -64,8 +63,8 @@ type State = {
 }
 type Options = {
   closedByDefault?: boolean
-  /** 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ */
-  onOpened?: () => void
+  /** 押して開いた直後(中身の高さが決まり、伸びる動きの始まる前)に呼ぶ。返した関数には、伸びる動きの時間を渡す(動かないときは undefined) */
+  onOpened?: () => void | ((ms?: number) => void)
   /** 覚えている形にかかわらず開いて始め、押しても端末に覚えない(絞り込みで someday を選んでいる間) */
   temporary?: boolean
   /** 開くのと一緒に画面が送られる(week の no day) */
@@ -108,7 +107,7 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
     }
   }
 
-  /** hold で覚えた形から、今の形まで動かす(描く前に呼ぶ) */
+  /** hold で覚えた形から、今の形まで動かす(描く前に呼ぶ)。返すのは動きの時間。動かないときは undefined */
   const move = () => {
     const el = bodyRef.current
     const from = look.current
@@ -137,7 +136,8 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
       settle()
       return
     }
-    const opts: KeyframeAnimationOptions = { duration: FOLD_MS, easing: 'ease', fill: 'forwards' }
+    const ms = foldMs(a, b)
+    const opts: KeyframeAnimationOptions = { duration: ms, easing: 'ease', fill: 'forwards' }
     const height = el.animate([{ height: `${a}px` }, { height: `${b}px` }], opts)
     running.current = [height]
     // 測るために決めた列の位置を、始まりの高さに合わせて戻す
@@ -153,14 +153,16 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
       if (!closed) height.cancel()
       settle()
     }
+    return ms
   }
 
   const changed = useEffectEvent(() => {
     if (!look.current) return
     // 動いている途中の高さを、中身の高さと間違えないように
     stop()
-    if (!closed) onOpened?.()
-    move()
+    const start = closed ? undefined : onOpened?.()
+    const ms = move()
+    start?.(ms)
   })
   useLayoutEffect(() => changed(), [closed])
   useLayoutEffect(() => {

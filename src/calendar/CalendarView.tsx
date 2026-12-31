@@ -15,7 +15,7 @@ import { DAY_SWITCH_MS, MOVE_EASE } from '../today/motion'
 import { RollText } from '../today/RollText'
 import { weekdayWord, type TaskRow } from '../today/sections'
 import { toneClass } from '../today/tone'
-import { FOLD_MS } from '../ui/durations'
+import { GLIDE_MS } from '../ui/durations'
 import { Icon } from '../ui/Icon'
 import { dropIn, motionOK, takeDrop } from '../ui/motion'
 import type { WeekDay } from '../week/build'
@@ -192,7 +192,7 @@ export function CalendarView({ at, today, onAt, dayOf, monthOf: weeksOf, book, r
       const track = trackRef.current
       if (!track || !motionOK()) return
       track.style.transform = ''
-      runCalendarMotion([track.animate([tx(dx), tx(0)], { duration: FOLD_MS, easing: MOVE_EASE })], () => setPeek(false))
+      runCalendarMotion([track.animate([tx(dx), tx(0)], { duration: GLIDE_MS, easing: MOVE_EASE })], () => setPeek(false))
     }
     const off = () => {
       removeEventListener('pointermove', move)

@@ -1,5 +1,5 @@
 // たたんだ見出しを押して開いたときに、中身が見える所まで画面を送る(week の no day)。
-import { FOLD_MS } from '../ui/durations'
+import { GLIDE_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
 
 /**
@@ -15,10 +15,10 @@ export function openScroll(p: { headTop: number; bodyBottom: number; limit: numb
 const STOPS = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const
 
 /**
- * ページをその位置へすべらせる(たたむ動きと同じ長さ)。「視差効果を減らす」ならすぐ移す。
+ * ページをその位置へすべらせる。開く動きと一緒なら、その時間を ms に渡して同時に終える。「視差効果を減らす」ならすぐ移す。
  * 開く動きの間はページがまだ短く、ふつうの smooth では行き先が手前で切れるので、毎回の描画で位置を決める。触られたら止める
  */
-export function glideTo(top: number) {
+export function glideTo(top: number, ms = GLIDE_MS) {
   if (!motionOK()) {
     scrollTo(0, top)
     return
@@ -33,11 +33,10 @@ export function glideTo(top: number) {
   }
   const step = (now: number) => {
     t0 ??= now
-    // 最後の1回は、伸びる動きが終わったあと(少し余分に待つ)
-    const t = (now - t0) / FOLD_MS
-    const p = Math.min(1, t)
+    const p = Math.min(1, (now - t0) / ms)
     scrollTo(0, from + (top - from) * (1 - (1 - p) ** 3))
-    if (t < 1.4) id = requestAnimationFrame(step)
+    // 最後の1回は、伸びる動きが終わったあと(少し余分に待つ)
+    if (now - t0 < ms + 96) id = requestAnimationFrame(step)
     else stop()
   }
   for (const s of STOPS) addEventListener(s, stop, { passive: true })

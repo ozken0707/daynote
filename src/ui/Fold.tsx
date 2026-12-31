@@ -1,10 +1,9 @@
-// その場で下に開く・たたむ(約0.24秒)。中身の高さがなめらかに変わり、下の行もいっしょに動く。使うのはシートの中だけ。
+// その場で下に開く・たたむ(動く長さで0.24〜0.42秒)。中身の高さがなめらかに変わり、下の行もいっしょに動く。使うのはシートの中だけ。
 // 途中でもう一度押したら、見えている高さから続ける。閉じる間の中身は押せない
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { FOLD_MS } from './durations'
 import { LEAVING } from './leaving'
 import { motionOK } from './motion'
-import { boxOf, seenSpan } from './seen'
+import { boxOf, foldMs, seenSpan } from './seen'
 
 export function Fold({ open, children }: { open: boolean; children: ReactNode }) {
   const [mounted, setMounted] = useState(open)
@@ -31,7 +30,7 @@ export function Fold({ open, children }: { open: boolean; children: ReactNode })
     if (!motionOK()) return
     const { top, height } = boxOf(el)
     const [a, b] = seenSpan({ from, to: open ? height : 0, top, screen: innerHeight, floats: true })
-    const move = el.animate([{ height: `${a}px`, marginTop: `${margin}px` }, { height: `${b}px`, marginTop: `${open ? 0 : -gap}px` }], { duration: FOLD_MS, easing: 'ease', fill: 'forwards' })
+    const move = el.animate([{ height: `${a}px`, marginTop: `${margin}px` }, { height: `${b}px`, marginTop: `${open ? 0 : -gap}px` }], { duration: foldMs(a, b), easing: 'ease', fill: 'forwards' })
     running.current = { el, move }
     move.onfinish = () => {
       if (!open) return setMounted(false)

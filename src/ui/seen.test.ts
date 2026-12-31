@@ -1,6 +1,6 @@
-// たたむ・開くで動かす高さ: 見えている分だけ
+// たたむ・開くで動かす高さ(見えている分だけ)と、その時間
 import { describe, expect, it } from 'vitest'
-import { overScreen, seenSpan } from './seen'
+import { foldMs, overScreen, seenSpan } from './seen'
 
 const screen = 800
 
@@ -31,6 +31,25 @@ describe('seenSpan', () => {
     expect(seenSpan({ from: 0, to: 5000, top: 700, screen, floats: true })).toEqual([0, 800])
     expect(seenSpan({ from: 5000, to: 0, top: 700, screen, floats: true })).toEqual([800, 0])
     expect(seenSpan({ from: 0, to: 300, top: 700, screen, floats: true })).toEqual([0, 300])
+  })
+})
+
+describe('foldMs', () => {
+  it('120px までは0.24秒', () => {
+    expect([foldMs(0, 0), foldMs(0, 88), foldMs(0, 120)]).toEqual([240, 240, 240])
+  })
+  it('120px から720px までは、まっすぐ増える', () => {
+    expect([foldMs(0, 300), foldMs(0, 420), foldMs(0, 500)]).toEqual([294, 330, 354])
+  })
+  it('720px からは0.42秒で止める', () => {
+    expect([foldMs(0, 720), foldMs(0, 721), foldMs(0, 5000)]).toEqual([420, 420, 420])
+  })
+  it('縮むときも、動く長さで同じ時間', () => {
+    expect([foldMs(120, 0), foldMs(344, 44), foldMs(5000, 0)]).toEqual([240, 294, 420])
+  })
+  it('途中で押し返したら、残りの長さで決まる', () => {
+    expect(foldMs(...seenSpan({ from: 240, to: 5000, top: 300, screen }))).toBe(282)
+    expect(foldMs(...seenSpan({ from: 240, to: 20, top: 300, screen }))).toBe(270)
   })
 })
 

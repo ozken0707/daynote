@@ -2,10 +2,9 @@
 // 子の箱は親の行のすぐ後ろに並べ、高さだけを動かす。下の行と見出しは、その高さと一緒に動く。
 import { useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode } from 'react'
 import type { TaskRow } from '../today/sections'
-import { FOLD_MS } from '../ui/durations'
 import { LEAVING } from '../ui/leaving'
 import { motionOK } from '../ui/motion'
-import { boxOf, seenSpan } from '../ui/seen'
+import { boxOf, foldMs, seenSpan } from '../ui/seen'
 import { FOLDING, rememberAbove } from './folding'
 import { foldLabel, kidFoldKey, useKidFold } from './kidFold'
 import { MovingItems, type RowFold } from './Rows'
@@ -37,7 +36,7 @@ export function Family({ row, kids, className, box, forced, rowOf }: Props) {
 }
 
 /**
- * たたむ・開く動き(0.24秒。長くても、見えている分だけを同じ時間で)。途中でもう一度押したら、見えている高さから続ける。
+ * たたむ・開く動き(見えている分だけを、その長さに合わせた時間で)。途中でもう一度押したら、見えている高さから続ける。
  * 閉じる間と閉じたあとは、Tab キーでも読み上げでも入れない。閉じ終わったら中身を外す
  */
 function KidsFold({ closed, children, ...rest }: { closed: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
@@ -74,7 +73,7 @@ function KidsFold({ closed, children, ...rest }: { closed: boolean; children: Re
     const [a, b] = seenSpan({ from, to: closed ? 0 : full, top, screen: innerHeight })
     if (a === b) return end()
     el.classList.add(FOLDING)
-    const move = el.animate([{ height: `${a}px` }, { height: `${b}px` }], { duration: FOLD_MS, easing: 'ease', fill: 'forwards' })
+    const move = el.animate([{ height: `${a}px` }, { height: `${b}px` }], { duration: foldMs(a, b), easing: 'ease', fill: 'forwards' })
     move.onfinish = end
     anim.current = move
     // 測るために決めた列の位置を、始まりの高さに合わせて戻す

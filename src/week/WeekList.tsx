@@ -39,14 +39,17 @@ type Props = {
 
 export function WeekList({ view, book, rowOf, introSeq, addRef, headOf, onFold, off, table }: Props) {
   const { leftRef, rightRef, placeNow } = useColumns(introSeq)
-  /** no day を押して開いたとき: 中身が + やタブの下に隠れるなら、見出しが画面の上から3分の1に来るまで送る */
+  /** no day を押して開いたとき: 中身が + やタブの下に隠れるなら、見出しが画面の上から3分の1に来るまで送る。伸びる動きと同時に始めて同時に終える */
   const showNoDay = (section: HTMLElement) => {
     placeNow()
     const { top } = section.querySelector('.period-head')!.getBoundingClientRect()
     // 最後の行の下の端(.period-body の下の余白は数えない)
     const { bottom } = section.querySelector('.items')!.getBoundingClientRect()
     const by = openScroll({ headTop: top, bodyBottom: bottom, limit: addRef.current?.getBoundingClientRect().top ?? innerHeight, height: innerHeight })
-    if (by) glideTo(scrollY + by)
+    const to = scrollY + by
+    return (ms?: number) => {
+      if (by) glideTo(to, ms)
+    }
   }
   /** 時間割の日付を押したとき: 一覧のその日の日付が画面の上に来るまで送る */
   const showDay = (date: DateStr) => {
@@ -93,9 +96,9 @@ export function WeekList({ view, book, rowOf, introSeq, addRef, headOf, onFold, 
  * 日の決まっていないタスク。件数の1行にたためる。閉じたかは端末ごとに覚え、初めての端末では2列(900px 以上)なら開き、狭ければ閉じている。
  * 0件なら見出しごと出さない。2列のときだけは右の列が空になるので、見出しを残して1行出す(出し分けは week.css)
  */
-function NoDay({ count, children, onOpened, onFold }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => void; onFold: Props['onFold'] }) {
+function NoDay({ count, children, onOpened, onFold }: { count: number; children: ReactNode; onOpened: (section: HTMLElement) => (ms?: number) => void; onFold: Props['onFold'] }) {
   const ref = useRef<HTMLElement>(null)
-  const fold = useFold(NO_DAY_FOLD_KEY, { closedByDefault: !matches(COLS), onOpened: () => ref.current && onOpened(ref.current), glides: true })
+  const fold = useFold(NO_DAY_FOLD_KEY, { closedByDefault: !matches(COLS), onOpened: () => (ref.current ? onOpened(ref.current) : undefined), glides: true })
   useReportFold(NO_DAY, fold.closed, onFold)
   if (!count) {
     return (

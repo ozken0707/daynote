@@ -112,10 +112,12 @@ function Topics({ topics, fold, onOpen, onCheck }: TopicsProps) {
   const move = () => {
     if (!held.current) return
     held.current = false
-    fold.move()
+    return fold.move()
   }
   const switched = useEffectEvent(move)
-  useLayoutEffect(() => switched(), [key])
+  useLayoutEffect(() => {
+    switched()
+  }, [key])
 
   const listRef = useRef<HTMLDivElement>(null)
   const pressed = useMark(listRef, at)
@@ -183,7 +185,7 @@ function useMark(listRef: React.RefObject<HTMLDivElement | null>, at: number) {
   }
 }
 
-type BodyProps = { body: string; openAll: boolean; onCut: () => void; onOpenAll: () => void; onOpen: () => void; onCheck: OnCheck }
+type BodyProps = { body: string; openAll: boolean; onCut: () => number | undefined; onOpenAll: () => void; onOpen: () => void; onCheck: OnCheck }
 
 /** 中身。10行で切り、下に「あとN行」。チェックの四角は押せて、ほかの所を押すとその題名を書く画面が開く */
 function TopicBody({ body, openAll, onCut, onOpenAll, onOpen, onCheck }: BodyProps) {

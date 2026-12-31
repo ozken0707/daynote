@@ -1,5 +1,6 @@
-// たたむ・開くで動かす高さ(仕様書「たたむ・開く」)。動かすのは画面に見えている分だけなので、長い中身でも同じ0.24秒で動かせる。
+// たたむ・開くで動かす高さ(仕様書「たたむ・開く」)。動かすのは画面に見えている分だけ。かける時間は、その動く長さで決める。
 // 前半は画面に触らない計算、後半は動きを付ける所が一緒に使うもの。
+import { FOLD_LONG_MS, FOLD_LONG_PX, FOLD_SHORT_MS, FOLD_SHORT_PX } from './durations'
 
 type Span = {
   /** 今の高さ */
@@ -21,6 +22,12 @@ type Span = {
 export function seenSpan({ from, to, top, screen, floats }: Span): [number, number] {
   const room = Math.max(0, screen - (floats ? Math.min(0, top) : top))
   return to > from ? [from, Math.min(to, Math.max(from, room))] : [Math.min(from, Math.max(to, room)), to]
+}
+
+/** seenSpan の始まりから終わりまで動かす時間(ミリ秒)。長く動くほどゆっくりにする。伸びるときも縮むときも同じ */
+export function foldMs(from: number, to: number) {
+  const p = (Math.abs(to - from) - FOLD_SHORT_PX) / (FOLD_LONG_PX - FOLD_SHORT_PX)
+  return Math.round(FOLD_SHORT_MS + (FOLD_LONG_MS - FOLD_SHORT_MS) * Math.min(1, Math.max(0, p)))
 }
 
 /** 下の端(bottom)が画面の下へはみ出している分 */
