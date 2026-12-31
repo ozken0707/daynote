@@ -21,6 +21,11 @@
   color: var(--ink);
   white-space: nowrap;
 }
+/* ▾ は見出しの字の真ん中より上に見えるので、印だけ2px下げる(回す transform とは別にする) */
+.all .period-head .chevron {
+  position: relative;
+  top: 2px;
+}
 /* ▾ が回る(閉じると ›) */
 .period.closed .chevron {
   transform: rotate(-90deg);

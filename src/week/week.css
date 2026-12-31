@@ -71,6 +71,9 @@
 }
 .no-day .chevron {
   margin-left: auto;
+  /* 字が小さいので、下げるのは1px(すべて画面の見出しは2px) */
+  position: relative;
+  top: 1px;
 }
 /* 0件のとき出すのは2列(900px 以上)だけ */
 .no-day.none {
