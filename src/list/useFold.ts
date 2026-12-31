@@ -1,7 +1,8 @@
 // たたむ・開く(今日の focus、すべての soon・someday・repeats、week の no day)。閉じたかは端末ごとに覚える。
 // 高さがなめらかに変わり、下の見出しもいっしょに動く。中身が長くても、見えている分だけを、その長さに合わせた0.24〜0.5秒で動かす(ui/seen.ts)。
-// 閉じる間は、前の中身を薄くしながら見せたまま縮め、たたんだ1行を同じ場所に濃くして出す。
+// 閉じる間は、前の中身をはっきり見せたまま縮め(子タスクと同じ)、終わりの0.1秒だけで、同じ場所のたたんだ1行に入れ替える。
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { FOLD_SWAP_MS } from '../ui/durations'
 import { motionOK } from '../ui/motion'
 import { boxOf, foldMs, seenSpan } from '../ui/seen'
 import { placeColumns } from './useColumns'
@@ -143,9 +144,14 @@ export function useFold(key: string, { closedByDefault = false, onOpened, tempor
     // 測るために決めた列の位置を、始まりの高さに合わせて戻す
     if (!closed) placeColumns()
     if (line && inside) {
-      const fade = (x: HTMLElement, o: number, p: number) => running.current.push(x.animate([{ opacity: o }, { opacity: p }], opts))
-      fade(inside, from.inside ?? 1, closed ? 0 : 1)
-      fade(line, from.line ?? 0, closed ? 1 : 0)
+      // 入れ替えの途中で押し返されたら、まず中身だけの形に戻す。閉じるなら、終わりにたたんだ1行へ替える
+      const swap = FOLD_SWAP_MS / ms
+      const fade = (x: HTMLElement, now: number, open: number) => {
+        const steps = [{ opacity: now }, { opacity: open, offset: swap }, { opacity: open, offset: 1 - swap }, { opacity: closed ? 1 - open : open }]
+        running.current.push(x.animate(steps, { duration: ms, fill: 'forwards' }))
+      }
+      fade(inside, from.inside ?? 1, 1)
+      fade(line, from.line ?? 0, 0)
     }
     height.onfinish = () => {
       if (!moving) return stop()

@@ -21,6 +21,8 @@ export const FOLD_SHORT_MS = 240
 export const FOLD_LONG_MS = 500
 export const FOLD_SHORT_PX = 120
 export const FOLD_LONG_PX = 720
+/** 閉じる終わりに、前の中身をたたんだ1行に入れ替える時間(FOLD_SHORT_MS の半分より短くする) */
+export const FOLD_SWAP_MS = 100
 
 /** カレンダーの月を替える・week の時間割の日付へ送る(約0.24秒。長さでは変えない) */
 export const GLIDE_MS = 240
