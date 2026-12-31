@@ -124,9 +124,14 @@
   border: 1.25px solid var(--faint);
   border-radius: 1px;
 }
-.rl-day.done .rl-box {
+:is(.rl-day, .rl-legend span).done .rl-box {
   border-color: var(--ink);
   background: var(--ink);
+}
+/* 子だけ途中までやった日: 枠は ink、枠を含めた幅の左半分を塗る */
+:is(.rl-day, .rl-legend span).partial .rl-box {
+  border-color: var(--ink);
+  background: linear-gradient(var(--ink), var(--ink)) 0 0 / 50% 100% no-repeat border-box;
 }
 /* 休んだ日の線: 四角の真ん中の高さ。ふだんは四角の幅、隣の日も休みならマスの端まで */
 .rl-line {
@@ -151,6 +156,24 @@
   height: 20px;
   font: 400 12px/20px var(--font-ja);
   color: var(--sub);
+}
+/* 印の説明(子のある繰り返し・途中までの日がある月だけ)。上の .rl-none と同じ高さ */
+.rl-legend {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 20px;
+  font: 400 11px/16px var(--font-ja);
+  color: var(--sub);
+}
+.rl-legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.rl-legend .rl-box {
+  width: 11px;
+  height: 11px;
 }
 /* 読めないとき。曜日の見出し・表・下の1行と同じ高さ */
 .rl-unreadable {

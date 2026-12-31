@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addDays, logicalDate } from '../model/dates'
 import type { Repeat } from '../model/types'
-import { barsOf, dayLabel, hasTime, kindText, monthLog, unreadableText, weekLabel, weekMonths, weekTotals, type DayState, type DoneDays, type LogDay, type MonthInput } from './build'
+import { barsOf, dayLabel, hasLegend, hasTime, kindText, monthLog, unreadableText, weekLabel, weekMonths, weekTotals, type DayState, type DoneDays, type LogDay, type MonthInput } from './build'
 
 const everyday = { section: 'everyday' } as const
 const days = (...list: (string | [string, number])[]): DoneDays => new Map(list.map((d) => (typeof d === 'string' ? [d, 0] : d)))
@@ -166,5 +166,41 @@ describe('週ごとの合計', () => {
     expect(low.bars[3].height).toBeNull()
     expect(barsOf([{ start: '2026-12-07', min: 400 }], 100)).toMatchObject({ target: 0.25, bars: [{ height: 1 }] })
     expect(barsOf([{ start: '2026-12-07', min: 0 }], 0)).toMatchObject({ target: null, bars: [{ height: 0, reached: false }] })
+  })
+})
+
+describe('途中まで', () => {
+  const partials = (...d: string[]) => new Set(d)
+  it('完了 → 途中まで → 休んだ日 の順。途中までの日は休みの線を切る。今日も出す', () => {
+    const c = cells({
+      repeat: { ...everyday, pauses: [{ from: '2026-12-10', to: '2026-12-15' }] },
+      done: days('2026-12-09', '2026-12-11'),
+      partials: partials('2026-12-08', '2026-12-11', '2026-12-13', '2026-12-26'),
+    })
+    expect(on(c, 'done')).toEqual([9, 11])
+    expect(on(c, 'partial')).toEqual([8, 13, 26])
+    expect(on(c, 'rest')).toEqual([10, 12, 14])
+    expect(c[11].line).toEqual({ left: false, right: false })
+    expect(c[25]).toMatchObject({ state: 'partial', isToday: true })
+  })
+  it('途中までの日しか無い月でも、その日から枠を出す', () => {
+    const c = cells({ partials: partials('2026-12-20') })
+    expect(on(c, 'none')).toEqual(range(1, 19))
+    expect(on(c, 'partial')).toEqual([20])
+    expect(on(c, 'missed')).toEqual(range(21, 25))
+  })
+  it('weekly の曜日でない日も、other も出す。まだ読めていない月には出さない', () => {
+    const weekly = { section: 'weekly', days: ['mon'] } satisfies Partial<Repeat>
+    expect(on(cells({ repeat: weekly, partials: partials('2026-12-05') }), 'partial')).toEqual([5])
+    expect(on(cells({ repeat: { section: 'other' }, partials: partials('2026-12-05') }), 'partial')).toEqual([5])
+    expect(on(cells({ done: null, partials: partials('2026-12-05') }), 'partial')).toEqual([])
+  })
+  it('読み上げと、印の説明を出す繰り返し', () => {
+    expect(dayLabel(cells({ partials: partials('2026-12-10') })[9], false)).toBe('12/10 途中まで')
+    const kids = [{ id: '0a01', title: 'a' }]
+    expect(hasLegend({ section: 'everyday', kids }, partials())).toBe(true)
+    expect(hasLegend(everyday, partials('2026-12-10'))).toBe(true)
+    expect(hasLegend(everyday, partials())).toBe(false)
+    expect(hasLegend({ section: 'hobbies', kids }, partials())).toBe(false)
   })
 })

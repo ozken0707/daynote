@@ -9,7 +9,7 @@ import type { SyncEngine } from '../sync/engine'
 import { hours } from '../today/sections'
 import { HalfSheet } from '../ui/HalfSheet'
 import { Icon } from '../ui/Icon'
-import { dayLabel, hasFrames, kindText, monthLog, unreadableText, type LogDay } from './build'
+import { dayLabel, hasFrames, hasLegend, kindText, monthLog, unreadableText, type LogDay } from './build'
 import { knownDays, useDoneMonths, useLogWeeks } from './useDoneMonths'
 import { WeekBars } from './WeekBars'
 import './log.css'
@@ -47,9 +47,10 @@ function Body({ repeat, engine, onClose }: { repeat: Repeat; engine: SyncEngine;
   const [picked, setPicked] = useState<Month | null>(null)
   const month = picked ?? thisMonth
   const go = (m: Month) => setPicked(m === thisMonth ? null : m)
-  const oldest = engine.oldestDoneMonth() ?? thisMonth
   const title = monthTitle(month, today)
   const hobby = repeat.section === 'hobbies'
+  // 途中までの日しか無い月にも戻れる(hobbies に途中までは無い)
+  const oldest = (hobby ? engine.oldestDoneMonth() : engine.oldestLogMonth()) ?? thisMonth
 
   return (
     <div className="rl">
@@ -98,8 +99,12 @@ function MonthTable({ repeat, engine, month, today, hobby }: TableProps) {
       </p>
     )
   // 月をまたぐ休みの線のため、隣の日にやったかを手元で分かる分だけ見る(このために読みには行かない)
-  const doneOutside = (d: DateStr) => engine.doneMonth(repeat.id, monthOf(d), hobby).days.has(d)
-  const weeks = monthLog({ repeat, month, today, done, doneBefore: !!before?.days.size, doneOutside })
+  const doneOutside = (d: DateStr) => {
+    const m = engine.doneMonth(repeat.id, monthOf(d), hobby)
+    return m.days.has(d) || m.partials.has(d)
+  }
+  const { partials } = now
+  const weeks = monthLog({ repeat, month, today, done, partials, doneBefore: !!before && before.days.size + before.partials.size > 0, doneOutside })
   return (
     <div>
       <div className="rl-names" aria-hidden>
@@ -111,8 +116,35 @@ function MonthTable({ repeat, engine, month, today, hobby }: TableProps) {
       </div>
       {/* いつも6週分の高さ。月を移っても ‹ › の場所が動かない */}
       <div className="rl-table">{weeks.flat().map((c, i) => (c ? <Day key={c.date} cell={c} hobby={hobby} /> : <span key={i} />))}</div>
-      <p className="rl-none">{now.state === 'read' && !now.days.size ? 'この月の記録はありません' : ''}</p>
+      {/* 記録の無い月の文と印の説明は同じ段に置き、月を移っても高さを変えない */}
+      {now.state === 'read' && !now.days.size && !partials.size ? (
+        <p className="rl-none">この月の記録はありません</p>
+      ) : hasLegend(repeat, partials) ? (
+        <Legend />
+      ) : (
+        <p className="rl-none" />
+      )}
     </div>
+  )
+}
+
+const LEGEND = [
+  ['done', '完了'],
+  ['partial', '途中まで'],
+  ['missed', 'なし'],
+] as const
+
+/** 四角の印の説明。日ごとの読み上げがあるので、読み上げには出さない */
+function Legend() {
+  return (
+    <p className="rl-legend" aria-hidden>
+      {LEGEND.map(([state, name]) => (
+        <span key={state} className={state}>
+          <i className="rl-box" />
+          {name}
+        </span>
+      ))}
+    </p>
   )
 }
 
@@ -126,7 +158,7 @@ function Day({ cell, hobby }: { cell: LogDay; hobby: boolean }) {
       {cell.state === 'done' && hobby ? (
         <span className="rl-hours">{hours(cell.min)}</span>
       ) : (
-        (cell.state === 'done' || cell.state === 'missed') && <i className="rl-box" />
+        (cell.state === 'done' || cell.state === 'partial' || cell.state === 'missed') && <i className="rl-box" />
       )}
       {cell.line && <i className={`rl-line${cell.line.left ? ' left' : ''}${cell.line.right ? ' right' : ''}`} />}
     </span>

@@ -11,8 +11,8 @@ export type DoneDays = ReadonlyMap<DateStr, number>
 
 // ---- 月の表 ----
 
-/** done: やった / missed: チェックが無い / none: 何も出さない / today: 今日でまだ / future: 先の日 / rest: 休んだ日 */
-export type DayState = 'done' | 'missed' | 'none' | 'today' | 'future' | 'rest'
+/** done: やった / partial: 子だけ途中までやった / missed: チェックが無い / none: 何も出さない / today: 今日でまだ / future: 先の日 / rest: 休んだ日 */
+export type DayState = 'done' | 'partial' | 'missed' | 'none' | 'today' | 'future' | 'rest'
 export type LogDay = { date: DateStr; day: number; state: DayState; isToday: boolean; min: number; line?: RestLine }
 /** 休んだ日の線。隣の日も休みなら、その側のマスの端まで引く(週や月をまたいでも) */
 export type RestLine = { left: boolean; right: boolean }
@@ -23,33 +23,36 @@ export type MonthInput = {
   today: DateStr
   /** この月にやった日。まだ分からなければ null(日付だけを出す) */
   done: DoneDays | null
-  /** 前の月に1回でもやっている。まだ読めていなければ false */
+  /** この月に、子だけ途中までやった日(完了の日が入っていてもよい。完了を先に出す) */
+  partials?: ReadonlySet<DateStr>
+  /** 前の月に1回でもやっている(途中までも数える)。まだ読めていなければ false */
   doneBefore: boolean
-  /** この月の外の日にやったか(月をまたぐ線の端を決める。手元で分かる分だけ) */
+  /** この月の外の日にやったか(途中までも数える。月をまたぐ線の端を決める。手元で分かる分だけ) */
   doneOutside?: (date: DateStr) => boolean
 }
 
 /** チェックが無い日に枠を出す見出しか。hobbies と other はやった日だけ */
 export const hasFrames = (repeat: Pick<Repeat, 'section'>) => repeat.section === 'everyday' || repeat.section === 'weekly'
 
-/** 枠を出し始める日: 前の月にやっていれば1日から、いなければその月で最初にやった日から。どちらも無ければ出さない */
-function framesFrom({ month, done, doneBefore }: MonthInput): DateStr | undefined {
+/** 枠を出し始める日: 前の月にやっていれば1日から、いなければその月で最初にやった日(途中までも)から。どちらも無ければ出さない */
+function framesFrom({ month, done, partials = new Set(), doneBefore }: MonthInput): DateStr | undefined {
   if (!done) return undefined
   if (doneBefore) return `${month}-01`
-  return [...done.keys()].filter((d) => monthOf(d) === month).sort()[0]
+  return [...done.keys(), ...partials].filter((d) => monthOf(d) === month).sort()[0]
 }
 
 /** 1日から月末までの週(日曜始まり)。前後の月の日は空のマス(null) */
 export function monthLog(input: MonthInput): (LogDay | null)[][] {
-  const { repeat, month, today, done } = input
+  const { repeat, month, today, done, partials } = input
   const from = framesFrom(input)
   const expected = (d: DateStr) => repeat.section === 'everyday' || (repeat.section === 'weekly' && !!repeat.days?.includes(weekdayOf(d)))
   /** 休んでいて、やってもいない日(先の日は入れない)。まだ読めていない月には出さない */
   const rests = (d: DateStr) =>
-    !!done && d <= today && !!pauseOn(repeat, d) && !(monthOf(d) === month ? done.has(d) : input.doneOutside?.(d))
+    !!done && d <= today && !!pauseOn(repeat, d) && !(monthOf(d) === month ? done.has(d) || !!partials?.has(d) : input.doneOutside?.(d))
   const lineOf = (d: DateStr): RestLine => ({ left: rests(addDays(d, -1)), right: rests(addDays(d, 1)) })
   const stateOf = (d: DateStr): DayState => {
     if (done?.has(d)) return 'done'
+    if (done && partials?.has(d)) return 'partial'
     if (d > today) return 'future'
     if (rests(d)) return 'rest'
     if (d === today) return 'today'
@@ -64,9 +67,12 @@ export function monthLog(input: MonthInput): (LogDay | null)[][] {
   )
 }
 
+/** 表の下に印の説明を出すか: 今子があるか、その月に途中までの日がある繰り返しだけ(hobbies は子を出さない) */
+export const hasLegend = (repeat: Pick<Repeat, 'section' | 'kids'>, partials: ReadonlySet<DateStr>) => repeat.section !== 'hobbies' && (!!repeat.kids?.length || partials.size > 0)
+
 /** 読み上げ: 12/24 チェック無し */
 export function dayLabel(c: LogDay, hobby: boolean): string {
-  const state = c.state === 'done' ? (hobby ? `${hours(c.min)}h` : 'やった') : c.state === 'missed' ? 'チェック無し' : c.state === 'rest' ? '休止' : ''
+  const state = c.state === 'done' ? (hobby ? `${hours(c.min)}h` : 'やった') : c.state === 'partial' ? '途中まで' : c.state === 'missed' ? 'チェック無し' : c.state === 'rest' ? '休止' : ''
   return [md(c.date), c.isToday ? '今日' : '', state].filter(Boolean).join(' ')
 }
 

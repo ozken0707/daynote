@@ -143,3 +143,46 @@ describe('古い月を読む', () => {
     expect(e.doneMonth('r1', '2026-10', true).days.size).toBe(0)
   })
 })
+
+describe('途中まで(partial/)の古い月', () => {
+  const half = (date: string, id = 'r1'): [string, string] => [`partial/${date.slice(0, 7)}/${id}_${date}.md`, `---\nrepeat: ${id}\ntitle: 見本\ndate: ${date}\nkids:\n  - id: 0a01\n    title: 子\n---\n`]
+  const of = (e: SyncEngine, month: string, minutes = false) => {
+    const m = e.doneMonth('r1', month, minutes)
+    return [m.state, [...m.days.keys()], [...m.partials]]
+  }
+  it('done/ と一緒に、ファイルの名前だけで読む。途中までしか無い月も読め、一番古い月に数える', async () => {
+    const { e, drive } = await setup([file('r1', '2026-10-03'), half('2026-10-04'), half('2026-10-05', 'r2'), half('2026-08-09')])
+    for (const m of ['2026-10', '2026-08', '2026-09']) await e.readDoneMonth('r1', m, false)
+    expect(of(e, '2026-10')).toEqual(['read', ['2026-10-03'], ['2026-10-04']])
+    expect(of(e, '2026-08')).toEqual(['read', [], ['2026-08-09']])
+    expect(of(e, '2026-09')).toEqual(['read', [], []])
+    expect(drive.reads).toBe(0)
+    // 終えたタスクの一覧で戻れる月は、今までどおり done/ だけ
+    expect([e.oldestLogMonth(), e.oldestDoneMonth()]).toEqual(['2026-08', '2026-10'])
+    // hobbies の時間では partial/ を見ない
+    await e.readDoneMonth('r1', '2026-10', true)
+    expect(of(e, '2026-10', true)).toEqual(['read', ['2026-10-03'], []])
+  })
+  it('今月と先月は手元の写しから', async () => {
+    const { e, drive } = await setup([file('r1', '2026-12-03'), half('2026-12-04'), half('2026-11-05')])
+    expect([of(e, '2026-12'), of(e, '2026-11')]).toEqual([['read', ['2026-12-03'], ['2026-12-04']], ['read', [], ['2026-11-05']]])
+    expect(drive.lists).toEqual([])
+  })
+  it('どちらか片方でも読めなければ、その月は読めなかったもの。開き直すと読み直す', async () => {
+    for (const name of ['done', 'partial']) {
+      const { e, drive } = await setup([file('r1', '2026-10-03'), half('2026-10-04')])
+      const top = [...drive.items.values()].find((i) => i.name === name)!.id
+      const bad = [...drive.items.values()].find((i) => i.parent === top)!.id
+      const list = drive.list.bind(drive)
+      drive.list = async (id) => {
+        if (id === bad) throw new Error('Failed to fetch')
+        return list(id)
+      }
+      await e.readDoneMonth('r1', '2026-10', false)
+      expect(e.doneMonth('r1', '2026-10', false)).toMatchObject({ state: 'failed', offline: true })
+      drive.list = list
+      await e.readDoneMonth('r1', '2026-10', false)
+      expect(e.doneMonth('r1', '2026-10', false).state).toBe('read')
+    }
+  })
+})

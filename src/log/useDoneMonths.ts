@@ -15,7 +15,7 @@ export function useDoneMonths(engine: SyncEngine, repeatId: string, months: Mont
 }
 
 /** 出せるもの: 読み終えた月か、手元に写しのある月。どちらでもなければ null */
-export const knownDays = (m: DoneMonth) => (m.state === 'read' || m.days.size > 0 ? m.days : null)
+export const knownDays = (m: DoneMonth) => (m.state === 'read' || m.days.size > 0 || m.partials.size > 0 ? m.days : null)
 
 /** 過去8週間の合計(hobbies) */
 export function useLogWeeks(engine: SyncEngine, repeat: Pick<Repeat, 'id' | 'pauses'>, today: DateStr): LogWeek[] {
